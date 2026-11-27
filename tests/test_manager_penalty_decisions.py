@@ -94,3 +94,14 @@ def test_match_can_be_finished_after_resolving_the_decision():
         guard += 1
     assert engine.is_finished()
     assert engine.result.scoreline()
+
+
+def test_auto_choice_falls_through_to_the_real_ai_roll():
+    engine = _first_pending_penalty_seed(["Home"])
+    # "auto" isn't a real choice the manager picks a specific action with -
+    # it's the quick "let the AI decide" dismiss, so it must reach the
+    # exact same roll a non-decision-team penalty would use (never a
+    # guaranteed/forced outcome of its own).
+    engine.resolve_pending_decision("auto")
+    assert engine._pending_penalty is None
+    assert "quick tap" not in engine.result.events[-1].text  # "auto" never force-picks quick_tap

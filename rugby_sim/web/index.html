@@ -142,7 +142,6 @@
   <div class="teams">
     <div class="panel" id="panel-draft-human"></div>
   </div>
-  <div class="match-controls" id="draft-tactics-row"></div>
   <div class="match-controls">
     <label class="muted">Seed (optional): <input type="number" id="draft-match-seed" style="width:90px"></label>
     <button id="draft-run-match" disabled>Run match</button>
@@ -150,15 +149,17 @@
     <span id="draft-run-hint" class="muted"></span>
     <span id="draft-run-status" class="muted"></span>
   </div>
+  <div id="draft-live-match-area"></div>
+  <div id="draft-report"></div>
+
+  <h3 class="muted" style="margin-top:28px; border-top:1px solid var(--border); padding-top:14px;">Monte Carlo "what-if" comparison</h3>
+  <p class="muted">Run the same two lineups many times to see a real percentage distribution - match outcome, score, Player of the Match, and every stat - instead of a single simulated result.</p>
   <div class="match-controls">
-    <label class="muted">Monte Carlo - kaç kez simüle edilsin: <input type="number" id="draft-mc-runs" value="100" min="1" max="300" style="width:90px"></label>
-    <button id="draft-mc-run" disabled>Monte Carlo çalıştır</button>
+    <label class="muted">Number of simulations: <input type="number" id="draft-mc-runs" value="100" min="1" max="300" style="width:90px"></label>
+    <button id="draft-mc-run" disabled>Run Monte Carlo</button>
     <span class="muted" id="draft-mc-status"></span>
   </div>
   <div id="draft-mc-report"></div>
-
-  <div id="draft-live-match-area"></div>
-  <div id="draft-report"></div>
 </div>
 
 <div class="screen hidden" id="screen-friendly">
@@ -167,7 +168,6 @@
     <div class="panel" id="panel-away"></div>
   </div>
 
-  <div class="match-controls" id="friendly-tactics-row"></div>
   <div class="match-controls">
     <label class="muted">Seed (optional): <input type="number" id="seed" style="width:90px"></label>
     <button id="run-match" disabled>Run match</button>
@@ -176,16 +176,18 @@
     <span id="run-status" class="muted"></span>
   </div>
 
-  <div class="match-controls">
-    <label class="muted">Monte Carlo - kaç kez simüle edilsin: <input type="number" id="mc-runs" value="100" min="1" max="300" style="width:90px"></label>
-    <button id="mc-run" disabled>Monte Carlo çalıştır</button>
-    <span class="muted" id="mc-status"></span>
-  </div>
-  <div id="mc-report"></div>
-
   <div id="live-match-area"></div>
 
   <div id="report"></div>
+
+  <h3 class="muted" style="margin-top:28px; border-top:1px solid var(--border); padding-top:14px;">Monte Carlo "what-if" comparison</h3>
+  <p class="muted">Run the same two lineups many times to see a real percentage distribution - match outcome, score, Player of the Match, and every stat - instead of a single simulated result.</p>
+  <div class="match-controls">
+    <label class="muted">Number of simulations: <input type="number" id="mc-runs" value="100" min="1" max="300" style="width:90px"></label>
+    <button id="mc-run" disabled>Run Monte Carlo</button>
+    <span class="muted" id="mc-status"></span>
+  </div>
+  <div id="mc-report"></div>
 </div>
 
 <div class="screen hidden" id="screen-tournament">

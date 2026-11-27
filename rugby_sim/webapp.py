@@ -231,6 +231,27 @@ def api_logos():
     return jsonify({"logos": available, "name_to_code": name_to_code, "colors": TEAM_COLORS})
 
 
+@app.get("/api/competition_logos")
+def api_competition_logos():
+    """Which real competition/tournament codes have a cached PNG logo ready
+    to serve at `/logos/comp_<code>.png` (see `competition_logos.py`) -
+    same pre-fetched, never-live-per-request convention as `/api/logos`.
+    A code missing here just means no logo displays for it (e.g. Rugby
+    Europe Championship/Autumn Nations Series have no usable Wikipedia
+    `logo =` field) - not an error."""
+    import os
+
+    from .data.sources.competition_logos import COMPETITION_LOGO_PAGES
+    from .data.sources.team_logos import LOGO_DIR
+
+    available = {}
+    for code in COMPETITION_LOGO_PAGES:
+        path = os.path.join(LOGO_DIR, f"comp_{code}.png")
+        if os.path.exists(path) and os.path.getsize(path) > 0:
+            available[code] = f"/logos/comp_{code}.png"
+    return jsonify({"logos": available})
+
+
 @app.get("/api/backgrounds")
 def api_backgrounds():
     """Which blurred-background stadium photos are cached and ready to
@@ -612,7 +633,9 @@ def _match_json(result: MatchResult) -> dict:
         ][:10],
         "events": [
             {"minute": e.minute, "team": e.team, "text": e.text,
-             "score_home": e.score_home, "score_away": e.score_away, "zone": e.zone, "side": e.side}
+             "score_home": e.score_home, "score_away": e.score_away, "zone": e.zone, "side": e.side,
+             "home_attack_shape": e.home_attack_shape, "home_defensive_style": e.home_defensive_style, "home_kick_tendency": e.home_kick_tendency,
+             "away_attack_shape": e.away_attack_shape, "away_defensive_style": e.away_defensive_style, "away_kick_tendency": e.away_kick_tendency}
             for e in result.events
         ],
         "injuries": list(result.injury_details),
@@ -1262,7 +1285,9 @@ def _live_match_state_json(session_id: str, engine: MatchEngine) -> dict:
         "pending_penalty": engine._pending_penalty,
         "events": [
             {"minute": e.minute, "team": e.team, "text": e.text,
-             "score_home": e.score_home, "score_away": e.score_away, "zone": e.zone, "side": e.side}
+             "score_home": e.score_home, "score_away": e.score_away, "zone": e.zone, "side": e.side,
+             "home_attack_shape": e.home_attack_shape, "home_defensive_style": e.home_defensive_style, "home_kick_tendency": e.home_kick_tendency,
+             "away_attack_shape": e.away_attack_shape, "away_defensive_style": e.away_defensive_style, "away_kick_tendency": e.away_kick_tendency}
             for e in (result.events if result else [])
         ],
         "home": {
@@ -1398,14 +1423,37 @@ def api_match_live_monte_carlo_preview(session_id: str):
     return jsonify(aggregate_monte_carlo(results, engine.home.name, engine.away.name))
 
 
+@app.post("/api/match/live/<session_id>/set_tactics")
+def api_match_live_set_tactics(session_id: str):
+    """Sets or changes one team's tactics for an already-started live
+    match - callable before the first checkpoint (a genuine "pick your
+    gameplan before kickoff" case) or at any later paused checkpoint (a
+    genuine mid-match tactical switch) - see
+    `MatchEngine.update_tactics`."""
+    engine = _LIVE_MATCHES.get(session_id)
+    if engine is None:
+        return jsonify({"error": f"unknown live match session {session_id}"}), 404
+    body = request.get_json(force=True)
+    team_name = body.get("team")
+    if team_name not in (engine.home.name, engine.away.name):
+        return jsonify({"error": f"unknown team {team_name!r} for this match"}), 400
+    engine.update_tactics(team_name, body.get("tactics") or {})
+    return jsonify(_live_match_state_json(session_id, engine))
+
+
 @app.post("/api/match/live/<session_id>/decide_penalty")
 def api_match_live_decide_penalty(session_id: str):
     """Manager-controls pass: applies a decision-team's choice for the
     currently pending penalty (`"posts"`/`"touch"`/`"quick_tap"` - see
-    `MatchEngine.resolve_pending_decision`/`PENALTY_CHOICES`), then
-    advances to the next checkpoint exactly like `.../continue` - the
-    frontend calls THIS instead of `.../continue` whenever the live state
-    it's showing has a non-null `pending_penalty`."""
+    `MatchEngine.resolve_pending_decision`/`PENALTY_CHOICES` - or `"auto"`,
+    a real 4th option letting the manager skip this one decision and let
+    the AI auto-pick exactly as it would for a non-decision team -
+    `resolve_pending_decision` already falls through to that same roll for
+    any choice it doesn't recognize as "posts"/"touch", so "auto" needs no
+    separate engine-side branch), then advances to the next checkpoint
+    exactly like `.../continue` - the frontend calls THIS instead of
+    `.../continue` whenever the live state it's showing has a non-null
+    `pending_penalty`."""
     engine = _LIVE_MATCHES.get(session_id)
     if engine is None:
         return jsonify({"error": f"unknown live match session {session_id}"}), 404
@@ -1414,7 +1462,9 @@ def api_match_live_decide_penalty(session_id: str):
     body = request.get_json(force=True)
     choice = body.get("choice")
     can_go_for_posts = engine._pending_penalty.get("can_go_for_posts", True)
-    if choice not in PENALTY_CHOICES or (choice == "posts" and not can_go_for_posts):
+    if choice not in PENALTY_CHOICES and choice != "auto":
+        return jsonify({"error": f"invalid choice {choice!r} for this penalty"}), 400
+    if choice == "posts" and not can_go_for_posts:
         return jsonify({"error": f"invalid choice {choice!r} for this penalty"}), 400
     engine.resolve_pending_decision(choice)
 

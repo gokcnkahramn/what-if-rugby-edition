@@ -1,0 +1,99 @@
+"""Real tournament/competition logos (PNG, transparent where the source
+has alpha) - same exact pipeline as `team_logos.py` (that module's own
+`_fetch_thumbnail_png`/`_ensure_png` are reused here unchanged), just
+pointed at a competition's own Wikipedia infobox `logo =` field instead of
+a national team's `Badge =` field.
+
+Confirmed live (not guessed): `{{Infobox rugby league football
+competition}}`/`{{Infobox rugby union competition}}` both use a `logo =`
+field the same way a team infobox uses `Badge =`. Coverage is real but
+uneven - `Rugby Europe Championship`'s own page has an empty `logo =`
+field and `Autumn Nations Series` has no dedicated article at all, so
+those two competitions simply have no logo (same "a missing logo just
+falls back to no image" convention `team_logos.py` already uses, not an
+error).
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from typing import Dict, Optional
+
+from .team_logos import LOGO_DIR, _clean_filename, _ensure_png, _fetch_thumbnail_png
+from .wikipedia_squad import fetch_wikitext
+
+# competition code -> Wikipedia page title. Codes match
+# `rugby_sim.tournament.real_fixtures.list_tournaments()` for the 6 real
+# round-robin competitions, plus 2 World Cup codes (the current/future
+# draw and the historical-editions generic article - both reused as-is
+# for every historical Six Nations/Rugby Championship year too, since
+# federation/tournament branding is stable far longer than any one
+# season - same simplification `team_logos.py` already documents for
+# historical team crests).
+COMPETITION_LOGO_PAGES: Dict[str, str] = {
+    "six_nations": "Six Nations Championship",
+    "rugby_championship": "The Rugby Championship",
+    "nations_championship": "Nations Championship",
+    "pacific_nations_cup": "Pacific Nations Cup",
+    "world_cup": "Rugby World Cup",
+    "world_cup_2027": "2027 Rugby World Cup",
+    # No dedicated article / empty `logo =` field, confirmed live - no
+    # entry means `get_competition_logo_path` always returns None for
+    # these, exactly like a union with no `Badge =` field.
+}
+
+_LOGO_FIELD_RE = re.compile(r"\|\s*logo\s*=\s*([^\n|]+)")
+
+
+def _extract_logo_filename(competition_code: str) -> Optional[str]:
+    title = COMPETITION_LOGO_PAGES.get(competition_code)
+    if not title:
+        return None
+    wikitext = fetch_wikitext(title)
+    if not wikitext:
+        return None
+    m = _LOGO_FIELD_RE.search(wikitext)
+    if not m:
+        return None
+    name = _clean_filename(m.group(1))
+    return name or None
+
+
+def get_competition_logo_path(competition_code: str) -> Optional[str]:
+    """Returns the on-disk path to this competition's cached PNG logo,
+    fetching and rasterizing it on first use. Returns None if no logo
+    could be resolved (never raises)."""
+    os.makedirs(LOGO_DIR, exist_ok=True)
+    cache_path = os.path.join(LOGO_DIR, f"comp_{competition_code}.png")
+    if os.path.exists(cache_path) and os.path.getsize(cache_path) > 0:
+        return cache_path
+
+    filename = _extract_logo_filename(competition_code)
+    if not filename:
+        return None
+    content = _fetch_thumbnail_png(filename)
+    if not content:
+        return None
+    with open(cache_path, "wb") as f:
+        f.write(_ensure_png(content))
+    return cache_path
+
+
+def fetch_all_competition_logos() -> Dict[str, bool]:
+    """Pre-fetches every known competition's logo to disk - run once
+    (`python -m rugby_sim.data.sources.competition_logos`), same
+    convention as `team_logos.fetch_all_logos`."""
+    results = {}
+    for code in COMPETITION_LOGO_PAGES:
+        results[code] = bool(get_competition_logo_path(code))
+    return results
+
+
+if __name__ == "__main__":
+    results = fetch_all_competition_logos()
+    ok = [c for c, found in results.items() if found]
+    fail = [c for c, found in results.items() if not found]
+    print(f"Competition logos cached: {len(ok)}/{len(results)}")
+    if fail:
+        print(f"No logo found (not an error): {', '.join(fail)}")

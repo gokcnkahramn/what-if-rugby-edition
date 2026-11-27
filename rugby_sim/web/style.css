@@ -289,6 +289,7 @@ table.stats th, table.stats td { border: 1px solid var(--border); padding: 6px 8
 .card:hover { border-color: var(--accent); transform: translateY(-1px); }
 .card .card-title { font-weight: 600; margin-bottom: 6px; display: block; }
 .card .card-desc { color: var(--muted); font-size: 0.78rem; display: block; }
+.card .comp-logo-img { display: block; margin-bottom: 8px; }
 
 .collapsible-header {
   display: flex;

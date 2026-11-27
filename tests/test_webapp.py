@@ -574,3 +574,40 @@ def test_historical_rugby_championship_endpoints_and_tournament_run():
     }).get_json()
     assert "real fixture order" in run["name"] or "historical" in run["name"].lower()
     assert len(run["results"]) == 6
+
+
+def test_live_match_set_tactics_endpoint_applies_mid_match():
+    client = _client()
+    home = client.post("/api/team/auto", json={"name": "England", "code": "ENG", "season": "2026"}).get_json()
+    away = client.post("/api/team/auto", json={"name": "France", "code": "FRA", "season": "2026"}).get_json()
+    start = client.post("/api/match/live/start", json={
+        "home_team_id": home["team_id"], "away_team_id": away["team_id"], "seed": 7,
+    }).get_json()
+    session_id = start["session_id"]
+
+    res = client.post(f"/api/match/live/{session_id}/set_tactics", json={
+        "team": "England", "tactics": {"attack_shape": "forward_heavy"},
+    }).get_json()
+    assert "error" not in res
+    assert res["session_id"] == session_id
+
+    bad = client.post(f"/api/match/live/{session_id}/set_tactics", json={
+        "team": "Not A Real Team", "tactics": {},
+    })
+    assert bad.status_code == 400
+
+
+def test_match_events_expose_each_sides_live_tactical_tendency():
+    client = _client()
+    home = client.post("/api/team/auto", json={"name": "England", "code": "ENG", "season": "2026"}).get_json()
+    away = client.post("/api/team/auto", json={"name": "France", "code": "FRA", "season": "2026"}).get_json()
+    res = client.post("/api/match", json={
+        "home_team_id": home["team_id"], "away_team_id": away["team_id"], "seed": 2,
+    }).get_json()
+    assert res["events"]
+    e = res["events"][0]
+    for field in (
+        "home_attack_shape", "home_defensive_style", "home_kick_tendency",
+        "away_attack_shape", "away_defensive_style", "away_kick_tendency",
+    ):
+        assert field in e and e[field] is not None

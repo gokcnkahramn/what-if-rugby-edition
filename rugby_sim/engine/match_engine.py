@@ -172,6 +172,20 @@ ZONE_PEN_PROB_ADJUST = {
     "midfield": 0.0,
 }
 
+# Late-game "take the sure three" realism (see `_apply_penalty_decision`):
+# investigated after `calibrate_ratings.py`/a direct same-squad-vs-itself
+# simulation both showed this engine producing far fewer draws than real
+# rugby (~1-1.5% simulated vs. ~6.7% in a real 2024 Six Nations sample) -
+# root cause was that the auto-pick posts-vs-touch roll was purely
+# zone/kicker-skill based, with no awareness of the live scoreline/clock at
+# all. A real team trailing by a kickable margin (a single penalty ties or
+# wins it) late in the match essentially always takes the three points
+# rather than gambling on a try - this constant pair makes that real,
+# named rugby behavior (not a draw-rate target reverse-engineered to hit a
+# number) part of the decision.
+LATE_GAME_TIE_MINUTE = 60
+LATE_GAME_TIE_MAX_DEFICIT = 3
+
 MATCH_MINUTES = 80
 MAX_SUBSTITUTIONS = 8
 
@@ -815,17 +829,7 @@ class MatchEngine:
         self._tactics_override: Dict[str, Dict[str, float]] = {}
         self._kick_style_preference: Dict[str, str] = {}
         for team_name, axes in (tactics or {}).items():
-            resolved = {}
-            for axis, choice in (axes or {}).items():
-                if axis == "kick_style":
-                    if choice in KICK_STYLE_CHOICES:
-                        self._kick_style_preference[team_name] = choice
-                    continue
-                value = TACTIC_CHOICES.get(axis, {}).get(choice)
-                if value is not None:
-                    resolved[axis] = value
-            if resolved:
-                self._tactics_override[team_name] = resolved
+            self.update_tactics(team_name, axes)
         self._decision_teams = set(decision_teams or [])
         # Set only while a decision-team penalty is awaiting the manager's
         # choice (see `_score_penalty_chance`/`resolve_pending_decision`);
@@ -845,6 +849,34 @@ class MatchEngine:
         team already in this match - for showing "who's on" when deciding
         a manual substitution."""
         return dict(self._active.get(team.name, {}))
+
+    def update_tactics(self, team_name: str, axes: Optional[Dict[str, str]]) -> None:
+        """Sets or changes a team's manager-chosen tactics - callable
+        BEFORE the match starts (the constructor's own `tactics=` param
+        calls this once per team) OR at any live checkpoint while a match
+        is paused (a fresh choice takes effect on the very next phase
+        resolved, since `_attack_shape_tendency`/`_defensive_style`/
+        `_kick_tendency`/the kick-style boost all read `_tactics_override`/
+        `_kick_style_preference` live, never a value cached once at
+        construction). `axes` uses the exact same shape `tactics={team:
+        {...}}` already does (see `TACTIC_CHOICES`/`KICK_STYLE_CHOICES`) -
+        an axis simply omitted here is left exactly as it was before this
+        call (a manager changing attack shape mid-match doesn't reset
+        their already-chosen kick style), `None`/`{}` is a safe no-op."""
+        resolved = dict(self._tactics_override.get(team_name, {}))
+        kick_style = self._kick_style_preference.get(team_name)
+        for axis, choice in (axes or {}).items():
+            if axis == "kick_style":
+                if choice in KICK_STYLE_CHOICES:
+                    kick_style = choice
+                continue
+            value = TACTIC_CHOICES.get(axis, {}).get(choice)
+            if value is not None:
+                resolved[axis] = value
+        if resolved:
+            self._tactics_override[team_name] = resolved
+        if kick_style is not None:
+            self._kick_style_preference[team_name] = kick_style
 
     def condition_for(self, player: Player) -> float:
         """A player's current in-match stamina/condition (0-100, see the
@@ -2686,6 +2718,15 @@ class MatchEngine:
             go_for_posts = False
         else:
             go_for_posts = self.rng.random() < ZONE_GO_FOR_POSTS_BASE[zone_rel] or kicker.attributes.goal_kicking > 70
+            # Late-game "take the sure three" realism (see
+            # `LATE_GAME_TIE_MINUTE` above) - overrides the zone/skill roll
+            # outright, same as a real team essentially always would.
+            if minute >= LATE_GAME_TIE_MINUTE:
+                own_score = result.score_home if attacking is self.home else result.score_away
+                opp_score = result.score_away if attacking is self.home else result.score_home
+                deficit = opp_score - own_score
+                if 0 < deficit <= LATE_GAME_TIE_MAX_DEFICIT:
+                    go_for_posts = True
         if not go_for_posts:
             result.events.append(self._event(minute, attacking, f"{attacking.name} kick to the corner instead of taking the points.", result))
             return
@@ -2730,6 +2771,12 @@ class MatchEngine:
             minute=minute, team=team.name, text=text,
             score_home=result.score_home, score_away=result.score_away,
             zone=self._zone.value, side=self._side.value,
+            home_attack_shape=self._attack_shape_tendency(self.home),
+            home_defensive_style=self._defensive_style(self.home),
+            home_kick_tendency=self._kick_tendency(self.home),
+            away_attack_shape=self._attack_shape_tendency(self.away),
+            away_defensive_style=self._defensive_style(self.away),
+            away_kick_tendency=self._kick_tendency(self.away),
         )
 
     @staticmethod

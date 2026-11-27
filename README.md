@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests](<https://img.shields.io/badge/tests-398%20passing-brightgreen.svg>)](tests/)
+[![Tests](<https://img.shields.io/badge/tests-408%20passing-brightgreen.svg>)](tests/)
 
 **What if you played Antoine Dupont at fullback? What if Jonah Lomu started
 at tighthead?** Build real squads from real players, drop anyone into any
@@ -56,6 +56,12 @@ player, run the match.
   distributions - match outcome, each side's scoreline spread, Player of
   the Match, and every real per-team stat - never a single collapsed
   mean/median.
+- **Real competition logos** (Six Nations, Rugby Championship, Nations
+  Championship, Pacific Nations Cup, 2027/historical Rugby World Cup) -
+  pulled from each competition's own Wikipedia infobox `logo =` field,
+  same pipeline as the team crests below (`rugby_sim/data/sources/competition_logos.py`).
+  Rugby Europe Championship/Autumn Nations Series have no usable logo on
+  their own Wikipedia page, so those two stay without one - not an error.
 - **Real 2007 EA Sports Rugby 08 ratings** for pre-2018 historical players -
   sourced from the already-published `marnoux/rugby08-player-explorer`
   fan extraction of the game's own database (1,904 players, 23 real raw
@@ -75,15 +81,15 @@ documentation, not just comments.
 
 ## Project layout
 
-| Path                         | What's there                                                     |
-| ----------------------------- | ----------------------------------------------------------------- |
-| `rugby_sim/models/`           | `Player`, `Position`, `Team`/`Lineup` - the squad-building core   |
-| `rugby_sim/engine/`           | `MatchEngine` - the phase-by-phase match simulator                |
-| `rugby_sim/data/`             | Real player pools, Legends, the rugbydata/Wikipedia data pipeline  |
-| `rugby_sim/tournament/`       | Real & synthetic tournament formats, standings, rankings, season   |
-| `rugby_sim/webapp.py` + `rugby_sim/web/` | The Flask API + clickable web UI (no rugby logic in JS) |
-| `rugby_sim/interactive_cli.py` | A terminal-only alternative to the web UI                          |
-| `tests/`                       | 398 tests across data, tournaments, the engine, and the web API    |
+| Path                                         | What's there                                                            |
+| -------------------------------------------- | ----------------------------------------------------------------------- |
+| `rugby_sim/models/`                        | `Player`, `Position`, `Team`/`Lineup` - the squad-building core |
+| `rugby_sim/engine/`                        | `MatchEngine` - the phase-by-phase match simulator                    |
+| `rugby_sim/data/`                          | Real player pools, Legends, the rugbydata/Wikipedia data pipeline       |
+| `rugby_sim/tournament/`                    | Real & synthetic tournament formats, standings, rankings, season        |
+| `rugby_sim/webapp.py` + `rugby_sim/web/` | The Flask API + clickable web UI (no rugby logic in JS)                 |
+| `rugby_sim/interactive_cli.py`             | A terminal-only alternative to the web UI                               |
+| `tests/`                                   | 408 tests across data, tournaments, the engine, and the web API         |
 
 Run the tests with `pip install pytest && pytest -q`.
 
@@ -108,13 +114,36 @@ team = Team(name="Italy (what if)", short_code="ITA", lineup=lineup)
 Two re-runnable scripts keep the rating pipeline honest:
 `scripts/calibrate_ratings.py` (auto-drafts real 2024 Six Nations squads,
 simulates every fixture, compares modal winner against the real result -
-currently 9/15 same-season, 7-8/15 out-of-sample with
+currently 10/15 same-season, 9/15 out-of-sample with
 `calibrate_ratings_out_of_sample.py`'s leakage-free prior-season setup) and
 `scripts/analyze_rating_distributions.py` (position-by-position
-mean/median/std-dev across every Tier 1 union's real pool, with regression
-guards in `tests/test_rating_distributions.py`). Neither is chased to a
-perfect score - real rugby has upsets on purpose; they exist to catch
-regressions when the model changes.
+mean/median/std-dev across every Tier 1 union's real pool - currently 291
+real Tier 1 players, mean 68.0, stdev 8.2, widest spread at scrum-half,
+tightest at loosehead prop, with regression guards in
+`tests/test_rating_distributions.py`). Neither is chased to a perfect
+score - real rugby has upsets on purpose; they exist to catch regressions
+when the model changes.
+
+**Known gap, investigated and left as-is (not silently papered over):**
+the engine produces noticeably fewer draws than real rugby - a same-squad-
+vs-itself simulation (400+ runs) draws about 1.2-1.5% of the time, vs.
+roughly 6.7% in a real 2024 Six Nations sample (1 of 15 matches). Root
+cause: the AI's own posts-vs-touch penalty decision was purely zone/
+kicker-skill based, with no awareness of the live scoreline/clock - a real
+team trailing by a kickable margin (1-3 points) late in the match almost
+always takes the sure three points to tie rather than chasing a try. A
+targeted fix for exactly that case was added (`LATE_GAME_TIE_MINUTE`/
+`LATE_GAME_TIE_MAX_DEFICIT` in `match_engine.py`, verified correct in
+isolation), but re-measured over 3,000 full matches it moved the overall
+draw rate from 1.5% to 1.23% - statistically indistinguishable from noise.
+The exact precondition (behind by a kickable margin, late, in range) is
+rare enough per match, and the rest of the match keeps playing after it
+fires, that a single decision-point nudge doesn't meaningfully move a
+match-level outcome frequency. A more aggressive end-game-specific
+intervention was considered and deliberately not built - it would risk
+becoming "outcome engineering" (forcing a number) rather than a real,
+documented rugby behavior, which this project's "never invent data/
+behavior" stance avoids.
 
 ## Developing / verifying changes
 
@@ -132,8 +161,7 @@ regressions when the model changes.
 Every real pull (rugbydata match logs, Wikipedia squad/historical pages)
 is cached to disk forever - the simulator never needs the network once a
 union's been pulled. For unions whose real roster can change between real
-Test windows, force a refresh with `python scripts/refresh_cache.py
---unions ENG,FRA,NZL` (or `--all`) - restart the web app afterward to pick
+Test windows, force a refresh with `python scripts/refresh_cache.py --unions ENG,FRA,NZL` (or `--all`) - restart the web app afterward to pick
 it up. Historical sources (Classic Matches, historical World Cups/Six
 Nations/Rugby Championship, Legends, venues, team crests) are real,
 unchanging history and are deliberately never touched by this script.

@@ -8,6 +8,27 @@ let UNIONS = [];
 let LOGOS = {};         // code -> "/logos/CODE.png"
 let NAME_TO_CODE = {};  // real nation name (incl. historical aliases) -> code
 let TEAM_COLORS = {};   // code -> real primary jersey hex color (data/sources/team_colors.py)
+let COMPETITION_LOGOS = {}; // competition code -> "/logos/comp_<code>.png" (data/sources/competition_logos.py)
+
+// Maps a tournament-type card / real-fixture key to the competition-logo
+// code it should show (see `competition_logos.COMPETITION_LOGO_PAGES`) -
+// historical replay modes reuse the same current-era federation logo as
+// their modern counterpart (branding is far more stable than any one
+// season - same simplification already used for historical team crests).
+const COMPETITION_LOGO_CODE_BY_KEY = {
+  six_nations: "six_nations", rugby_championship: "rugby_championship",
+  nations_championship: "nations_championship", pacific_nations_cup: "pacific_nations_cup",
+  autumn_nations_series: null, rugby_europe_championship: null,
+  wc2027: "world_cup_2027", historical: "world_cup",
+  historical_sn: "six_nations", historical_rc: "rugby_championship", custom: null,
+};
+function competitionLogoImgHtml(key, size) {
+  size = size || 28;
+  const code = COMPETITION_LOGO_CODE_BY_KEY[key] || null;
+  const src = code ? COMPETITION_LOGOS[code] : null;
+  if (!src) return "";
+  return `<img src="${src}" alt="" class="comp-logo-img" style="max-width:${size}px;max-height:${size}px;object-fit:contain">`;
+}
 
 // Shared status-message helpers: every mode (Friendly, Tournament, Draft,
 // Season, live match substitution/swap, etc.) writes progress/result text
@@ -36,6 +57,45 @@ function logoCodeFor(codeOrName) {
 function teamColorFor(codeOrName, fallback) {
   const code = (TEAM_COLORS[codeOrName] && codeOrName) || NAME_TO_CODE[codeOrName];
   return (code && TEAM_COLORS[code]) || fallback;
+}
+
+function hexToRgb(hex) {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || "");
+  return m ? m.slice(1).map(h => parseInt(h, 16)) : null;
+}
+function rgbToHex([r, g, b]) {
+  return "#" + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+}
+// Plain Euclidean RGB distance (0-441) - a rough but cheap "how different
+// do these two colors look" check, not a perceptually-accurate model.
+function colorDistance(hexA, hexB) {
+  const a = hexToRgb(hexA), b = hexToRgb(hexB);
+  if (!a || !b) return 999;
+  return Math.sqrt((a[0]-b[0])**2 + (a[1]-b[1])**2 + (a[2]-b[2])**2);
+}
+
+// Two real unions can genuinely share a near-identical primary jersey color
+// (e.g. Scotland's and France's navy) - on the pitch diagram that makes the
+// two teams' dots indistinguishable. Real kit-clash rules exist in actual
+// rugby (the away side changes), but this project has no "alternate/away
+// jersey" data to fall back on honestly, so instead of inventing one: if
+// the two resolved colors are too close to tell apart, nudge the AWAY
+// team's color toward white or black (whichever is further from its own
+// current shade) by a fixed, modest amount - still visibly "that team's
+// color family," just distinguishable, and documented here as a display-only
+// adjustment, never written back to `TEAM_COLORS`/the real data itself.
+const CLASH_DISTANCE_THRESHOLD = 90;
+const CLASH_SHIFT_AMOUNT = 0.45;
+function resolveTeamColors(homeName, awayName) {
+  const home = teamColorFor(homeName);
+  let away = teamColorFor(awayName);
+  if (home && away && colorDistance(home, away) < CLASH_DISTANCE_THRESHOLD) {
+    const rgb = hexToRgb(away);
+    const luminance = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+    const toward = luminance > 0.5 ? [0, 0, 0] : [255, 255, 255];
+    away = rgbToHex(rgb.map((c, i) => c + (toward[i] - c) * CLASH_SHIFT_AMOUNT));
+  }
+  return {home, away};
 }
 function logoImgHtml(codeOrName, size) {
   size = size || 20;
@@ -557,23 +617,17 @@ async function enterFriendlyMode() {
   friendlyInitialized = true;
   homeBuilder = new TeamBuilder("home");
   awayBuilder = new TeamBuilder("away");
-  document.getElementById("friendly-tactics-row").innerHTML =
-    tacticsPickerHtml("home-tac", "Home") + tacticsPickerHtml("away-tac", "Away");
   updateRunButton();
 
   document.getElementById("mc-run").onclick = async () => {
     const status = document.getElementById("mc-status");
     const n = parseInt(document.getElementById("mc-runs").value, 10) || 100;
-    const tactics = {
-      [homeBuilder.name]: readTactics("home-tac"),
-      [awayBuilder.name]: readTactics("away-tac"),
-    };
-    setStatus(status, `${n} maç simüle ediliyor...`);
+    setStatus(status, `simulating ${n} matches...`);
     document.getElementById("mc-report").innerHTML = "";
     try {
       const data = await api("/api/match/monte_carlo", {
         method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({home_team_id: homeBuilder.teamId, away_team_id: awayBuilder.teamId, n, tactics}),
+        body: JSON.stringify({home_team_id: homeBuilder.teamId, away_team_id: awayBuilder.teamId, n}),
       });
       const mcBox = document.getElementById("mc-report");
       mcBox.innerHTML = monteCarloReportHtml(data, homeBuilder.name, awayBuilder.name);
@@ -650,17 +704,17 @@ function tacticsPickerHtml(prefix, label) {
   const axis = (id, title, options) => `
     <label class="muted">${title}:
       <select id="${prefix}-${id}">
-        <option value="">Auto (kadroya göre)</option>
+        <option value="">Auto (squad decides)</option>
         ${options.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}
       </select>
     </label>`;
   return `
     <fieldset style="border:1px solid var(--border); border-radius:8px; padding:8px 12px; display:flex; gap:14px; flex-wrap:wrap; align-items:center;">
-      <legend class="muted">${label} taktikleri</legend>
-      ${axis("attack-shape", "Hücum", [["forward_heavy", "Forward-heavy"], ["balanced", "Dengeli"], ["backs_heavy", "Backs-heavy"]])}
-      ${axis("defensive-style", "Savunma", [["blitz", "Blitz"], ["balanced", "Dengeli"], ["drift", "Drift"]])}
-      ${axis("kick-tendency", "Oyun tarzı", [["kick_heavy", "Kick-heavy"], ["balanced", "Dengeli"], ["ball_in_hand", "Ball-in-hand"]])}
-      ${axis("kick-style", "Tercih edilen kick türü", [["grubber", "Grubber"], ["chip", "Chip"], ["cross_field", "Cross-field"], ["box_kick", "Box kick"]])}
+      <legend class="muted">${label} tactics</legend>
+      ${axis("attack-shape", "Attack", [["forward_heavy", "Forward-heavy"], ["balanced", "Balanced"], ["backs_heavy", "Backs-heavy"]])}
+      ${axis("defensive-style", "Defense", [["blitz", "Blitz"], ["balanced", "Balanced"], ["drift", "Drift"]])}
+      ${axis("kick-tendency", "Playing style", [["kick_heavy", "Kick-heavy"], ["balanced", "Balanced"], ["ball_in_hand", "Ball-in-hand"]])}
+      ${axis("kick-style", "Preferred kick type", [["grubber", "Grubber"], ["chip", "Chip"], ["cross_field", "Cross-field"], ["box_kick", "Box kick"]])}
     </fieldset>`;
 }
 
@@ -689,6 +743,11 @@ async function boot() {
   } catch (e) {
     LOGOS = {}; NAME_TO_CODE = {}; TEAM_COLORS = {}; // visual nicety, never blocks the app
   }
+  try {
+    COMPETITION_LOGOS = (await api("/api/competition_logos")).logos || {};
+  } catch (e) {
+    COMPETITION_LOGOS = {}; // visual nicety, never blocks the app
+  }
   setupBackgroundPhoto(); // fire-and-forget, a visual nicety, never blocks boot
   updateClassicMatchCount(); // fire-and-forget, a label nicety, never blocks boot
 
@@ -705,15 +764,11 @@ async function boot() {
     const seed = seedRaw ? parseInt(seedRaw, 10) : null;
     const isLive = document.getElementById("live-match-toggle").checked;
     setStatus(status, "simulating...");
-    const tactics = {
-      [homeBuilder.name]: readTactics("home-tac"),
-      [awayBuilder.name]: readTactics("away-tac"),
-    };
     try {
       if (isLive) {
         document.getElementById("report").innerHTML = "";
         await startLiveMatch(
-          homeBuilder.teamId, awayBuilder.teamId, seed, "live-match-area", null, undefined, tactics,
+          homeBuilder.teamId, awayBuilder.teamId, seed, "live-match-area", null, undefined, undefined,
           [homeBuilder.name, awayBuilder.name],
         );
         setStatus(status, "");
@@ -721,7 +776,7 @@ async function boot() {
         document.getElementById("live-match-area").innerHTML = "";
         const data = await api("/api/match", {
           method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({home_team_id: homeBuilder.teamId, away_team_id: awayBuilder.teamId, seed, tactics}),
+          body: JSON.stringify({home_team_id: homeBuilder.teamId, away_team_id: awayBuilder.teamId, seed}),
         });
         renderReport(data);
         setStatus(status, "");
@@ -829,17 +884,17 @@ function mcStatLabel(name) {
 
 function monteCarloReportHtml(data, homeName, awayName) {
   const outcomeEntries = [
-    {label: `${homeName} kazanır`, pct: data.outcome_pct.home_win},
-    {label: "Berabere", pct: data.outcome_pct.draw},
-    {label: `${awayName} kazanır`, pct: data.outcome_pct.away_win},
+    {label: `${homeName} wins`, pct: data.outcome_pct.home_win},
+    {label: "Draw", pct: data.outcome_pct.draw},
+    {label: `${awayName} wins`, pct: data.outcome_pct.away_win},
   ];
   const pomEntries = (data.player_of_the_match_distribution || []).slice(0, 10)
     .map(e => ({label: `${e.name} (${e.team})`, pct: e.pct}));
 
   const scoreCols = [homeName, awayName].map(name => `
     <div>
-      <h5>${name} skoru</h5>
-      ${mcBarRowsHtml((data.score_distribution[name] || []).map(e => ({label: `${e.label} sayı`, pct: e.pct})))}
+      <h5>${name} score</h5>
+      ${mcBarRowsHtml((data.score_distribution[name] || []).map(e => ({label: `${e.label} points`, pct: e.pct})))}
     </div>`).join("");
 
   const statNames = Object.keys(data.team_stats_distribution[homeName] || {});
@@ -859,17 +914,17 @@ function monteCarloReportHtml(data, homeName, awayName) {
     </div>`).join("");
 
   return `
-    <h3>Monte Carlo sonucu (${data.runs} maç simüle edildi)</h3>
+    <h3>Monte Carlo result (${data.runs} matches simulated)</h3>
     <div class="mc-stat-block">
-      <h5>Maç sonucu dağılımı</h5>
+      <h5>Match outcome distribution</h5>
       ${mcBarRowsHtml(outcomeEntries)}
     </div>
     <div class="mc-two-col">${scoreCols}</div>
     <div class="mc-stat-block">
-      <h5>Maçın en iyi oyuncusu (Player of the Match) dağılımı</h5>
+      <h5>Player of the Match distribution</h5>
       ${mcBarRowsHtml(pomEntries)}
     </div>
-    ${collapsibleHtml("mc-all-stats", "Tüm istatistiklerin yüzdesel dağılımı", statBlocks, false)}
+    ${collapsibleHtml("mc-all-stats", "Full percentage distribution for every stat", statBlocks, false)}
   `;
 }
 
@@ -909,11 +964,12 @@ function liveStatsTableHtml(stats) {
 function penaltyDecisionHtml(pending) {
   if (!pending) return "";
   return `
-    <div class="row" id="penalty-decision" style="border:1px solid var(--border); border-radius:8px; padding:10px 14px; gap:10px;">
-      <strong>${pending.team} kazandığı penaltıda ne yapsın?</strong>
-      ${pending.can_go_for_posts ? `<button class="pen-decide-btn" data-choice="posts">Kalecik atışı dene</button>` : ""}
-      <button class="pen-decide-btn" data-choice="touch">Taca vur (köşe)</button>
-      <button class="pen-decide-btn" data-choice="quick_tap">Hızlı başlat (quick tap)</button>
+    <div class="row" id="penalty-decision" style="border:1px solid var(--accent); border-radius:8px; padding:10px 14px; gap:10px;">
+      <strong>${pending.team} won a penalty - what should they do?</strong>
+      ${pending.can_go_for_posts ? `<button class="pen-decide-btn" data-choice="posts">Kick for posts</button>` : ""}
+      <button class="pen-decide-btn" data-choice="touch">Kick to touch</button>
+      <button class="pen-decide-btn" data-choice="quick_tap">Quick tap</button>
+      <button class="pen-decide-btn muted" data-choice="auto">Let the AI decide</button>
       <span class="muted" id="penalty-decision-status"></span>
     </div>`;
 }
@@ -950,6 +1006,26 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
   const startAt = Math.min(liveRevealProgress[boxKey].shown, state.events.length);
   const playbackId = `${boxKey}-live-playback`;
 
+  // Manager-controls pass, follow-up: tactics are no longer picked once
+  // at tournament/season start and locked in - the live match screen
+  // itself (the real "before this match"/"mid-match" moment) is where a
+  // manager can set or change their own team's gameplan, via
+  // `MatchEngine.update_tactics` applying live. Only shown for a side the
+  // caller actually lets this user control (same `homeSubsAllowed`/
+  // `awaySubsAllowed` gate substitutions already use).
+  const tacticsPanelHtml = [
+    homeSubsAllowed ? {side: "home", name: state.home.name} : null,
+    awaySubsAllowed ? {side: "away", name: state.away.name} : null,
+  ].filter(Boolean).map(({side, name}) => `
+    <div class="mc-stat-block">
+      <h5>${name}</h5>
+      ${tacticsPickerHtml(`${playbackId}-tac-${side}`, name)}
+      <div class="row">
+        <button class="live-apply-tactics-btn" data-side="${side}">Apply</button>
+        <span class="muted" id="${playbackId}-tac-${side}-status"></span>
+      </div>
+    </div>`).join("");
+
   box.innerHTML = `
     <h3>Live match - paused at ${state.minute}'</h3>
     <div id="scoreline">${state.scoreline}</div>
@@ -963,12 +1039,11 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
         <div id="${playbackId}-events" class="events"></div>
       </div>
     </div>
+    <div id="${playbackId}-penalty-slot"></div>
+    <h4>Live stats</h4>
     ${liveStatsTableHtml(state.stats)}
-    <div class="row">
-      <div style="flex:1"><h4>${state.home.name}</h4>${liveLineupTable("home", state.home.lineup, state.home.bench, homeSubsAllowed)}</div>
-      <div style="flex:1"><h4>${state.away.name}</h4>${liveLineupTable("away", state.away.lineup, state.away.bench, awaySubsAllowed)}</div>
-    </div>
-    ${penaltyDecisionHtml(state.pending_penalty)}
+    <h4>Tactics</h4>
+    ${tacticsPanelHtml || ""}
     <div class="row" ${state.pending_penalty ? 'style="display:none"' : ""}>
       <button id="live-continue">Resume play</button>
       <button id="live-auto-to-sub">Skip to next substitution point</button>
@@ -976,17 +1051,50 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
       ${sortToggleHtml("live-bench-sort")}
       <span class="muted" id="live-status"></span>
     </div>
-    ${allowMonteCarloPreview === false ? "" : `
+    <div id="live-sub-picker"></div>
     <div class="row">
-      <button id="live-mc-preview">Bu maç nasıl biterdi? (Monte Carlo önizleme)</button>
-      <span class="muted" id="live-mc-status"></span>
+      <div style="flex:1"><h4>${state.home.name}</h4>${liveLineupTable("home", state.home.lineup, state.home.bench, homeSubsAllowed)}</div>
+      <div style="flex:1"><h4>${state.away.name}</h4>${liveLineupTable("away", state.away.lineup, state.away.bench, awaySubsAllowed)}</div>
     </div>
-    <div id="live-mc-report"></div>`}
-    <div id="live-sub-picker"></div>`;
+    ${allowMonteCarloPreview === false ? "" : collapsibleHtml(
+      `${playbackId}-mc`, "Monte Carlo preview",
+      `<div class="row">
+        <button id="live-mc-preview">How might this match end?</button>
+        <span class="muted" id="live-mc-status"></span>
+      </div>
+      <div id="live-mc-report"></div>`,
+      false,
+    )}`;
 
   const eventsEl = document.getElementById(`${playbackId}-events`);
   const scorelineEl = document.getElementById("scoreline");
-  const reveal = startPacedReveal(playbackId, eventsEl, state.events, startAt, undefined, undefined, (h, a) => {
+  // The decision box only appears once the paced reveal has actually
+  // caught up to the real moment that penalty was won (not immediately on
+  // page load, ahead of the commentary text that explains it) - and the
+  // whole slot goes back to empty the instant a choice is made (the
+  // decide_penalty response has `pending_penalty: null`, so the very next
+  // render's slot simply stays blank until the next one comes up).
+  const showPendingPenalty = () => {
+    const slot = document.getElementById(`${playbackId}-penalty-slot`);
+    if (!slot || !state.pending_penalty) return;
+    slot.innerHTML = penaltyDecisionHtml(state.pending_penalty);
+    slot.querySelectorAll(".pen-decide-btn").forEach(btn => {
+      btn.onclick = async () => {
+        const status = document.getElementById("penalty-decision-status");
+        setStatus(status, "applying...");
+        try {
+          const next = await api(`/api/match/live/${state.session_id}/decide_penalty`, {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({choice: btn.dataset.choice}),
+          });
+          renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+        } catch (e) {
+          showError(status, "Error: " + e.message);
+        }
+      };
+    });
+  };
+  const reveal = startPacedReveal(playbackId, eventsEl, state.events, startAt, undefined, showPendingPenalty, (h, a) => {
     if (scorelineEl) scorelineEl.textContent = `${state.home.name} ${h} - ${a} ${state.away.name}`;
   }, state.home_advantage_for, {
     homeName: state.home.name, awayName: state.away.name,
@@ -994,6 +1102,25 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
   });
   wirePlaybackControls(playbackId, reveal);
   liveRevealProgress[boxKey].shown = state.events.length;
+  wireCollapsibles(box);
+
+  box.querySelectorAll(".live-apply-tactics-btn").forEach(btn => {
+    btn.onclick = async () => {
+      const side = btn.dataset.side;
+      const teamName = side === "home" ? state.home.name : state.away.name;
+      const status = document.getElementById(`${playbackId}-tac-${side}-status`);
+      setStatus(status, "applying...");
+      try {
+        const next = await api(`/api/match/live/${state.session_id}/set_tactics`, {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({team: teamName, tactics: readTactics(`${playbackId}-tac-${side}`)}),
+        });
+        renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+      } catch (e) {
+        showError(status, "Error: " + e.message);
+      }
+    };
+  });
 
   wireSortToggle("live-bench-sort", () => liveBenchSortDir, (d) => { liveBenchSortDir = d; },
     () => renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview));
@@ -1004,27 +1131,11 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
   box.querySelectorAll(".live-swap-btn").forEach(btn => {
     btn.onclick = () => handleSwapClick(state, btn.dataset.side, btn.dataset.pos, boxId, onFinished, allowSubsFor, reportTargetId);
   });
-  box.querySelectorAll(".pen-decide-btn").forEach(btn => {
-    btn.onclick = async () => {
-      const status = document.getElementById("penalty-decision-status");
-      setStatus(status, "uygulanıyor...");
-      try {
-        const next = await api(`/api/match/live/${state.session_id}/decide_penalty`, {
-          method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({choice: btn.dataset.choice}),
-        });
-        renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
-      } catch (e) {
-        showError(status, "Error: " + e.message);
-      }
-    };
-  });
-
   const mcPreviewBtn = document.getElementById("live-mc-preview");
   if (mcPreviewBtn) {
     mcPreviewBtn.onclick = async () => {
       const status = document.getElementById("live-mc-status");
-      setStatus(status, "simüle ediliyor...");
+      setStatus(status, "simulating...");
       try {
         const data = await api(`/api/match/live/${state.session_id}/monte_carlo_preview`, {
           method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({n: 100}),
@@ -1080,15 +1191,39 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
   // through one at a time. Unlike the plain report's "Skip to end" (which
   // instantly reveals an already-fully-simulated event list), this one
   // actually drives the match to completion first, then reveals it.
+  //
+  // A real, must-fix bug this had: a decision-team's own penalty pauses
+  // `advance_to` server-side (see `_pending_penalty`) - `.../continue`
+  // then just returns the SAME unfinished state again and again (the
+  // server won't advance past a pending decision on its own), so this
+  // loop never terminated and eventually the browser gave up on the
+  // flood of identical requests ("Failed to fetch"). Fixed by resolving
+  // any pending penalty with "auto" (the same "let the AI decide" quick
+  // dismiss the manual button already offers) before each `.../continue`
+  // call - skip-to-end is an explicit "I don't want to make these calls
+  // right now" action, so auto-deciding every one of them while skipping
+  // is the correct behavior, not a workaround.
   document.getElementById("live-skip-to-end").onclick = async () => {
     const status = document.getElementById("live-status");
     let current = state;
+    let guard = 0;
     try {
-      while (!current.finished) {
+      while (!current.finished && guard < 2000) {
+        guard += 1;
         setStatus(status, "skipping to the end of the match...");
-        current = await api(`/api/match/live/${current.session_id}/continue`, {
-          method: "POST", headers: {"Content-Type": "application/json"}, body: "{}",
-        });
+        if (current.pending_penalty) {
+          current = await api(`/api/match/live/${current.session_id}/decide_penalty`, {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({choice: "auto"}),
+          });
+        } else {
+          current = await api(`/api/match/live/${current.session_id}/continue`, {
+            method: "POST", headers: {"Content-Type": "application/json"}, body: "{}",
+          });
+        }
+      }
+      if (!current.finished) {
+        throw new Error("the match didn't reach full time within a reasonable number of steps - this is a real bug, not expected.");
       }
       renderLiveMatchState(current, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
     } catch (e) {
@@ -1405,28 +1540,249 @@ const DEFENSE_FORMATION = {
   "Fullback": {dx: -19, dy: 0.5},
 };
 
+// Forwards vs backs, for the tactic-shape modifiers below - same grouping
+// `models/position.py`'s own `FORWARDS`/`BACKS` sets use server-side.
+const PITCH_FORWARD_POSITIONS = new Set([
+  "Loosehead Prop", "Hooker", "Tighthead Prop", "Lock (4)", "Lock (5)",
+  "Blindside Flanker", "Openside Flanker", "Number 8",
+]);
+
+// Per-event, per-team text describing which specific real decision is
+// currently in effect for THAT team, straight off the event's own text -
+// used to pick a genuinely different snapshot formation for a penalty's
+// real outcome (kick to touch / quick tap / posts attempt), not just the
+// generic attack/defense shape, matching the real mechanic the engine
+// itself resolves (`_apply_penalty_decision`). Checked against `e.text`
+// AND `e.team` (the penalty's own attacking side), so only that side's
+// snapshot changes - the opponent still uses its normal defensive shape.
+function penaltyFormationKind(e, teamName) {
+  if (!e.text || e.team !== teamName) return null;
+  if (e.text.includes("kick to the corner")) return "touch";
+  if (e.text.includes("quick tap")) return "quick_tap";
+  if (e.text.includes("kicks the penalty") || e.text.includes("penalty attempt is off target")) return "posts";
+  return null;
+}
+
+// A lineout (kicked to touch): both teams' forwards form two parallel
+// lines a few metres apart, backs well back out of the way - a real,
+// distinctly different shape from open play, not the generic attack/
+// defense table.
+const LINEOUT_FORMATION = {
+  "Loosehead Prop": {dx: -1, dy: -3}, "Hooker": {dx: -1, dy: 0}, "Tighthead Prop": {dx: -1, dy: 3},
+  "Lock (4)": {dx: -1, dy: -1.5}, "Lock (5)": {dx: -1, dy: 1.5},
+  "Blindside Flanker": {dx: -1, dy: -4.5}, "Openside Flanker": {dx: -1, dy: 4.5}, "Number 8": {dx: -1, dy: 6},
+  "Scrum-half": {dx: -3, dy: -8},
+  "Fly-half": {dx: -9, dy: 0}, "Inside Centre": {dx: -11, dy: 0}, "Outside Centre": {dx: -13, dy: 0},
+  "Left Wing": {dx: -14, dy: -34, farDy: -40}, "Right Wing": {dx: -14, dy: 34, farDy: 40},
+  "Fullback": {dx: -20, dy: 0.5},
+};
+// A quick tap: the whole attacking shape is already flat and engaged
+// right around the ruck/mark, closer than a normal open-play phase - a
+// real, immediate, no-time-to-reset shape.
+const QUICK_TAP_FORMATION = {
+  "Loosehead Prop": {dx: -0.5, dy: -2}, "Hooker": {dx: 0, dy: 0}, "Tighthead Prop": {dx: -0.5, dy: 2},
+  "Lock (4)": {dx: -1.5, dy: -1.5}, "Lock (5)": {dx: -1.5, dy: 1.5},
+  "Blindside Flanker": {dx: -1, dy: -3}, "Openside Flanker": {dx: -1, dy: 3}, "Number 8": {dx: -2, dy: 0},
+  "Scrum-half": {dx: -0.5, dy: 1},
+  "Fly-half": {dx: -3, dy: -2}, "Inside Centre": {dx: -4, dy: -4}, "Outside Centre": {dx: -5, dy: 5},
+  "Left Wing": {dx: -8, dy: -20, farDy: -30}, "Right Wing": {dx: -8, dy: 20, farDy: 30},
+  "Fullback": {dx: -14, dy: 0.5},
+};
+// A place-kick at goal: the kicker's own team mostly hangs back onside,
+// clustered behind/around the kick - a real, static "waiting on the kick"
+// shape, nothing like a phase of open play.
+const POSTS_KICK_FORMATION = {
+  "Loosehead Prop": {dx: -4, dy: -2}, "Hooker": {dx: -4, dy: 0}, "Tighthead Prop": {dx: -4, dy: 2},
+  "Lock (4)": {dx: -5, dy: -1.5}, "Lock (5)": {dx: -5, dy: 1.5},
+  "Blindside Flanker": {dx: -6, dy: -3}, "Openside Flanker": {dx: -6, dy: 3}, "Number 8": {dx: -6, dy: 0},
+  "Scrum-half": {dx: -3, dy: -5},
+  "Fly-half": {dx: -2, dy: 0}, "Inside Centre": {dx: -7, dy: -4}, "Outside Centre": {dx: -7, dy: 4},
+  "Left Wing": {dx: -8, dy: -16, farDy: -20}, "Right Wing": {dx: -8, dy: 16, farDy: 20},
+  "Fullback": {dx: -10, dy: 0.5},
+};
+
+// Deterministic pseudo-random in [0,1) from a string seed (same event +
+// same player always renders identically on replay/re-render - this is a
+// visual-variety device, not a second simulation, so it must be stable,
+// not re-rolled every paint) - a plain string hash (FNV-1a-ish), not a
+// cryptographic one, that's all this needs.
+function seededRandom01(seed) {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % 100000) / 100000;
+}
+
+// Real phase-of-play variety, closing the "every phase looks like the
+// identical choreographed set-piece" gap: a team's own real tactical
+// tendency biases which of two genuinely different shapes it uses THIS
+// phase, but doesn't lock it to always the same one - a forward-heavy
+// team mostly (not always) crashes it up through the pods; a backs-heavy
+// team mostly spreads it wide - picked fresh per phase (seeded by this
+// event's own minute+team, so it's a real "different phase, different
+// call" feel across a match, not one frozen shape, while staying
+// deterministic on replay).
+const ATTACK_WIDE_FORMATION = {
+  "Loosehead Prop": {dx: -1.5, dy: -5}, "Hooker": {dx: 0, dy: 0}, "Tighthead Prop": {dx: -1.5, dy: 5},
+  "Lock (4)": {dx: -5, dy: -4}, "Lock (5)": {dx: -5, dy: 4},
+  "Blindside Flanker": {dx: -3, dy: -8}, "Openside Flanker": {dx: -3, dy: 8}, "Number 8": {dx: -5, dy: 0},
+  "Scrum-half": {dx: -2, dy: 2},
+  "Fly-half": {dx: -8, dy: -9},
+  "Inside Centre": {dx: -9, dy: -16}, "Outside Centre": {dx: -10, dy: 20},
+  "Left Wing": {dx: -10, dy: -40, farDy: -45},
+  "Right Wing": {dx: -10, dy: 40, farDy: 45},
+  "Fullback": {dx: -22, dy: 0.5},
+};
+const DEFENSE_PRESS_FORMATION = {
+  "Loosehead Prop": {dx: -0.5, dy: -3.5}, "Hooker": {dx: -0.3, dy: 0}, "Tighthead Prop": {dx: -0.5, dy: 3.5},
+  "Lock (4)": {dx: -1, dy: -3}, "Lock (5)": {dx: -1, dy: 3},
+  "Blindside Flanker": {dx: -1.5, dy: -6.5}, "Openside Flanker": {dx: -1.5, dy: 6.5}, "Number 8": {dx: -1.5, dy: 0},
+  "Scrum-half": {dx: -1, dy: 1.5},
+  "Fly-half": {dx: -1.5, dy: -7},
+  "Inside Centre": {dx: -2, dy: -10}, "Outside Centre": {dx: -2.5, dy: 12},
+  "Left Wing": {dx: -2, dy: -30, farDy: -36},
+  "Right Wing": {dx: -2, dy: 30, farDy: 36},
+  "Fullback": {dx: -18, dy: 0.5},
+};
+
+// Which real commentary phrase goes with which real shape mismatch - a
+// defense that gets beaten a specific way SHOULD look like it was shaped
+// wrong for that break, not just "a defender happened to be a bit off" -
+// this ties the diagram directly to what the engine itself actually
+// resolved that phase, never a random coincidence dressed up as insight.
+function forcedPhaseVariants(text) {
+  if (!text) return null;
+  if (text.includes("steps the last defender") || text.includes("cross-field kick") || text.includes("chips over the onrushing")) {
+    // A real wide/edge break - the defense was caught in a narrow PRESS
+    // shape with the edge undermanned, whichever shape the attack used.
+    return {defense: "press"};
+  }
+  if (text.includes("picks up from the base") || text.includes("peels off the back of") || text.includes("grubbers it through")) {
+    // A real tight/middle break - the defense had drifted/spread WIDE,
+    // leaving the middle exposed to a crash-ball/pick-and-go score.
+    return {attack: "crash", defense: "cover"};
+  }
+  if (text.includes("sniffs out a gap and snipes") || text.includes("jackals over the ball")) {
+    return {attack: "crash"};
+  }
+  return null;
+}
+
+// Scales/shifts a base `{dx, dy}` offset by this team's own REAL, live
+// tactical tendency (see `CommentaryEvent.home_attack_shape`/etc.) -
+// turns the generic attack/defense tables above into a genuinely
+// different shape per team identity, not one fixed diagram reused for
+// every match regardless of tactics. Tuned to be a real, visible shift
+// at the +/-1 extremes (a manager-chosen tactic, or a strong attribute-
+// derived tendency) while staying close to the original researched
+// shape at 0 (no tendency either way) - the SAME formulas this project's
+// probability-formula passes already use for "a modest, bounded nudge",
+// not an invented multiplier chasing a specific look.
+function tacticAdjustedOffset(position, isNear, side, attackShape, defensiveStyle, kickTendency, variant) {
+  const baseTable = isNear
+    ? (variant === "wide" ? ATTACK_WIDE_FORMATION : ATTACK_FORMATION)
+    : (variant === "press" ? DEFENSE_PRESS_FORMATION : DEFENSE_FORMATION);
+  const base = baseTable[position];
+  if (!base) return {dx: 0, dy: 0};
+  let dx = base.dx;
+  let dy = (base.farDy !== undefined && !isNear) ? base.farDy : base.dy;
+  const isBack = !PITCH_FORWARD_POSITIONS.has(position);
+  if (isNear) {
+    // Attacking: `attack_shape_tendency` > 0 is forward-heavy (the real
+    // pick-and-go/driving-maul identity - the backline holds even
+    // narrower while the pack does the work), < 0 is backs-heavy (the
+    // backline spreads wider to use it). Forwards' own pod width is left
+    // alone - their real tactical difference is in HOW OFTEN they carry,
+    // not where they stand.
+    if (isBack) dy *= (1 - attackShape * 0.3);
+    // `kick_tendency` > 0 (kick-heavy) drops the back three a little
+    // deeper - genuinely positioned to launch/cover a territorial kick,
+    // not just stand flat in the attacking line.
+    if (position === "Fullback" || position === "Left Wing" || position === "Right Wing") {
+      dx -= kickTendency * 3;
+    }
+  } else {
+    // Defending: `defensive_style` > 0 is blitz (a flatter, more
+    // aggressive line - less retreat toward their own line); < 0 is
+    // drift (a patient line that shifts bodily toward the ball's current
+    // side as it's worked across - a real, visible lateral shift, not
+    // just a different depth).
+    dx *= (1 - Math.max(0, defensiveStyle) * 0.3);
+    if (defensiveStyle < 0 && side !== "middle") {
+      dy += Math.abs(defensiveStyle) * 6 * (side === "left" ? -1 : 1);
+    }
+  }
+  return {dx, dy};
+}
+
 // One {name, position, x, y, isHome} per player (30 total) for a single
-// revealed event. `nearTeamName` (the event's own `team` field, used as a
-// stylized "which side effectively has it right now" approximation - see
-// the comment on `ATTACK_FORMATION`/`DEFENSE_FORMATION` above) picks which
-// of the two real, distinctly-shaped tables each side uses this frame -
-// `Side` only ever changes a wing's LATERAL position (width), never swaps
-// a team between the two depth tables on its own.
-function computePlayerPositions(zone, side, nearTeamName, homeName, awayName, homeLineup, awayLineup) {
-  const x0 = ZONE_X[zone] ?? 75;
-  const y0 = SIDE_Y[side] ?? 50;
+// revealed event - `e`'s own `zone`/`side`/`team` AND each side's real
+// live tactical tendency (`home_attack_shape`/`away_defensive_style`/etc,
+// added alongside `zone`/`side` for exactly this purpose) together decide
+// the shape, not a single fixed diagram. A penalty's own real decided
+// outcome (`penaltyFormationKind`) overrides the generic attack/defense
+// shape for whichever side it happened to with its own distinct snapshot.
+function computePlayerPositions(e, homeName, awayName, homeLineup, awayLineup) {
+  const x0 = ZONE_X[e.zone] ?? 75;
+  const y0 = SIDE_Y[e.side] ?? 50;
+  const forced = forcedPhaseVariants(e.text);
   const positions = [];
   for (const [lineup, teamName, isHome] of [[homeLineup, homeName, true], [awayLineup, awayName, false]]) {
-    const isNear = teamName === nearTeamName;
-    const table = isNear ? ATTACK_FORMATION : DEFENSE_FORMATION;
+    const isNear = teamName === e.team;
+    const attackShape = (isHome ? e.home_attack_shape : e.away_attack_shape) ?? 0;
+    const defensiveStyle = (isHome ? e.home_defensive_style : e.away_defensive_style) ?? 0;
+    const kickTendency = (isHome ? e.home_kick_tendency : e.away_kick_tendency) ?? 0;
+    const penaltyKind = penaltyFormationKind(e, teamName);
+    const specialTable = penaltyKind === "touch" ? LINEOUT_FORMATION
+      : penaltyKind === "quick_tap" ? QUICK_TAP_FORMATION
+      : penaltyKind === "posts" ? POSTS_KICK_FORMATION
+      : null;
+    // Real per-phase variety, not one frozen choreography: which of two
+    // genuinely different shapes this side uses THIS phase is picked
+    // fresh (seeded by this event's own minute+team+role, so a replay of
+    // the same match always looks the same, but different phases
+    // genuinely differ) - biased by the team's own real tendency (a
+    // forward-heavy team favors "crash" more often, but not every single
+    // time), and FORCED to the real mismatched shape when this exact
+    // event's own commentary names a specific break that only happens
+    // against that real shape (see `forcedPhaseVariants`) - the engine
+    // already decided the real outcome; this only makes the diagram agree
+    // with it instead of coincidentally matching.
+    const variantSeed = `${e.minute}|${teamName}|${isNear ? "atk" : "def"}`;
+    let variant;
+    if (isNear) {
+      variant = (forced && forced.attack) || (
+        seededRandom01(variantSeed) < 0.5 + attackShape * 0.3 ? "crash" : "wide"
+      );
+    } else {
+      variant = (forced && forced.defense) || (
+        seededRandom01(variantSeed) < 0.5 + defensiveStyle * 0.3 ? "press" : "cover"
+      );
+    }
     // Home's own try line is at x=0 (HOME_TRYLINE), away's is at x=150
     // (AWAY_TRYLINE) - fixed for the whole match, independent of who's
     // attacking at any given moment.
     const xSign = isHome ? 1 : -1;
     for (const slot of lineup) {
-      const offsets = table[slot.position] || {dx: 0, dy: 0};
-      const dx = offsets.dx;
-      const dy = (offsets.farDy !== undefined && !isNear) ? offsets.farDy : offsets.dy;
+      let dx, dy;
+      if (specialTable) {
+        const offsets = specialTable[slot.position] || {dx: 0, dy: 0};
+        dx = offsets.dx;
+        dy = (offsets.farDy !== undefined && !isNear) ? offsets.farDy : offsets.dy;
+      } else {
+        ({dx, dy} = tacticAdjustedOffset(slot.position, isNear, e.side, attackShape, defensiveStyle, kickTendency, variant));
+        // A small, deterministic per-player scatter (seeded by this exact
+        // event + player, never re-rolled on repaint) - a real rugby
+        // phase is never perfectly ruler-straight the way a pure formula
+        // alone renders; this is purely cosmetic noise, not a second
+        // simulated signal, so it's kept small relative to any of the
+        // real tactic-driven shifts above.
+        const jx = (seededRandom01(`${variantSeed}|${slot.name}|x`) - 0.5) * 3;
+        const jy = (seededRandom01(`${variantSeed}|${slot.name}|y`) - 0.5) * 3;
+        dx += jx; dy += jy;
+      }
       positions.push({
         name: slot.name, position: slot.position, isHome,
         x: clamp(x0 + dx * xSign, 3, 147), y: clamp(y0 + dy, 2, 98),
@@ -1540,27 +1896,41 @@ function pitchSvgHtml(id) {
 // match, tight for one who stayed put) instead of just a single frozen
 // dot that looks identical to the live view.
 function averagePlayerPositions(events, homeName, awayName, homeLineup, awayLineup) {
-  const sums = new Map(); // name -> {x, y, xx, yy, n, position, isHome}
+  // `spread` is tracked on each player's position RELATIVE TO THE BALL
+  // for that same event (`relX`/`relY`/`relXX`/`relYY` below), not their
+  // raw absolute (x,y) - the ball itself swings across most of the pitch's
+  // length over a match (zone changes), and that one common-mode swing
+  // moves every one of the 30 players' absolute coordinates together by
+  // roughly the same amount each event. Using absolute spread drowned out
+  // any real per-player difference in it (confirmed live: every position,
+  // forward or back, came back within a narrow 28-32 band, all saturating
+  // the same radius cap - a real bug, not just a display tweak) - the
+  // RELATIVE-to-ball spread instead measures what should actually vary by
+  // role: how much a player's spot in the formation shifts around (a
+  // fullback swinging between covering deep and joining the line, a wing
+  // moving in/out with `Side`, a prop barely changing at all) - a real
+  // formation-consistency signal, not reflecting the whole team's shared
+  // field position.
+  const sums = new Map(); // name -> {x, y, relXX, relYY, n, position, isHome}
   let ballX = 0, ballY = 0, ballN = 0;
   for (const e of events) {
     if (!e.zone || !e.side) continue;
     const ball = ballPosition(e.zone, e.side);
     ballX += ball.x; ballY += ball.y; ballN += 1;
-    for (const p of computePlayerPositions(e.zone, e.side, e.team, homeName, awayName, homeLineup, awayLineup)) {
-      const entry = sums.get(p.name) || {x: 0, y: 0, xx: 0, yy: 0, n: 0, position: p.position, isHome: p.isHome};
+    for (const p of computePlayerPositions(e, homeName, awayName, homeLineup, awayLineup)) {
+      const entry = sums.get(p.name) || {x: 0, y: 0, relXX: 0, relYY: 0, n: 0, position: p.position, isHome: p.isHome};
       entry.x += p.x; entry.y += p.y;
-      entry.xx += p.x * p.x; entry.yy += p.y * p.y;
+      const relX = p.x - ball.x, relY = p.y - ball.y;
+      entry.relXX += relX * relX; entry.relYY += relY * relY;
       entry.n += 1;
       sums.set(p.name, entry);
     }
   }
   const positions = [...sums.values()].map(e => {
     const meanX = e.x / e.n, meanY = e.y / e.n;
-    const varX = Math.max(0, e.xx / e.n - meanX * meanX);
-    const varY = Math.max(0, e.yy / e.n - meanY * meanY);
     return {
       name: "", position: e.position, isHome: e.isHome, x: meanX, y: meanY,
-      spread: Math.sqrt((varX + varY) / 2),
+      spread: Math.sqrt((e.relXX / e.n + e.relYY / e.n) / 2),
     };
   });
   const ball = ballN ? {x: ballX / ballN, y: ballY / ballN} : null;
@@ -1622,7 +1992,7 @@ function averagePitchHtml(id, events, homeName, awayName, homeLineup, awayLineup
   if (!homeLineup || !awayLineup || !events || !events.length) return "";
   const {positions, ball} = averagePlayerPositions(events, homeName, awayName, homeLineup, awayLineup);
   if (!positions.length) return "";
-  const colors = {home: teamColorFor(homeName), away: teamColorFor(awayName)};
+  const colors = resolveTeamColors(homeName, awayName);
   const homePositions = positions.filter(p => p.isHome);
   const awayPositions = positions.filter(p => !p.isHome);
   return `<h3>Average positions (heatmap - size shows how much each player moved around)</h3>
@@ -1639,11 +2009,9 @@ function updatePitchSvg(eventsEl, events, cursor, lineups) {
   if (cursor <= 0 || !events.length) return;
   const e = events[Math.min(cursor, events.length) - 1];
   if (!e.zone || !e.side) return;
-  const positions = computePlayerPositions(
-    e.zone, e.side, e.team, lineups.homeName, lineups.awayName, lineups.home, lineups.away,
-  );
+  const positions = computePlayerPositions(e, lineups.homeName, lineups.awayName, lineups.home, lineups.away);
   const ball = ballPosition(e.zone, e.side);
-  const colors = {home: teamColorFor(lineups.homeName), away: teamColorFor(lineups.awayName)};
+  const colors = resolveTeamColors(lineups.homeName, lineups.awayName);
   dotsGroup.innerHTML = positions.map(p => playerDotMarkup(p, colors)).join("") + ballDotMarkup(ball);
 }
 
@@ -2042,6 +2410,7 @@ function renderTournamentTypePicker() {
   const cardsBox = document.getElementById("tournament-type-cards");
   cardsBox.innerHTML = TOURNAMENT_TYPE_CARDS.map(c => `
     <button class="card" data-ttype="${c.ttype}">
+      ${competitionLogoImgHtml(c.ttype, 40)}
       <span class="card-title">${c.title}</span>
       <span class="card-desc">${c.desc}</span>
     </button>`).join("");
@@ -2072,11 +2441,25 @@ function renderTournamentTypeScreen(ttype) {
   renderTournamentConfig(ttype);
 }
 
+// Once "Play my matches" starts a live, user-controlled fixture, the
+// squad-setup screens above it (season/edition pickers, the auto-drafted
+// team list) are done being useful and just add visual clutter around the
+// pitch/commentary the user actually needs to focus on - hide them while a
+// live match is in progress. Restored (via the normal innerHTML rebuild)
+// whenever the user picks a tournament type again from scratch.
+function setSetupSectionsVisible(visible) {
+  for (const id of ["tournament-config", "tournament-teams"]) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = visible ? "" : "none";
+  }
+}
+
 function renderTournamentConfig(ttype) {
   const cfg = document.getElementById("tournament-config");
   document.getElementById("tournament-teams").innerHTML = "";
   document.getElementById("tournament-run-area").innerHTML = "";
   document.getElementById("tournament-report").innerHTML = "";
+  setSetupSectionsVisible(true);
 
   if (ttype === "real") {
     cfg.innerHTML = `
@@ -2091,6 +2474,7 @@ function renderTournamentConfig(ttype) {
     const cardsBox = document.getElementById("t-real-cards");
     cardsBox.innerHTML = tournamentOptions.real_keys.map(key => `
       <button class="card" data-key="${key}">
+        ${competitionLogoImgHtml(key, 40)}
         <span class="card-title">${(tournamentOptions.real_key_names || {})[key] || key}</span>
       </button>`).join("");
     cardsBox.querySelectorAll("[data-key]").forEach(btn => {
@@ -2528,7 +2912,6 @@ function renderTournamentRunArea(params) {
       <span class="muted" id="t-run-hint"></span>
       <span class="muted" id="t-run-status"></span>
     </div>
-    <div id="tournament-tactics-row">${tacticsPickerHtml("t-tac", "Benim takımımın")}</div>
     <div id="tournament-stage-banner"></div>
     <div id="tournament-live-area"></div>
     <div id="tournament-progress"></div>`;
@@ -2568,8 +2951,8 @@ function renderTournamentRunArea(params) {
     }
     const myTeam = document.getElementById("t-my-team").value || null;
     body.my_team = myTeam;
-    if (myTeam) body.tactics = readTactics("t-tac");
     setStatus(status, "starting tournament...");
+    setSetupSectionsVisible(false);
     try {
       const state = await api("/api/tournament/start", {
         method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
@@ -2761,6 +3144,7 @@ function handleTournamentSessionState(state, status, myTeam) {
     if (banner) banner.innerHTML = "";
     setStatus(status, "");
     liveArea.innerHTML = "";
+    setSetupSectionsVisible(true);
     renderTournamentReport(state.report);
     return;
   }
@@ -3229,11 +3613,6 @@ async function finishDraftIntoBuild(state) {
   draftHumanBuilder = new TeamBuilder("draft-human", {
     title: "Your drafted XV", fixedPool: finalized.human_roster,
   });
-  // Tactics picker only for YOUR OWN team - the AI's auto-drafted opponent
-  // keeps deciding its tactics purely from its own squad's attributes, same
-  // convention as the substitution control above only being offered for
-  // the human side.
-  document.getElementById("draft-tactics-row").innerHTML = tacticsPickerHtml("draft-tac", "Senin takımının");
   updateDraftRunButton();
   document.getElementById("draft-run-match").onclick = async () => {
     const seedRaw = document.getElementById("draft-match-seed").value;
@@ -3241,7 +3620,6 @@ async function finishDraftIntoBuild(state) {
     const status = document.getElementById("draft-run-status");
     const isLive = document.getElementById("draft-live-match-toggle").checked;
     setStatus(status, "simulating...");
-    const tactics = {[draftHumanBuilder.name]: readTactics("draft-tac")};
     try {
       if (isLive) {
         document.getElementById("draft-report").innerHTML = "";
@@ -3249,14 +3627,14 @@ async function finishDraftIntoBuild(state) {
         // gets a "Substitute..." control, never the AI's auto-drafted one
         // (same convention as the interactive tournament's own matches).
         await startLiveMatch(
-          draftHumanBuilder.teamId, draftAiTeamId, seed, "draft-live-match-area", "home", "draft-report", tactics,
+          draftHumanBuilder.teamId, draftAiTeamId, seed, "draft-live-match-area", "home", "draft-report", undefined,
           [draftHumanBuilder.name],
         );
       } else {
         document.getElementById("draft-live-match-area").innerHTML = "";
         const data = await api("/api/match", {
           method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({home_team_id: draftHumanBuilder.teamId, away_team_id: draftAiTeamId, seed, tactics}),
+          body: JSON.stringify({home_team_id: draftHumanBuilder.teamId, away_team_id: draftAiTeamId, seed}),
         });
         renderReport(data, "draft-report");
       }
@@ -3269,13 +3647,12 @@ async function finishDraftIntoBuild(state) {
   document.getElementById("draft-mc-run").onclick = async () => {
     const status = document.getElementById("draft-mc-status");
     const n = parseInt(document.getElementById("draft-mc-runs").value, 10) || 100;
-    const tactics = {[draftHumanBuilder.name]: readTactics("draft-tac")};
-    setStatus(status, `${n} maç simüle ediliyor...`);
+    setStatus(status, `simulating ${n} matches...`);
     document.getElementById("draft-mc-report").innerHTML = "";
     try {
       const data = await api("/api/match/monte_carlo", {
         method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({home_team_id: draftHumanBuilder.teamId, away_team_id: draftAiTeamId, n, tactics}),
+        body: JSON.stringify({home_team_id: draftHumanBuilder.teamId, away_team_id: draftAiTeamId, n}),
       });
       const mcBox = document.getElementById("draft-mc-report");
       mcBox.innerHTML = monteCarloReportHtml(data, draftHumanBuilder.name, draftAiTeamName);
@@ -3416,7 +3793,6 @@ function renderSeasonDraftArea(planData, nationCode, year) {
       ${seasonNation}'s matches this season (same "squad, not one fixed XV" mode Tournament
       mode's squads use), so pick broadly, not just one ideal matchday.</p>
     <div id="panel-season_builder"></div>
-    <div id="season-tactics-row">${tacticsPickerHtml("season-tac", seasonNation)}</div>
     <div class="row">
       <button id="season-confirm-draft-btn">Start season with this squad</button>
       <span class="muted" id="season-draft-status"></span>
@@ -3437,7 +3813,6 @@ function renderSeasonDraftArea(planData, nationCode, year) {
       const body = {
         nation_code: nationCode, year, my_team: seasonNation,
         squad_player_ids: {[seasonNation]: squadIds},
-        tactics: readTactics("season-tac"),
       };
       const state = await api("/api/season/start", {
         method: "POST", headers: {"Content-Type": "application/json"},

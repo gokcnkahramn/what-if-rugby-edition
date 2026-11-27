@@ -155,3 +155,24 @@ def test_period_caution_factor_dampens_the_opening_minutes_of_each_half():
     values = [engine._period_caution_factor(m) for m in range(0, MatchEngine.PERIOD_CAUTION_WINDOW + 1)]
     assert values == sorted(values)
     assert max(values) <= 1.0
+
+
+def test_update_tactics_changes_the_override_live_mid_match():
+    """Manager controls, follow-up: tactics are no longer a one-time,
+    construction-only choice - `update_tactics` can change a team's
+    gameplan at any live checkpoint, and the very next read reflects it."""
+    home = _team("Home")
+    away = _team("Away")
+    engine = MatchEngine(home, away, seed=1)
+    engine.start()
+    derived = engine._attack_shape_tendency(home)
+    engine.update_tactics("Home", {"attack_shape": "forward_heavy"})
+    assert engine._attack_shape_tendency(home) == 0.8
+    # Changing ONE axis doesn't reset an already-set other axis.
+    engine.update_tactics("Home", {"defensive_style": "blitz"})
+    assert engine._attack_shape_tendency(home) == 0.8
+    assert engine._defensive_style(home) == 0.8
+    # Switching back to "balanced" is itself a real, distinct choice (0.0),
+    # not the same as never having set anything.
+    engine.update_tactics("Home", {"attack_shape": "balanced"})
+    assert engine._attack_shape_tendency(home) == 0.0

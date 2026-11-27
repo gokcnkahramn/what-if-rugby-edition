@@ -99,6 +99,27 @@ def test_commentary_events_carry_a_zone_and_a_side():
     assert all(e.side in ("left", "middle", "right") for e in result.events)
 
 
+def test_commentary_events_carry_each_sides_real_live_tactical_tendency():
+    """Pitch-visualization follow-up: every event also carries both teams'
+    REAL, live [-1, 1] tactical tendency at that exact moment (not a
+    once-per-match snapshot) - confirms the frontend has what it needs to
+    shape the 2D formation diagram around each team's real identity."""
+    home, away = _team("Home"), _team("Away")
+    result = MatchEngine(home, away, seed=7, tactics={"Home": {"attack_shape": "forward_heavy"}}).run()
+    assert result.events
+    for e in result.events:
+        for field in (
+            "home_attack_shape", "home_defensive_style", "home_kick_tendency",
+            "away_attack_shape", "away_defensive_style", "away_kick_tendency",
+        ):
+            value = getattr(e, field)
+            assert value is not None and -1.0 <= value <= 1.0
+    # Home's manager-chosen "forward_heavy" override is a real, fixed 0.8 -
+    # not just "some non-null number" - confirming this isn't a stale
+    # once-at-kickoff value either, since it holds across every event.
+    assert all(e.home_attack_shape == 0.8 for e in result.events)
+
+
 def test_penalty_kicks_at_posts_are_never_attempted_pinned_in_own_territory():
     # `_score_penalty_chance` is zone-gated (closes `MATCH_ENGINE_MODEL.md`
     # item 3's "deep territory heuristics omitted for simplicity" note) -

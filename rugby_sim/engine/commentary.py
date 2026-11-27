@@ -23,6 +23,24 @@ class CommentaryEvent:
     # convention as `zone`. Used by the frontend's pitch-diagram
     # visualization to place wingers plausibly.
     side: Optional[str] = None
+    # Frontend pitch-visualization follow-up: each side's REAL, live
+    # [-1, 1] tactical tendency at the exact moment this event happened -
+    # `_attack_shape_tendency`/`_defensive_style`/`_kick_tendency`, same
+    # values the engine's own probability formulas already read (either
+    # attribute-derived from the current lineup, or a manager's own chosen
+    # override - see `MatchEngine.update_tactics`). Captured per-event
+    # (not just once per match) because a manager can change a team's
+    # tactics mid-match - a snapshot frozen at kickoff would silently go
+    # stale the moment that happens. Used by the frontend to shape the 2D
+    # formation diagram around each team's REAL chosen/derived identity
+    # instead of one fixed generic shape - never fabricated, a direct
+    # read of the same live state the engine itself just acted on.
+    home_attack_shape: Optional[float] = None
+    home_defensive_style: Optional[float] = None
+    home_kick_tendency: Optional[float] = None
+    away_attack_shape: Optional[float] = None
+    away_defensive_style: Optional[float] = None
+    away_kick_tendency: Optional[float] = None
 
     def __str__(self) -> str:
         return f"[{self.minute:>2}'] {self.text}  ({self.score_home}-{self.score_away})"
