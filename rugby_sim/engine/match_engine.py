@@ -251,6 +251,31 @@ KICK_COMPETITION_SAFETY_CAP = 50
 # the value is mirrored here with a comment pointing at the source of truth.
 HOME_ADVANTAGE_BONUS = 3.0
 
+# -- Team legacy / cohesion (a historically successful team plays more like
+# a well-drilled unit, not just 15 separate individual ratings) ------------
+# Opt-in, real-data-driven, and OFF by default (`team_legacy_rating=None`):
+# a team's real World-Rugby-style ranking rating (`tournament/rankings.py`'s
+# `TeamRankingTracker.rating(name)`, the SAME real points this project
+# already tracks for the separate "Team form" report) is the honest proxy
+# for sustained real-world success this project has on hand - a side that
+# has actually been winning for years plays with more cohesion than its
+# individual attribute ratings alone capture. Friendly/Draft/custom
+# matches never pass this in at all (no real ranking context exists for a
+# user-built team), so they stay completely neutral, same "never invent
+# data with no real basis" stance as home advantage's own scoping. Only
+# Tournament/Season mode's auto-simmed fixtures wire it in (see
+# `Tournament._play`), using each side's rating from BEFORE this match is
+# simulated - never circular with this match's own result.
+TEAM_LEGACY_BASELINE = 70.0  # roughly WR_RANKING_SEED's own middle of the pack
+TEAM_LEGACY_SCALE = 1 / 40
+TEAM_LEGACY_MAX_BONUS = 0.12  # same order of magnitude as a strong edge term elsewhere in this file
+# A separate, territory-roll-scale version of the same bonus (mirrors how
+# `HOME_ADVANTAGE_BONUS` is its own, differently-scaled constant rather
+# than reusing `edge`'s own units) - `_pick_attacking_team`'s territory
+# roll operates on roughly the same 0-100 scale `_territory_strength`
+# does, not `edge`'s roughly [-1, 1] scale.
+TEAM_LEGACY_TERRITORY_SCALE = 25.0
+
 # Per-drive probabilities for the two kinds of in-match personnel change.
 P_INJURY_PER_DRIVE = 0.012
 # How much a fully exhausted team's injury risk multiplies by, on top of
@@ -358,6 +383,17 @@ PHASE_INVOLVEMENT_STAMINA_COST = 0.4
 # of 8 (the original draft) would have NEVER fired in practice - 5 is the
 # value this engine's own real edge distribution actually reaches.
 DEFENDERS_BEATEN_METRES_THRESHOLD = 5
+# How many real passes one "continue" phase represents, before the
+# backs-heavy/forward-heavy nudge below - a plain ruck-to-ruck exchange
+# genuinely involves a handful of passes (scrum-half plus however many
+# backs the ball goes through), not a single touch. `PASSES_PER_PHASE_SHAPE_SWING`
+# is how far a fully backs-heavy team's own `_attack_shape_tendency` can
+# push that base up (more hands, wider ball movement), and a fully
+# forward-heavy team down (more direct pick-and-go, fewer real passes per
+# phase) - both ends derived from the exact same already-real attribute
+# signal `_attack_shape_tendency` computes, not a new invented number.
+PASSES_PER_PHASE_BASE = 3.0
+PASSES_PER_PHASE_SHAPE_SWING = 1.5
 # How many real metres one zone-step (`_advance_zone`) represents, for
 # `kicking_metres` - the 5-zone model spans roughly 100m of real pitch
 # across 4 steps (tryline to tryline), so ~22m per step is the honest,
@@ -417,6 +453,29 @@ KICK_STYLE_BOOST = 1.6
 # (own-22/own-tryline penalties stay realism-gated, see
 # `_apply_penalty_decision`) - webapp.py validates against this list.
 PENALTY_CHOICES = ("posts", "touch", "quick_tap")
+
+# -- Per-match player form ("günün formu") ---------------------------------
+# A real FIFA/PES-style concept this engine had no equivalent of at all:
+# every attribute this engine reads is a season-long, static rating - there
+# was no notion of a specific player simply having an off day (or a great
+# one) in THIS one match, independent of fatigue/condition (which is real,
+# cumulative, and already modeled separately via `_stamina`). Explicitly
+# discrete, not a continuous roll, per the user's own request (matching
+# the discrete tiers FIFA/PES use, not a free-floating random number):
+# five levels, weighted into a bell shape so most players are unaffected
+# most of the time and a standout day either way is genuinely rare.
+PLAYER_FORM_LEVELS = (-2, -1, 0, 1, 2)
+PLAYER_FORM_WEIGHTS = (5, 20, 50, 20, 5)  # sums to 100 - a plain bell curve, not tuned to hit a target
+# How many rating points one form level is worth, applied ONLY where a
+# single NAMED individual's own attribute already decides a real outcome
+# (goal-kicking success, the per-phase individual-break/kick mechanics -
+# see every `_form_adjusted` call site) - never to a whole team's average,
+# since "a team has a bad day" isn't the same real phenomenon as "a player
+# has a bad day," and never to which position/role someone plays or who a
+# team's best kicker/jumper IS (that selection stays on the player's real,
+# unmodified rating - form affects how well they perform today, not who
+# they are).
+PLAYER_FORM_RATING_DELTA = 4
 
 # Thresholds for `team_tactical_identity` below - same [-1, 1] scale
 # `MatchEngine._kick_tendency` already uses live, mid-match (see that
@@ -571,6 +630,16 @@ class TeamMatchStats:
     # real rugby (entries, not every individual phase already inside it).
     red_zone_possessions: int = 0
     red_zone_tries: int = 0
+    # Team-cohesion/game-control follow-up: this engine had no real "how
+    # much did a team actually move the ball" number at all - credited
+    # once per "continue" phase (the same real event `carries`/
+    # `rucks_won` already credit), scaled by that team's own real
+    # `_attack_shape_tendency` (a backs-heavy side genuinely moves the
+    # ball through more hands per phase than a forward-heavy pick-and-go
+    # side - see `PASSES_PER_PHASE_BASE`), not an invented flat number.
+    # This, together with `possessions`/`territory_pct`/`rucks_won`, is
+    # the real, simulated signal behind "who built/controlled the game."
+    passes: int = 0
 
 
 @dataclass
@@ -647,6 +716,18 @@ class MatchResult:
     # not just a raw first-time red. For the web UI's "Cards this match" /
     # tournament-wide card report (see README).
     card_details: List[dict] = field(default_factory=list)
+    # Team-cohesion/game-control follow-up: WHERE a team's real defensive
+    # wins (breakdown turnover/jackal, scrum against the head, lineout
+    # steal - the three genuine "defense actively won it" events this
+    # engine already has, as opposed to an attacker's own unforced
+    # handling error) actually happened, by zone (relative to the team
+    # that was attacking at the time - see `Zone`/`_zone_relative_to`).
+    # {team_name: {zone_rel: count}}. Deliberately kept OFF `TeamMatchStats`
+    # (a flat, per-field-numeric dataclass every Monte Carlo/tournament-
+    # stats consumer already iterates generically) since a nested dict
+    # would break that generic iteration - this lives directly on the
+    # match result instead, same as `injury_details`/`card_details`.
+    defensive_zone_interventions: Dict[str, Dict[str, int]] = field(default_factory=dict)
     # The genuine real-world home side's name, if this match had one, or
     # None at a neutral venue - mirrors `MatchEngine.home_advantage`
     # (always scoped to `home`, never `away`; see that flag's docstring).
@@ -721,7 +802,8 @@ class MatchEngine:
                  weather: str = "dry", initial_condition: Optional[Dict[int, float]] = None,
                  home_advantage: bool = False, decide_winner: bool = False,
                  tactics: Optional[Dict[str, Dict[str, str]]] = None,
-                 decision_teams: Optional[Iterable[str]] = None):
+                 decision_teams: Optional[Iterable[str]] = None,
+                 team_legacy_rating: Optional[Dict[str, float]] = None):
         """`tactics`, if given, lets a manager pick a real tactical stance
         for one or both sides instead of leaving it purely attribute-
         derived - keyed by team NAME, each a dict with up to 3 keys
@@ -779,6 +861,7 @@ class MatchEngine:
         self.home = home
         self.away = away
         self.home_advantage = home_advantage
+        self.team_legacy_rating = team_legacy_rating
         self.decide_winner = decide_winner
         # Knockout-tiebreak state machine (only ever used when
         # `decide_winner` is True) - see `is_finished`/`_update_knockout_stage`/
@@ -836,6 +919,12 @@ class MatchEngine:
         # `advance_to`/`_advance_one_drive` stop the instant this is set,
         # even mid-checkpoint, exactly like reaching a normal pause point.
         self._pending_penalty: Optional[dict] = None
+        # Per-match player form (see `PLAYER_FORM_LEVELS` above) - keyed by
+        # id(player), assigned once for every player in both full squads
+        # (starters AND bench - so a substitute brought on mid-match
+        # already has a real form value, no separate assignment needed at
+        # every injury/tactical-sub call site) the moment `start()` runs.
+        self._player_form: Dict[int, int] = {}
 
     # ------------------------------------------------------------------
     # Public API
@@ -980,8 +1069,10 @@ class MatchEngine:
             self._bench[team.name] = list(team.lineup.bench)
             for slot in team.lineup.starters.values():
                 self._stamina[id(slot.player)] = self._initial_condition.get(id(slot.player), 100.0)
+                self._player_form[id(slot.player)] = self._roll_form_level()
             for p in team.lineup.bench:
                 self._stamina[id(p)] = self._initial_condition.get(id(p), 100.0)
+                self._player_form[id(p)] = self._roll_form_level()
 
         self.result = MatchResult(
             home=self.home, away=self.away,
@@ -1438,7 +1529,9 @@ class MatchEngine:
             # method already makes, and never the kicking/aerial/handling
             # sub-ratings other code paths (e.g. tournament reports) read.
             home_terr += HOME_ADVANTAGE_BONUS
+        home_terr += self._team_legacy_edge(self.home) * TEAM_LEGACY_TERRITORY_SCALE
         away_terr = self._territory_strength(self.away) * self._active_card_penalty(self.away)
+        away_terr += self._team_legacy_edge(self.away) * TEAM_LEGACY_TERRITORY_SCALE
         weather_adj = 1.0
         if self.weather == "windy":
             weather_adj = 0.9  # flattens differences, more chaos
@@ -1447,6 +1540,20 @@ class MatchEngine:
         if self.rng.random() < home_prob:
             return self.home, self.away
         return self.away, self.home
+
+    def _team_legacy_edge(self, team: Team) -> float:
+        """Real, historically-sourced "team plays like a cohesive unit"
+        bonus (see `TEAM_LEGACY_BASELINE` above) - 0.0 whenever
+        `team_legacy_rating` wasn't given at all (every Friendly/Draft/
+        custom match) or this specific team's name isn't in it, so this is
+        a true no-op unless a caller explicitly opted in with real ranking
+        data."""
+        if not self.team_legacy_rating:
+            return 0.0
+        rating = self.team_legacy_rating.get(team.name)
+        if rating is None:
+            return 0.0
+        return self._clamp((rating - TEAM_LEGACY_BASELINE) * TEAM_LEGACY_SCALE, -TEAM_LEGACY_MAX_BONUS, TEAM_LEGACY_MAX_BONUS)
 
     def _territory_strength(self, team: Team) -> float:
         return (
@@ -1700,6 +1807,14 @@ class MatchEngine:
         # Base probabilities, tuned so an evenly matched drive yields a try
         # roughly 1 time in 7-8, consistent with real Test rugby try counts.
         edge = (attack_rating - tackling_def) / 100  # roughly [-1, 1]
+        # Team legacy/cohesion (see `TEAM_LEGACY_BASELINE` above): a
+        # historically successful attacking side plays with a bit more
+        # composure/fluency through the phases; a historically successful
+        # DEFENDING side is correspondingly a bit harder to break down -
+        # both real, bounded, opt-in effects on the same `edge` every
+        # other per-drive probability below is already derived from, not a
+        # separately invented formula per outcome.
+        edge += self._team_legacy_edge(attacking) - self._team_legacy_edge(defending)
 
         discipline_edge = (70 - discipline_def) / 100
         p_pen_conceded_by_def = self._clamp(0.14 + discipline_edge * 0.12, 0.03, 0.35)
@@ -1761,7 +1876,7 @@ class MatchEngine:
         # fresh each phase below (the kicker could drop a goal at any
         # point in open play, not just once per drive).
         dg_kicker = self._best_kicker(attacking)
-        dg_skill = (dg_kicker.attributes.place_kicking_range + dg_kicker.attributes.game_intelligence) / 2
+        dg_skill = (self._form_adjusted(dg_kicker, dg_kicker.attributes.place_kicking_range) + dg_kicker.attributes.game_intelligence) / 2
         p_drop_goal = self._clamp(0.004 + (dg_skill - 55) / 1500, 0.001, 0.01)
 
         breakdown_edge = (breakdown_def - breakdown_atk) / 100
@@ -1793,7 +1908,7 @@ class MatchEngine:
         of_slot = self._active[defending.name].get(Position.OPENSIDE_FLANKER)
         if of_slot is not None:
             jackal_flanker = of_slot.player
-            fetcher_skill = (jackal_flanker.attributes.tackle_technique + jackal_flanker.attributes.game_intelligence) / 2
+            fetcher_skill = (self._form_adjusted(jackal_flanker, jackal_flanker.attributes.tackle_technique) + jackal_flanker.attributes.game_intelligence) / 2
             jackal_bonus = self._clamp((fetcher_skill - 60) / 300, 0.0, 0.04)
         p_breakdown_turnover = self._clamp(p_breakdown_turnover + jackal_bonus, 0.01, 0.22)
 
@@ -1913,7 +2028,7 @@ class MatchEngine:
             sh_slot = self._active[attacking.name].get(Position.SCRUM_HALF)
             if sh_slot is not None:
                 snipe_scrum_half = sh_slot.player
-                skill = (snipe_scrum_half.attributes.pace + snipe_scrum_half.attributes.game_intelligence) / 2
+                skill = (self._form_adjusted(snipe_scrum_half, snipe_scrum_half.attributes.pace) + snipe_scrum_half.attributes.game_intelligence) / 2
                 p_snipe = self._clamp((skill - 60) / 400, 0.0, 0.05) * drift_factor * individual_break_factor
 
         # A third player-specific decision behavior (match-engine-depth
@@ -1932,7 +2047,7 @@ class MatchEngine:
                 wing_slot = self._active[attacking.name].get(wing_position)
                 if wing_slot is not None:
                     wing_breaker = wing_slot.player
-                    wing_skill = (wing_breaker.attributes.footwork + wing_breaker.attributes.pace) / 2
+                    wing_skill = (self._form_adjusted(wing_breaker, wing_breaker.attributes.footwork) + wing_breaker.attributes.pace) / 2
                     p_wing_break = self._clamp((wing_skill - 60) / 350, 0.0, 0.05) * drift_factor * individual_break_factor
 
         # Kicking system detail, part 1 (match-engine-depth Phase 11): a
@@ -1953,8 +2068,8 @@ class MatchEngine:
             if fh_slot is not None and far_wing_slot is not None:
                 cross_field_flyhalf = fh_slot.player
                 cross_field_wing = far_wing_slot.player
-                kick_skill = (cross_field_flyhalf.attributes.kicking_game + cross_field_flyhalf.attributes.game_intelligence) / 2
-                catch_skill = (cross_field_wing.attributes.aerial + cross_field_wing.attributes.pace) / 2
+                kick_skill = (self._form_adjusted(cross_field_flyhalf, cross_field_flyhalf.attributes.kicking_game) + cross_field_flyhalf.attributes.game_intelligence) / 2
+                catch_skill = (self._form_adjusted(cross_field_wing, cross_field_wing.attributes.aerial) + cross_field_wing.attributes.pace) / 2
                 combined_skill = (kick_skill + catch_skill) / 2
                 # Tactical reaction to the opponent's defensive style
                 # (match-engine-depth Phase 15): real rugby's own "attacking
@@ -1996,8 +2111,8 @@ class MatchEngine:
             if sh_slot_grub is not None and near_wing_slot is not None:
                 grubber_scrum_half = sh_slot_grub.player
                 grubber_wing = near_wing_slot.player
-                kick_skill = (grubber_scrum_half.attributes.kicking_game + grubber_scrum_half.attributes.game_intelligence) / 2
-                chase_skill = (grubber_wing.attributes.pace + grubber_wing.attributes.footwork) / 2
+                kick_skill = (self._form_adjusted(grubber_scrum_half, grubber_scrum_half.attributes.kicking_game) + grubber_scrum_half.attributes.game_intelligence) / 2
+                chase_skill = (self._form_adjusted(grubber_wing, grubber_wing.attributes.pace) + grubber_wing.attributes.footwork) / 2
                 combined_skill = (kick_skill + chase_skill) / 2
                 p_grubber = (
                     self._clamp((combined_skill - 62) / 340, 0.0, 0.04)
@@ -2024,8 +2139,8 @@ class MatchEngine:
             if fh_slot_chip is not None and near_wing_slot_chip is not None:
                 chip_flyhalf = fh_slot_chip.player
                 chip_wing = near_wing_slot_chip.player
-                kick_skill = (chip_flyhalf.attributes.kicking_game + chip_flyhalf.attributes.game_intelligence) / 2
-                chase_skill = (chip_wing.attributes.pace + chip_wing.attributes.footwork) / 2
+                kick_skill = (self._form_adjusted(chip_flyhalf, chip_flyhalf.attributes.kicking_game) + chip_flyhalf.attributes.game_intelligence) / 2
+                chase_skill = (self._form_adjusted(chip_wing, chip_wing.attributes.pace) + chip_wing.attributes.footwork) / 2
                 combined_skill = (kick_skill + chase_skill) / 2
                 blitz_counter_bonus = 1.0 + blitz_level * 0.6
                 p_chip = (
@@ -2141,6 +2256,7 @@ class MatchEngine:
                 result,
             ))
             self._credit_defensive_phase_win(defending, missed=True)
+            self._record_defensive_intervention(result, defending, zone_rel)
             return "turnover"
         if take(p_pen_conceded_by_atk):
             slice_position = (roll - (cumulative - p_pen_conceded_by_atk)) / p_pen_conceded_by_atk
@@ -2187,7 +2303,10 @@ class MatchEngine:
                     fh_slot_kick.player if fh_slot_kick.player.attributes.kicking_game >= sh_slot_kick.player.attributes.kicking_game
                     else sh_slot_kick.player
                 )
-                kick_skill = (sh_slot_kick.player.attributes.kicking_game + fh_slot_kick.player.attributes.kicking_game) / 2
+                kick_skill = (
+                    self._form_adjusted(sh_slot_kick.player, sh_slot_kick.player.attributes.kicking_game)
+                    + self._form_adjusted(fh_slot_kick.player, fh_slot_kick.player.attributes.kicking_game)
+                ) / 2
                 # Tactics/strategy system (match-engine-depth Phase 15): a
                 # team chasing the game (`_score_pressure` > 0) is LESS
                 # willing to give up the ball on a territorial kick (real
@@ -2269,6 +2388,8 @@ class MatchEngine:
         stats_a.carries += 1
         stats_a.metres_gained += metres
         stats_a.rucks_won += 1
+        shape = self._attack_shape_tendency(attacking)  # [-1, 1], +1 = fully backs-heavy
+        stats_a.passes += round(self._clamp(PASSES_PER_PHASE_BASE + shape * PASSES_PER_PHASE_SHAPE_SWING, 1, 6))
         self._credit(attacking, carrier, carries=1, metres_gained=metres)
         self._apply_phase_involvement_stamina(carrier)
 
@@ -2286,6 +2407,13 @@ class MatchEngine:
         if tackler is not None:
             self._credit(defending, tackler, tackles_made=1)
             self._apply_phase_involvement_stamina(tackler)
+
+    def _record_defensive_intervention(self, result: MatchResult, defending: Team, zone_rel: str) -> None:
+        """See `MatchResult.defensive_zone_interventions`'s own comment -
+        called only at a genuine "defense actively won it" event, never an
+        attacker's own unforced handling error."""
+        team_zones = result.defensive_zone_interventions.setdefault(defending.name, {})
+        team_zones[zone_rel] = team_zones.get(zone_rel, 0) + 1
 
     def _credit_defensive_phase_win(self, defending: Team, missed: bool) -> None:
         """A broken-tackle/jackal-won-it phase (see the breakdown-turnover
@@ -2381,6 +2509,7 @@ class MatchEngine:
                 f"{defending.name} win the scrum against the head{winner_text}{loser_text} ({attacking.name}).",
                 result,
             ))
+            self._record_defensive_intervention(result, defending, self._zone_relative_to(attacking))
             return "turnover"
 
         result.stats[attacking.name].scrums_won += 1
@@ -2396,7 +2525,7 @@ class MatchEngine:
             no8_slot = self._active[attacking.name].get(Position.NUMBER_8)
             if no8_slot is not None:
                 no8 = no8_slot.player
-                skill = (no8.attributes.strength + no8.attributes.game_intelligence) / 2
+                skill = (self._form_adjusted(no8, no8.attributes.strength) + no8.attributes.game_intelligence) / 2
                 # A forward-heavy team's own tactical identity (match-
                 # engine-depth Phase 15) leans on exactly this pattern more
                 # - real rugby's "go through the pack" game plan.
@@ -2422,11 +2551,18 @@ class MatchEngine:
         (`_best_lineout_jumper`, `lineout_jumping`), not a whole-team
         average. Returns `"continue"` if the attack secures clean ball."""
         thrower_slot = self._active[attacking.name].get(Position.HOOKER)
-        thrower_throwing = thrower_slot.player.attributes.lineout_throwing if thrower_slot else 50.0
+        thrower_throwing = (
+            self._form_adjusted(thrower_slot.player, thrower_slot.player.attributes.lineout_throwing)
+            if thrower_slot else 50.0
+        )
         attacking_jumper = self._best_lineout_jumper(attacking)
         defending_jumper = self._best_lineout_jumper(defending)
-        attacking_jumping = attacking_jumper.attributes.lineout_jumping if attacking_jumper else 50.0
-        defending_jumping = defending_jumper.attributes.lineout_jumping if defending_jumper else 50.0
+        attacking_jumping = (
+            self._form_adjusted(attacking_jumper, attacking_jumper.attributes.lineout_jumping) if attacking_jumper else 50.0
+        )
+        defending_jumping = (
+            self._form_adjusted(defending_jumper, defending_jumper.attributes.lineout_jumping) if defending_jumper else 50.0
+        )
 
         atk_card_pen = self._active_card_penalty(attacking)
         def_card_pen = self._active_card_penalty(defending)
@@ -2451,6 +2587,7 @@ class MatchEngine:
                 f"{defending.name} win the lineout{jumper_text} - overthrow/steal from {attacking.name}.",
                 result,
             ))
+            self._record_defensive_intervention(result, defending, self._zone_relative_to(attacking))
             return "turnover"
 
         result.stats[attacking.name].lineouts_won += 1
@@ -2464,7 +2601,7 @@ class MatchEngine:
         zone_rel = self._zone_relative_to(attacking)
         if zone_rel in ("attacking_tryline", "attacking_22") and thrower_slot is not None:
             hooker = thrower_slot.player
-            skill = (hooker.attributes.strength + hooker.attributes.game_intelligence) / 2
+            skill = (self._form_adjusted(hooker, hooker.attributes.strength) + hooker.attributes.game_intelligence) / 2
             forward_heavy_bonus = 1.0 + max(0.0, self._attack_shape_tendency(attacking)) * 0.5
             p_maul_try = self._clamp((skill - 65) / 300, 0.0, 0.06) * forward_heavy_bonus
             if self.rng.random() < p_maul_try:
@@ -2532,6 +2669,21 @@ class MatchEngine:
                     "card_type": "yellow", "escalated_second_yellow": False,
                 })
         return is_red, carded_player
+
+    def _roll_form_level(self) -> int:
+        return self.rng.choices(PLAYER_FORM_LEVELS, weights=PLAYER_FORM_WEIGHTS, k=1)[0]
+
+    def _form_level(self, player: Player) -> int:
+        return self._player_form.get(id(player), 0)
+
+    def _form_adjusted(self, player: Player, raw_value: float) -> float:
+        """A specific player's own real rating, nudged by their randomly
+        rolled form level for THIS match only (see `PLAYER_FORM_LEVELS`
+        above) - never mutates the player's actual `Attributes`, and never
+        used for WHO gets picked for a role (best kicker, best jumper,
+        etc. are all still picked on their real, unmodified rating) - only
+        for how well that already-chosen individual performs today."""
+        return self._clamp(raw_value + self._form_level(player) * PLAYER_FORM_RATING_DELTA, 1, 100)
 
     def _best_kicker(self, team: Team):
         best_slot = max(
@@ -2648,7 +2800,7 @@ class MatchEngine:
         result.events.append(self._event(minute, team, text, result, add_score=(team, 5)))
 
         kicker = self._best_kicker(team)
-        conv_prob = self._clamp(0.35 + kicker.attributes.goal_kicking / 150, 0.15, 0.95)
+        conv_prob = self._clamp(0.35 + self._form_adjusted(kicker, kicker.attributes.goal_kicking) / 150, 0.15, 0.95)
         if self.rng.random() < conv_prob:
             stats.conversions += 1
             self._credit(team, kicker, conversions=1)
@@ -2717,7 +2869,7 @@ class MatchEngine:
         elif choice == "touch":
             go_for_posts = False
         else:
-            go_for_posts = self.rng.random() < ZONE_GO_FOR_POSTS_BASE[zone_rel] or kicker.attributes.goal_kicking > 70
+            go_for_posts = self.rng.random() < ZONE_GO_FOR_POSTS_BASE[zone_rel] or self._form_adjusted(kicker, kicker.attributes.goal_kicking) > 70
             # Late-game "take the sure three" realism (see
             # `LATE_GAME_TIE_MINUTE` above) - overrides the zone/skill roll
             # outright, same as a real team essentially always would.
@@ -2732,7 +2884,7 @@ class MatchEngine:
             return
 
         pen_prob = self._clamp(
-            0.55 + kicker.attributes.goal_kicking / 200 + ZONE_PEN_PROB_ADJUST[zone_rel], 0.15, 0.97
+            0.55 + self._form_adjusted(kicker, kicker.attributes.goal_kicking) / 200 + ZONE_PEN_PROB_ADJUST[zone_rel], 0.15, 0.97
         )
         stats_atk = result.stats[attacking.name]
         if self.rng.random() < pen_prob:

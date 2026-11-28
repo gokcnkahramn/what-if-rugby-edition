@@ -55,9 +55,12 @@ def test_a_blitz_defence_concedes_more_cards_and_forces_more_turnovers_than_drif
     # The card gap is modest by design (capped at +30% at full blitz
     # extreme, since the existing discipline-based baseline dominates) -
     # 60 seeds turned out too noisy to separate reliably (11 vs 14 on one
-    # run); verified 200 seeds gives a consistent, correctly-directioned
-    # gap (46 vs 40) for this exact attribute pair.
-    def cards_and_turnovers(away_attrs, seeds=200):
+    # run); 200 seeds separated reliably until the per-match player-form
+    # mechanism (see `test_player_form.py`) added its own extra, per-player
+    # RNG noise on top - re-verified at 350 seeds (77 vs 68 cards, 2621 vs
+    # 2095 turnovers) and 600 seeds (140 vs 112, 4412 vs 3601), both
+    # consistently correctly-directioned for this exact attribute pair.
+    def cards_and_turnovers(away_attrs, seeds=350):
         cards, turnovers = 0, 0
         for seed in range(seeds):
             home, away = _team("Home"), _team("Away", away_attrs)

@@ -604,6 +604,125 @@ is genuinely zero. New `tests/test_match_stats_system.py` (5 tests,
 including a direct check that `turnovers_won`/`turnovers_conceded` match
 EXACTLY between the two sides, not just "both non-zero").
 
+### Per-match player form ("gunun formu")
+
+A real FIFA/PES-style concept this engine had no equivalent of before -
+every attribute read elsewhere in this file is a season-long, static
+rating. There was no notion of a specific player simply having an off day
+(or a great one) in THIS one match, independent of fatigue/condition
+(which is real, cumulative, and already modeled separately via
+`_stamina`/`_decay_stamina` - form is a SEPARATE axis, not a reskin of it).
+
+Explicitly discrete, matching the FIFA/PES convention rather than a
+free-floating random number: `PLAYER_FORM_LEVELS = (-2, -1, 0, 1, 2)`,
+weighted `PLAYER_FORM_WEIGHTS = (5, 20, 50, 20, 5)` into a plain bell
+curve (not tuned to hit a target distribution) - most players are
+unaffected ("0", 50% of the time) most matches, a genuine standout day
+either way is rare (5%). `PLAYER_FORM_RATING_DELTA = 4` is how many rating
+points one level is worth. Every player in BOTH full squads (starters and
+bench, so a substitute brought on mid-match already has a real value, no
+separate assignment needed at every injury/tactical-sub call site) gets a
+form level rolled once, the moment `start()` runs.
+
+`_form_adjusted(player, raw_value)` nudges a SPECIFIC named player's own
+attribute read, clamped back to [1, 100] - never a team-wide average, and
+never used for WHICH player gets picked for a role (the best kicker, the
+best lineout jumper, the scrum-half who gets a snipe chance, etc. are all
+still selected on their real, unmodified rating - form changes how well
+that already-chosen individual performs today, not who they are). Wired
+into every spot where one named individual's own attribute already
+decides a real outcome: goal-kicking success (conversions, penalty goals,
+the zone-gated go-for-posts threshold), the drop-goal kicker, the three
+player-specific decision mechanics (scrum-half snipe, openside flanker
+jackal, near-wing break), every real kick type (box kick, cross-field,
+grubber, chip), and the two set-piece sub-scenarios (number 8 pick-and-go,
+hooker driving-maul finish) plus the lineout contest itself (thrower's
+`lineout_throwing`, both sides' jumpers' `lineout_jumping`).
+
+Verified live: `test_player_form.py` confirms every player in both squads
+gets a real, in-range form level at `start()`; the roll distribution
+matches the bell-shaped weights within a few percentage points over 6,000
+rolls; and forcing every player to roll the elite level (+2) across 150
+seeds produces a measurably higher total conversion+penalty-goal count
+for the home kicker than forcing the poor level (-2) across the same 150
+seeds, with every other attribute held identical.
+
+### Team legacy/cohesion
+
+A user-raised gap: every mechanic in this file so far is either a flat
+team-wide average or one named individual's own attribute - there was no
+notion of a team playing "as a cohesive unit" shaped by its own real
+track record, independent of this match's own lineup ratings. Rather than
+invent a new "cohesion" number with no real basis, this reuses the real
+World-Rugby-style ranking rating `tournament/rankings.py`'s
+`TeamRankingTracker` already tracks (the SAME number already shown in the
+"Team form" report) - a side that has genuinely been winning for years is
+a reasonable, real proxy for "plays with more cohesion" that a squad's own
+attribute ratings alone don't capture (a squad built from strong
+individual stats can still be a newly-assembled group; a historically
+dominant side has actually proven it functions as a unit).
+
+`MatchEngine.team_legacy_rating: Optional[Dict[str, float]]` (keyed by
+team name) is `None` by default - a true no-op for every Friendly/Draft/
+custom match (no real ranking context exists for a user-built team, so
+none is invented). Only `Tournament._play` (auto-simmed fixtures only, not
+yet threaded into a live/human-played `pause_hook` match) passes it in,
+using each side's real rating from BEFORE this specific match is
+simulated - never circular with this match's own result, which is what
+actually updates the rating afterward via `rankings.record_result`.
+
+`_team_legacy_edge(team)` converts a rating relative to
+`TEAM_LEGACY_BASELINE` (70.0, roughly the real seed's own middle) into a
+small, bounded bonus (`TEAM_LEGACY_SCALE`, capped at
+`TEAM_LEGACY_MAX_BONUS` = ±0.12 - the same order of magnitude as a strong
+`edge` term elsewhere in this file). Applied in two places: additively on
+`_resolve_drive`'s own `edge` (attacking side's bonus minus the defending
+side's own bonus - so a historically dominant side both attacks more
+fluently AND defends better, exactly the two-way "good teams play well"
+idea this was asked for), and on `_pick_attacking_team`'s territory roll
+(scaled by `TEAM_LEGACY_TERRITORY_SCALE` to that roll's own 0-100-ish
+units, same pattern `HOME_ADVANTAGE_BONUS` already uses for its own
+separate additive spot).
+
+Verified live (`test_team_cohesion_and_game_control.py`): a rating exactly
+at `TEAM_LEGACY_BASELINE`, or no `team_legacy_rating` at all, reproduces
+the EXACT same scoreline for the same seed (the bonus is a pure,
+deterministic 0.0 either way - no extra RNG consumed, so this really is a
+no-op, not just "small"); a side seeded at a real elite rating (92.5)
+outscores a side at a real weak one (56.0) over many seeds, with every
+attribute otherwise identical.
+
+### Real "game control" stats: passes and where defense actually wins the ball
+
+Two more user-raised gaps, both closed as real byproducts of mechanics
+this file already has, not invented numbers:
+
+- **`TeamMatchStats.passes`**: this engine had no notion of how much a
+  team actually moved the ball at all. Credited once per "continue" phase
+  (the same real event `carries`/`rucks_won` already credit), using
+  `PASSES_PER_PHASE_BASE` (3.0) nudged up to `PASSES_PER_PHASE_SHAPE_SWING`
+  (±1.5) by that team's own real `_attack_shape_tendency` - a backs-heavy
+  side genuinely moves the ball through more hands per phase than a
+  forward-heavy pick-and-go side, the exact same real attribute-derived
+  signal `_resolve_scrum`/`_resolve_phase` already use elsewhere, not a
+  new invented formula. Together with `possessions`/`territory_pct`/
+  `rucks_won`, this is the real signal behind "who built/controlled the
+  game," surfaced in the web UI's box score. Verified live: a backs-heavy-
+  boosted team racks up measurably more passes than a plain one over many
+  seeds, with a real non-zero baseline for both.
+- **`MatchResult.defensive_zone_interventions`**: WHERE (by zone, relative
+  to whichever team was attacking) a team's real defensive wins actually
+  happened - specifically the three genuine "defense actively won it"
+  events this engine has (breakdown turnover/jackal, scrum against the
+  head, lineout steal), as opposed to an attacker's own unforced handling
+  error (which isn't really a defensive accomplishment). Deliberately kept
+  OFF `TeamMatchStats` (a flat, per-field-numeric dataclass every Monte
+  Carlo/tournament-stats consumer already iterates generically - a nested
+  dict would break that) and lives directly on `MatchResult` instead, same
+  convention as `injury_details`/`card_details`. Lets a user see which
+  zones a team is actually winning the ball back in, not just a single
+  match-wide turnover count.
+
 ## Per-drive flow (`_advance_one_drive`)
 
 1. `_pick_attacking_team` runs one territory-weighted coin flip to decide who

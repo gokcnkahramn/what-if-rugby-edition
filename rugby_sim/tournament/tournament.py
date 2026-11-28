@@ -267,18 +267,34 @@ class Tournament:
             # never mutated, so the next match re-evaluates from scratch.
             new_lineup = Lineup()
             used_ids: set = set()
+            # Excludes a bench replacement by NAME too, not just object
+            # identity - same real-person-named-twice bug class fixed
+            # elsewhere (`auto_draft_lineup`, `/api/team`, `TeamBuilder`,
+            # see "twin-position duplicates" in the data pipeline): a real
+            # player mapped to a twin-position pair (e.g. left/right wing)
+            # exists in a pool as two distinct `Player` objects sharing one
+            # name, so an id-only exclusion here could happily bench-swap
+            # in that SAME real person's other copy for a different slot,
+            # fielding one real person twice. Seeded with the names of
+            # every starter who kept their own place (not sidelined).
+            used_names: set = {
+                slot.player.name for slot in team.lineup.starters.values()
+                if id(slot.player) in available_ids
+            }
             bench_pool = [p for p in team.lineup.bench if id(p) in available_ids]
             for pos, slot in team.lineup.starters.items():
                 if id(slot.player) in available_ids:
                     new_lineup.set_starter(pos, slot.player)
                     continue
-                candidates = [p for p in bench_pool if id(p) not in used_ids]
+                candidates = [p for p in bench_pool if id(p) not in used_ids and p.name not in used_names]
                 if candidates:
                     replacement = max(candidates, key=lambda p: p.rating_at(pos))
                     used_ids.add(id(replacement))
+                    used_names.add(replacement.name)
                     new_lineup.set_starter(pos, replacement)
                 else:
                     new_lineup.set_starter(pos, slot.player)  # no cover left - play them anyway
+                    used_names.add(slot.player.name)
             new_lineup.bench = [p for p in team.lineup.bench if id(p) not in used_ids]
             new_lineup.captain = (
                 team.lineup.captain
@@ -317,6 +333,16 @@ class Tournament:
         like real rugby)."""
         home_team = self._resolve_team_for_match(home_name)
         away_team = self._resolve_team_for_match(away_name)
+        # Team legacy/cohesion (match-engine-depth follow-up): each side's
+        # REAL ranking rating from BEFORE this match is simulated (never
+        # this match's own result - `record_result` below runs after this
+        # point) - the same real "Team form" number this project already
+        # tracks, now also feeding the engine's own small, bounded
+        # cohesion effect (see `MatchEngine.team_legacy_rating`/
+        # `_team_legacy_edge`). Auto-simmed fixtures only - a human-played
+        # fixture goes through `pause_hook`'s own separate live-engine
+        # construction in `webapp.py`, not wired in here.
+        team_legacy_rating = {home_name: self.rankings.rating(home_name), away_name: self.rankings.rating(away_name)}
         # Combined starting-condition map (id(player) -> condition) for
         # whichever side(s) played a previous match recently enough to carry
         # a rest penalty - `_resolve_team_for_match` now populates this for
@@ -352,6 +378,7 @@ class Tournament:
             swapped = MatchEngine(
                 away_team, home_team, seed=seed, initial_condition=initial_condition or None,
                 home_advantage=True, decide_winner=decide_winner,
+                team_legacy_rating=team_legacy_rating,
             ).run()
             swapped.home, swapped.away = home_team, away_team
             swapped.score_home, swapped.score_away = swapped.score_away, swapped.score_home
@@ -371,6 +398,7 @@ class Tournament:
             result = MatchEngine(
                 home_team, away_team, seed=seed, initial_condition=initial_condition or None,
                 home_advantage=(home_advantage_for == home_name), decide_winner=decide_winner,
+                team_legacy_rating=team_legacy_rating,
             ).run()
         self.availability.record_match(result)
         # Team strength/ranking system: `record_result`'s own return value

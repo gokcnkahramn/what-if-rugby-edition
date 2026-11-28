@@ -570,7 +570,7 @@ def _team_stats_json(result: MatchResult) -> dict:
             "territory_pct": round(s.territory_pct, 1),
             "possession_pct": round(100 * s.possessions / total_possessions, 1),
             "injuries": s.injuries, "substitutions": s.substitutions,
-            "carries": s.carries, "metres_gained": s.metres_gained,
+            "carries": s.carries, "metres_gained": s.metres_gained, "passes": s.passes,
             "defenders_beaten": s.defenders_beaten,
             "tackles_made": s.tackles_made, "tackles_missed": s.tackles_missed,
             "rucks_won": s.rucks_won, "rucks_lost": s.rucks_lost,
@@ -641,6 +641,11 @@ def _match_json(result: MatchResult) -> dict:
         "injuries": list(result.injury_details),
         "cards": list(result.card_details),
         "stats": _team_stats_json(result),
+        # Team-cohesion/game-control follow-up: where each side's real
+        # defensive wins (breakdown turnover, scrum against the head,
+        # lineout steal) actually happened, by zone - see
+        # `MatchResult.defensive_zone_interventions`'s own comment.
+        "defensive_zone_interventions": result.defensive_zone_interventions,
         # The STARTING XV only (never mutated mid-match, unlike the live
         # engine's own working copy - see `Team.lineup`'s own docstring) -
         # exactly what the finished-report screen's average-position pitch

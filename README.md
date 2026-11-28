@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests](<https://img.shields.io/badge/tests-417%20passing-brightgreen.svg>)](tests/)
+[![Tests](<https://img.shields.io/badge/tests-424%20passing-brightgreen.svg>)](tests/)
 
 **What if you played Antoine Dupont at fullback? What if Jonah Lomu started
 at tighthead?** Build real squads from real players, drop anyone into any
@@ -82,8 +82,8 @@ player, run the match.
   unions' own Wikipedia badge upload (Georgia, Uruguay) turned out to be a
   flat white/black-background file rather than a real transparent PNG/SVG
   - `team_logos.py` now flood-fills that flat background away (bounded,
-  corner-anchored, never touches a disconnected light/dark element that's
-  genuinely part of the crest's own design).
+    corner-anchored, never touches a disconnected light/dark element that's
+    genuinely part of the crest's own design).
 - **Real 2007 EA Sports Rugby 08 ratings** for pre-2018 historical players -
   sourced from the already-published `marnoux/rugby08-player-explorer`
   fan extraction of the game's own database (1,904 players, 23 real raw
@@ -111,7 +111,7 @@ documentation, not just comments.
 | `rugby_sim/tournament/`                    | Real & synthetic tournament formats, standings, rankings, season        |
 | `rugby_sim/webapp.py` + `rugby_sim/web/` | The Flask API + clickable web UI (no rugby logic in JS)                 |
 | `rugby_sim/interactive_cli.py`             | A terminal-only alternative to the web UI                               |
-| `tests/`                                   | 417 tests across data, tournaments, the engine, and the web API         |
+| `tests/`                                   | 424 tests across data, tournaments, the engine, and the web API         |
 
 Run the tests with `pip install pytest && pytest -q`.
 
