@@ -256,6 +256,35 @@ def test_live_match_start_substitute_continue_until_finished():
     assert state["result"]["scoreline"]
 
 
+def test_live_match_start_with_pre_match_flag_stays_at_kickoff_until_continue():
+    # Pre-match screen pass (see `renderPreMatchScreen` in app.js): `pre_match:
+    # true` must leave the engine at a genuine kickoff (minute 0, zero
+    # events) instead of auto-advancing to the first checkpoint - the
+    # default (omitted/false) behavior stays exactly as before.
+    client = _client()
+    home = client.post("/api/team/auto", json={"name": "England", "code": "ENG", "season": "2026"}).get_json()
+    away = client.post("/api/team/auto", json={"name": "France", "code": "FRA", "season": "2026"}).get_json()
+
+    start = client.post("/api/match/live/start", json={
+        "home_team_id": home["team_id"], "away_team_id": away["team_id"], "seed": 11, "pre_match": True,
+    }).get_json()
+    assert start["finished"] is False
+    assert start["minute"] == 0
+    assert start["events"] == []
+    session_id = start["session_id"]
+
+    # Setting tactics BEFORE the first `.../continue` call must work (the
+    # whole point of a genuine pre-match screen).
+    set_tactics_res = client.post(f"/api/match/live/{session_id}/set_tactics", json={
+        "team": "England", "tactics": {"attack_shape": "forward_heavy"},
+    })
+    assert set_tactics_res.status_code == 200
+
+    after_kickoff = client.post(f"/api/match/live/{session_id}/continue", json={}).get_json()
+    assert after_kickoff["minute"] >= 20
+    assert len(after_kickoff["events"]) > 0
+
+
 def test_live_match_substitute_rejects_unknown_session():
     client = _client()
     res = client.post("/api/match/live/does-not-exist/substitute", json={
@@ -286,18 +315,55 @@ def _play_out_live_match(client, live_state):
     return state
 
 
-def _drive_tournament_session(client, state):
+def _drive_tournament_session(client, state, stage_log=None):
     """Resolves an interactive tournament session to completion: whenever
     paused on my_team's own fixture, plays that live match straight through
     (no manual subs - that path is already covered by the live-match tests)
     and resumes, repeating until the session finishes. Returns
-    (final_state, pause_count)."""
+    (final_state, pause_count). `stage_log`, if given, gets each pause's
+    `progress.stage` appended (see `test_interactive_world_cup_2027_stage_label_is_never_stale`)."""
     pause_count = 0
     while state["status"] == "paused":
         pause_count += 1
+        if stage_log is not None:
+            stage_log.append((state.get("progress") or {}).get("stage"))
         _play_out_live_match(client, state["live_match"])
         state = client.post(f"/api/tournament/{state['session_id']}/resume").get_json()
     return state, pause_count
+
+
+def test_interactive_world_cup_2027_stage_label_is_never_stale():
+    # Real bug found live: a paused fixture's `progress.stage` used to only
+    # be refreshed by the PREVIOUS match finishing (`on_match_played`), so
+    # e.g. a real Final paused still showing "semi-final" - looked exactly
+    # like playing the same knockout round twice. `pause_hook` now refreshes
+    # `session.progress` right before blocking too, so each pause's own
+    # stage must match the REAL knockout progression, never repeat a
+    # knockout stage, and never go backwards.
+    client = _client()
+    wc = client.get("/api/tournament/options").get_json()["world_cup_2027"]
+    team_ids = {
+        name: _build_minimal_team(client, wc["code_by_nation"][name], name)
+        for name in wc["teams"]
+    }
+    my_team = wc["teams"][0]
+    state = client.post("/api/tournament/start", json={
+        "type": "world_cup_2027", "team_ids": team_ids, "fixture_mode": "specific",
+        "seed": 42, "my_team": my_team,
+    }).get_json()
+    stage_log = []
+    state, pause_count = _drive_tournament_session(client, state, stage_log=stage_log)
+    assert state["status"] == "finished"
+    assert pause_count > 0
+
+    knockout_order = ["round-of-16", "quarter-final", "semi-final", "final"]
+    knockout_stages_seen = [s for s in stage_log if s in knockout_order]
+    assert knockout_stages_seen, "my_team never reached the knockout stage in this seed - test setup issue"
+    assert len(knockout_stages_seen) == len(set(knockout_stages_seen)), (
+        f"a knockout stage repeated in the pause sequence (stale label bug): {knockout_stages_seen}"
+    )
+    seen_indices = [knockout_order.index(s) for s in knockout_stages_seen]
+    assert seen_indices == sorted(seen_indices), f"knockout stages paused out of order: {knockout_stages_seen}"
 
 
 def test_interactive_tournament_pauses_on_my_team_and_resumes_to_a_final_report():

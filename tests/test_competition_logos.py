@@ -30,3 +30,10 @@ def test_competition_logo_pages_cover_every_real_round_robin_competition_except_
         "autumn_nations_series", "rugby_europe_championship",
     }
     assert set(list_tournaments()) <= covered_or_known_missing
+
+
+def test_competition_logo_pages_cover_every_professional_era_rwc_edition_for_classic_matches():
+    from rugby_sim.data.sources.historical_rwc import AVAILABLE_RWC_YEARS
+
+    for year in AVAILABLE_RWC_YEARS:
+        assert f"rwc_{year}" in competition_logos.COMPETITION_LOGO_PAGES

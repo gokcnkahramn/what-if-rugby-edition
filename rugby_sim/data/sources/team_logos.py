@@ -140,6 +140,42 @@ def _get_bytes(url: str) -> Optional[bytes]:
     return _request_with_backoff(url, as_json=False)
 
 
+def _strip_flat_background(img):
+    """Most crests are an SVG rasterized with real alpha already (nothing
+    to do here - detected by real alpha variation already being present).
+    A few real unions' own Wikipedia badge upload (confirmed live: Georgia,
+    Uruguay) is a flat JPEG/PNG with an opaque white-ish background baked
+    into the source file itself - not a bug in this pipeline, a real
+    property of that specific upload. Flood-fills transparency in from
+    each of the four corners, bounded by a real per-channel similarity
+    threshold, so only the CONTIGUOUS background region touching the edge
+    is ever removed - a white element that's part of the crest's own
+    design (not connected to the border) is never touched, so this can't
+    accidentally eat real logo detail. A no-op for an image that already
+    has real alpha variation."""
+    from PIL import ImageDraw
+
+    img = img.convert("RGBA")
+    alpha = img.split()[-1]
+    if alpha.getextrema()[0] < 250:
+        return img  # already has real transparency - leave it alone
+    w, h = img.size
+    if w < 2 or h < 2:
+        return img
+    for x, y in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
+        r, g, b, a = img.getpixel((x, y))
+        if a == 0:
+            continue  # already transparent there
+        # Strip a flat LIGHT or flat DARK corner background (both found live
+        # - Georgia/Uruguay white, the Six Nations/Nations Championship
+        # logos black) - a genuinely colorful crest edge (neither near-white
+        # nor near-black) is left alone rather than guessed at.
+        if not (min(r, g, b) >= 200 or max(r, g, b) <= 60):
+            continue
+        ImageDraw.floodfill(img, (x, y), (r, g, b, 0), thresh=30)
+    return img
+
+
 def _ensure_png(content: bytes) -> bytes:
     """MediaWiki's `iiurlwidth` thumbnail API only ever RESIZES a raster
     image - it never changes format, so a source file that's already a
@@ -148,18 +184,20 @@ def _ensure_png(content: bytes) -> bytes:
     though this cache always saves to a `<code>.png` path. Re-encodes to a
     real PNG here (via Pillow, already a project dependency - see
     `favicon.py`) so the on-disk file's bytes actually match its
-    extension; a no-op (bytes already real PNG, e.g. a rasterized SVG)
-    just gets handed back unchanged."""
-    if content[:8] == b"\x89PNG\r\n\x1a\n":
-        return content
+    extension, then runs `_strip_flat_background` (a no-op for anything
+    that already has real transparency)."""
     from io import BytesIO
 
     from PIL import Image
 
-    with Image.open(BytesIO(content)) as img:
-        out = BytesIO()
-        img.convert("RGBA").save(out, format="PNG")
-        return out.getvalue()
+    if content[:8] == b"\x89PNG\r\n\x1a\n":
+        img = Image.open(BytesIO(content))
+    else:
+        img = Image.open(BytesIO(content))
+    img = _strip_flat_background(img)
+    out = BytesIO()
+    img.save(out, format="PNG")
+    return out.getvalue()
 
 
 def _fetch_thumbnail_png(filename: str, width: int = 240) -> Optional[bytes]:

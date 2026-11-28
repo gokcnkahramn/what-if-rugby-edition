@@ -1,9 +1,27 @@
 from rugby_sim.tournament.rankings import (
     DEFAULT_RATING,
+    HISTORICAL_NEUTRAL_RATING,
+    WR_RANKING_SEED,
     TeamRankingTracker,
     expected_result,
     update_after_match,
 )
+
+
+def test_historical_tracker_starts_every_team_level_not_from_the_real_seed():
+    # A real, recent-era team that would normally start at a strong real
+    # seed - a historical replay (e.g. "2000 Six Nations") must NOT show
+    # that current-day number, since no real ranking existed that far back.
+    tracker = TeamRankingTracker(use_real_seed=False)
+    assert tracker.rating("New Zealand") == HISTORICAL_NEUTRAL_RATING
+    assert WR_RANKING_SEED["New Zealand"] != HISTORICAL_NEUTRAL_RATING
+    # Two different real unions both start at the exact same baseline.
+    assert tracker.rating("Italy") == tracker.rating("New Zealand")
+
+
+def test_non_historical_tracker_still_uses_the_real_seed_by_default():
+    tracker = TeamRankingTracker()
+    assert tracker.rating("New Zealand") == WR_RANKING_SEED["New Zealand"]
 
 
 def test_expected_result_monotonic():

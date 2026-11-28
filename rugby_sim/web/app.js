@@ -22,12 +22,20 @@ const COMPETITION_LOGO_CODE_BY_KEY = {
   wc2027: "world_cup_2027", historical: "world_cup",
   historical_sn: "six_nations", historical_rc: "rugby_championship", custom: null,
 };
-function competitionLogoImgHtml(key, size) {
-  size = size || 28;
-  const code = COMPETITION_LOGO_CODE_BY_KEY[key] || null;
+// A `style="--card-logo:url(...)"` attribute for a `.card`'s blurred
+// watermark background (see `.card::before` in style.css) - returns ""
+// (no attribute, `--card-logo` falls through to its `none` default) when
+// this key has no known real logo. `competitionLogoCodeForKey` is the
+// shared lookup both this and `classicCompetitionLogoCode` (Classic
+// Matches, which resolves by tournament+year instead of a card key) go
+// through.
+function competitionLogoCodeForKey(key) {
+  return COMPETITION_LOGO_CODE_BY_KEY[key] || null;
+}
+function competitionLogoCardStyle(key) {
+  const code = competitionLogoCodeForKey(key);
   const src = code ? COMPETITION_LOGOS[code] : null;
-  if (!src) return "";
-  return `<img src="${src}" alt="" class="comp-logo-img" style="max-width:${size}px;max-height:${size}px;object-fit:contain">`;
+  return src ? ` style="--card-logo:url('${src}')"` : "";
 }
 
 // Shared status-message helpers: every mode (Friendly, Tournament, Draft,
@@ -792,7 +800,10 @@ async function boot() {
 async function startLiveMatch(homeTeamId, awayTeamId, seed, boxId, allowSubsFor, reportTargetId, tactics, decisionTeams) {
   const state = await api("/api/match/live/start", {
     method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({home_team_id: homeTeamId, away_team_id: awayTeamId, seed, tactics, decision_teams: decisionTeams}),
+    body: JSON.stringify({
+      home_team_id: homeTeamId, away_team_id: awayTeamId, seed, tactics, decision_teams: decisionTeams,
+      pre_match: true, // see `renderPreMatchScreen` - every mode gets a real kickoff screen now
+    }),
   });
   renderLiveMatchState(state, undefined, boxId, allowSubsFor, reportTargetId);
 }
@@ -974,7 +985,112 @@ function penaltyDecisionHtml(pending) {
     </div>`;
 }
 
+// A genuine pre-kickoff screen: the server-side engine is already
+// registered (see `_start_live_match(auto_advance_to_first_checkpoint=False)`)
+// but sitting at minute 0 with zero events - nothing has been simulated
+// yet, so a tactics choice made here genuinely applies from the very
+// first minute, not from whatever checkpoint the match happened to
+// already be at. Shown exactly once per match, in EVERY mode (Friendly,
+// Draft, Tournament/Season's own per-fixture pause, Classic Matches) -
+// `renderLiveMatchState` itself only ever sees a state whose events
+// already exist, so this is a separate, earlier screen, not a variant of
+// it. "Start match" hands off to the normal paced live-match UI; "Simulate
+// match" runs the exact same auto-continue/auto-decide-penalty loop the
+// in-match "Skip to end of match" button already uses, just before the
+// live view is ever shown, going straight to the final report.
+function isPreKickoffState(state) {
+  return !state.finished && state.minute === 0 && (!state.events || state.events.length === 0);
+}
+
+function renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview) {
+  const boxKey = boxId || "live-match-area";
+  const box = document.getElementById(boxKey);
+  const showHome = allowSubsFor === undefined || allowSubsFor === null || allowSubsFor === "home";
+  const showAway = allowSubsFor === undefined || allowSubsFor === null || allowSubsFor === "away";
+  box.innerHTML = `
+    <h3>${state.home.name} v ${state.away.name}</h3>
+    <p class="muted">Set tactics for the side(s) you control, then kick off - or simulate the
+      whole match instantly without watching it live.</p>
+    <div class="row" style="align-items:flex-start; flex-wrap:wrap; gap:14px;">
+      ${showHome ? `<div>${tacticsPickerHtml("prematch-home", state.home.name)}</div>` : ""}
+      ${showAway ? `<div>${tacticsPickerHtml("prematch-away", state.away.name)}</div>` : ""}
+    </div>
+    <div class="row">
+      <button id="prematch-start">Start match</button>
+      <button id="prematch-simulate">Simulate match</button>
+      <span class="muted" id="prematch-status"></span>
+    </div>`;
+
+  async function applyPreMatchTactics() {
+    if (showHome) {
+      const t = readTactics("prematch-home");
+      if (Object.keys(t).length) {
+        await api(`/api/match/live/${state.session_id}/set_tactics`, {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({team: state.home.name, tactics: t}),
+        });
+      }
+    }
+    if (showAway) {
+      const t = readTactics("prematch-away");
+      if (Object.keys(t).length) {
+        await api(`/api/match/live/${state.session_id}/set_tactics`, {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({team: state.away.name, tactics: t}),
+        });
+      }
+    }
+  }
+
+  document.getElementById("prematch-start").onclick = async () => {
+    const status = document.getElementById("prematch-status");
+    setStatus(status, "kicking off...");
+    try {
+      await applyPreMatchTactics();
+      const next = await api(`/api/match/live/${state.session_id}/continue`, {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: "{}",
+      });
+      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+    } catch (e) {
+      showError(status, "Error: " + e.message);
+    }
+  };
+
+  document.getElementById("prematch-simulate").onclick = async () => {
+    const status = document.getElementById("prematch-status");
+    setStatus(status, "simulating the whole match...");
+    try {
+      await applyPreMatchTactics();
+      let current = state;
+      let guard = 0;
+      while (!current.finished && guard < 2000) {
+        guard += 1;
+        if (current.pending_penalty) {
+          current = await api(`/api/match/live/${current.session_id}/decide_penalty`, {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({choice: "auto"}),
+          });
+        } else {
+          current = await api(`/api/match/live/${current.session_id}/continue`, {
+            method: "POST", headers: {"Content-Type": "application/json"}, body: "{}",
+          });
+        }
+      }
+      if (!current.finished) {
+        throw new Error("the match didn't reach full time within a reasonable number of steps - this is a real bug, not expected.");
+      }
+      renderLiveMatchState(current, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+    } catch (e) {
+      showError(status, "Error: " + e.message);
+    }
+  };
+}
+
 function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview) {
+  if (isPreKickoffState(state)) {
+    renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+    return;
+  }
   const boxKey = boxId || "live-match-area";
   const box = document.getElementById(boxKey);
 
@@ -1881,126 +1997,11 @@ function pitchSvgHtml(id) {
   </svg>`;
 }
 
-// Averages each player's (and the ball's) `computePlayerPositions`/
-// `ballPosition` location across EVERY event in a finished match - a
-// simple mean of real, simulated-state-derived per-event positions, not a
-// separately invented "heatmap" model. Same honest limitation as
-// `webapp.py`'s `home_lineup`/`away_lineup` fields this reads: always the
-// STARTING XV, a player subbed off still counts for the whole match's
-// average (this report has never tracked per-player on-field minutes, so
-// this isn't a new gap).
-// Tracks each player's mean (x,y) AND how much they moved around
-// (`spreadX`/`spreadY`, a standard deviation over every revealed event) -
-// the spread is what lets `averagePitchHtml` draw a genuine "heatmap"
-// blob (bigger/softer for a player whose position varied a lot across the
-// match, tight for one who stayed put) instead of just a single frozen
-// dot that looks identical to the live view.
-function averagePlayerPositions(events, homeName, awayName, homeLineup, awayLineup) {
-  // `spread` is tracked on each player's position RELATIVE TO THE BALL
-  // for that same event (`relX`/`relY`/`relXX`/`relYY` below), not their
-  // raw absolute (x,y) - the ball itself swings across most of the pitch's
-  // length over a match (zone changes), and that one common-mode swing
-  // moves every one of the 30 players' absolute coordinates together by
-  // roughly the same amount each event. Using absolute spread drowned out
-  // any real per-player difference in it (confirmed live: every position,
-  // forward or back, came back within a narrow 28-32 band, all saturating
-  // the same radius cap - a real bug, not just a display tweak) - the
-  // RELATIVE-to-ball spread instead measures what should actually vary by
-  // role: how much a player's spot in the formation shifts around (a
-  // fullback swinging between covering deep and joining the line, a wing
-  // moving in/out with `Side`, a prop barely changing at all) - a real
-  // formation-consistency signal, not reflecting the whole team's shared
-  // field position.
-  const sums = new Map(); // name -> {x, y, relXX, relYY, n, position, isHome}
-  let ballX = 0, ballY = 0, ballN = 0;
-  for (const e of events) {
-    if (!e.zone || !e.side) continue;
-    const ball = ballPosition(e.zone, e.side);
-    ballX += ball.x; ballY += ball.y; ballN += 1;
-    for (const p of computePlayerPositions(e, homeName, awayName, homeLineup, awayLineup)) {
-      const entry = sums.get(p.name) || {x: 0, y: 0, relXX: 0, relYY: 0, n: 0, position: p.position, isHome: p.isHome};
-      entry.x += p.x; entry.y += p.y;
-      const relX = p.x - ball.x, relY = p.y - ball.y;
-      entry.relXX += relX * relX; entry.relYY += relY * relY;
-      entry.n += 1;
-      sums.set(p.name, entry);
-    }
-  }
-  const positions = [...sums.values()].map(e => {
-    const meanX = e.x / e.n, meanY = e.y / e.n;
-    return {
-      name: "", position: e.position, isHome: e.isHome, x: meanX, y: meanY,
-      spread: Math.sqrt((e.relXX / e.n + e.relYY / e.n) / 2),
-    };
-  });
-  const ball = ballN ? {x: ballX / ballN, y: ballY / ballN} : null;
-  return {positions, ball};
-}
-
-// A soft, radial "heat" blob under a player's dot - bigger/hazier for a
-// player whose position varied a lot across the match (high `spread`),
-// tight for one who barely moved - what actually makes this view read as
-// a heatmap rather than just a frozen single-frame snapshot like the live
-// pitch. `gradientId` points at one of the two shared team-colored
-// gradients `averagePitchHtml` defines once (an SVG radial gradient
-// scales to each shape's own bounding box by default, so one definition
-// per team color works for every player's differently-sized blob).
-function heatBlobMarkup(p, gradientId) {
-  const radius = clamp(3 + p.spread * 0.9, 4, 18);
-  return `<circle class="pitch-heat" cx="${p.x}" cy="${p.y}" r="${radius}" fill="url(#${gradientId})"/>`;
-}
-
-// One team's own full-pitch panel (heat blobs + dots + the shared mean
-// ball position). Split out from `averagePitchHtml` below so each team
-// gets its OWN pitch rather than both overlaid on one - see that
-// function's comment for why.
-function teamAveragePitchPanel(id, teamLabel, teamPositions, ball, color) {
-  const gradId = `${id}-heat`;
-  const colors = {home: color, away: color}; // playerDotMarkup only reads one side per call
-  const heatBlobs = teamPositions.map(p => heatBlobMarkup(p, gradId)).join("");
-  const dots = teamPositions.map(p => playerDotMarkup({...p, isHome: true}, colors)).join("");
-  return `<div class="pitch-panel">
-    <div class="muted">${teamLabel}</div>
-    <svg class="pitch-svg" id="${id}" viewBox="0 0 150 100">
-      <defs>
-        <radialGradient id="${gradId}">
-          <stop offset="0%" stop-color="${color || "#f5d33c"}" stop-opacity="0.85"/>
-          <stop offset="100%" stop-color="${color || "#f5d33c"}" stop-opacity="0"/>
-        </radialGradient>
-      </defs>
-      ${pitchFrameSvg()}
-      <g>${heatBlobs}</g>
-      <g>${dots}${ball ? ballDotMarkup(ball) : ""}</g>
-    </svg>
-  </div>`;
-}
-
-// Two SEPARATE full-pitch panels, one per team, instead of both teams'
-// heat blobs overlaid on a single shared pitch. An earlier overlaid
-// version had a real, reported problem: when one team had much more
-// territory/ball time than the other, that team's blobs (bigger spread,
-// more events contributing) rendered with enough size/opacity to visually
-// bury the other team's smaller blobs wherever the two overlapped -
-// exactly the user's complaint ("bir taraf diğerine baskın geldiği için
-// bir tarafın ısı haritası gözükmüyor"). Checked how real sports match
-// reports handle this (web search, not assumed): no example of two teams'
-// average-position heatmaps overlaid on one shared pitch was found at
-// all - the two-separate-panels approach used here is the safe, standard
-// choice, and it also sidesteps the occlusion problem entirely rather
-// than trying to fix it with opacity/blend-mode tricks.
-function averagePitchHtml(id, events, homeName, awayName, homeLineup, awayLineup) {
-  if (!homeLineup || !awayLineup || !events || !events.length) return "";
-  const {positions, ball} = averagePlayerPositions(events, homeName, awayName, homeLineup, awayLineup);
-  if (!positions.length) return "";
-  const colors = resolveTeamColors(homeName, awayName);
-  const homePositions = positions.filter(p => p.isHome);
-  const awayPositions = positions.filter(p => !p.isHome);
-  return `<h3>Average positions (heatmap - size shows how much each player moved around)</h3>
-    <div class="pitch-panel-row">
-      ${teamAveragePitchPanel(`${id}-home`, homeName, homePositions, ball, colors.home || "#f5d33c")}
-      ${teamAveragePitchPanel(`${id}-away`, awayName, awayPositions, ball, colors.away || "#3c8df5")}
-    </div>`;
-}
+// The end-of-match "average positions" heatmap panel (used to live here)
+// was removed per user feedback - it wasn't showing much useful
+// information in practice. The live pitch diagram (`pitchSvgHtml`/
+// `updatePitchSvg`, shown while a match is actually being watched) is
+// unaffected - this only removed the after-the-fact averaged snapshot.
 
 function updatePitchSvg(eventsEl, events, cursor, lineups) {
   if (!eventsEl || !eventsEl.id || !lineups) return;
@@ -2273,9 +2274,6 @@ function renderReport(data, targetId, startRevealed) {
     : "";
   const playbackId = `${targetId || "report"}-playback`;
   const fullEventsHtml = data.events.map(formatEventLine).join("");
-  const avgPitchHtml = averagePitchHtml(
-    `${playbackId}-avgpitch`, data.events, data.home_name, data.away_name, data.home_lineup, data.away_lineup,
-  );
   // `reportHtml` (used for the downloadable snapshot) always shows every
   // event - the paced reveal is a live-viewing animation only, never a
   // reason to ship an incomplete snapshot.
@@ -2306,7 +2304,6 @@ function renderReport(data, targetId, startRevealed) {
       <tr><th>Player</th><th>Team</th><th>Score</th><th>Tries</th><th>Carries</th><th>Metres</th><th>Tackles made/missed</th><th>Turnovers won</th></tr>
       ${performerRows}
     </table>` : ""}
-    ${avgPitchHtml}
     ${injuryHtml}
     ${cardHtml}`;
   // The final score/Player of the Match/box score are spoilers - they stay
@@ -2346,7 +2343,6 @@ function renderReport(data, targetId, startRevealed) {
         <tr><th>Player</th><th>Team</th><th>Score</th><th>Tries</th><th>Carries</th><th>Metres</th><th>Tackles made/missed</th><th>Turnovers won</th></tr>
         ${performerRows}
       </table>` : ""}
-      ${avgPitchHtml}
       ${injuryHtml}
     </div>`;
   const snapshotBtnId = `${targetId || "report"}-snapshot-btn`;
@@ -2409,8 +2405,7 @@ function renderTournamentTypePicker() {
   document.getElementById("squad-mode-toggle").onchange = (e) => { squadModeEnabled = e.target.checked; };
   const cardsBox = document.getElementById("tournament-type-cards");
   cardsBox.innerHTML = TOURNAMENT_TYPE_CARDS.map(c => `
-    <button class="card" data-ttype="${c.ttype}">
-      ${competitionLogoImgHtml(c.ttype, 40)}
+    <button class="card" data-ttype="${c.ttype}"${competitionLogoCardStyle(c.ttype)}>
       <span class="card-title">${c.title}</span>
       <span class="card-desc">${c.desc}</span>
     </button>`).join("");
@@ -2473,8 +2468,7 @@ function renderTournamentConfig(ttype) {
       <span class="muted" id="t-real-status"></span>`;
     const cardsBox = document.getElementById("t-real-cards");
     cardsBox.innerHTML = tournamentOptions.real_keys.map(key => `
-      <button class="card" data-key="${key}">
-        ${competitionLogoImgHtml(key, 40)}
+      <button class="card" data-key="${key}"${competitionLogoCardStyle(key)}>
         <span class="card-title">${(tournamentOptions.real_key_names || {})[key] || key}</span>
       </button>`).join("");
     cardsBox.querySelectorAll("[data-key]").forEach(btn => {
@@ -3061,7 +3055,13 @@ function cardReportTable(cardReport) {
 // "change" is net movement versus that team's starting `WR_RANKING_SEED`/
 // default baseline point value, not just within this one tournament -
 // for a shared Season-mode tracker this reflects the whole season so far.
-function teamFormTable(teamForm) {
+function teamFormTable(teamForm, isHistoricalNeutral) {
+  const caveat = isHistoricalNeutral
+    ? `<p class="muted">Historical replay - every team starts LEVEL here (no real World Rugby
+        ranking exists for this era; the system itself only began in October 2003, and no
+        reliable per-date historical snapshot exists for later years either). The numbers below
+        show rating movement DURING this replay only, never a real historical rank.</p>`
+    : "";
   const rows = teamForm.map(row => {
     const changeText = row.change > 0 ? `+${row.change}` : `${row.change}`;
     const changeClass = row.change > 0 ? "positive" : (row.change < 0 ? "negative" : "");
@@ -3070,12 +3070,12 @@ function teamFormTable(teamForm) {
     <td class="${changeClass}">${changeText}</td>
     <td>${row.wins}-${row.draws}-${row.losses}</td></tr>`;
   }).join("");
-  return `<table class="stats">
+  return `${caveat}<table class="stats">
     <tr><th>Team</th><th>Rating</th><th>Change</th><th>W-D-L</th></tr>
     ${rows}</table>`;
 }
 
-function renderTournamentProgress(resultsSoFar, progress, injuryReport, cardReport, teamForm) {
+function renderTournamentProgress(resultsSoFar, progress, injuryReport, cardReport, teamForm, isHistoricalNeutral) {
   const box = document.getElementById("tournament-progress");
   if (!box) return;
   if ((!resultsSoFar || !resultsSoFar.length) && !progress) { box.innerHTML = ""; return; }
@@ -3111,7 +3111,7 @@ function renderTournamentProgress(resultsSoFar, progress, injuryReport, cardRepo
     html += collapsibleHtml("cards", `Card report (${cardReport.length})`, cardReportTable(cardReport), false);
   }
   if (teamForm && teamForm.length) {
-    html += collapsibleHtml("form", "Team form / rankings", teamFormTable(teamForm), false);
+    html += collapsibleHtml("form", "Team form / rankings", teamFormTable(teamForm, isHistoricalNeutral), false);
   }
   html += `<div id="tournament-match-detail-live"></div>`;
   box.innerHTML = html;
@@ -3134,7 +3134,7 @@ function renderTournamentProgress(resultsSoFar, progress, injuryReport, cardRepo
 function handleTournamentSessionState(state, status, myTeam) {
   const liveArea = document.getElementById("tournament-live-area");
   const banner = document.getElementById("tournament-stage-banner");
-  renderTournamentProgress(state.results_so_far, state.progress, state.injury_report, state.card_report, state.team_form);
+  renderTournamentProgress(state.results_so_far, state.progress, state.injury_report, state.card_report, state.team_form, state.rankings_are_historical_neutral);
   if (state.status === "error") {
     if (banner) banner.innerHTML = "";
     showError(status, "Error: " + state.error);
@@ -3280,7 +3280,7 @@ function renderTournamentReport(report) {
     html += collapsibleHtml("final-cards", `Card report (${report.card_report.length})`, cardReportTable(report.card_report), false);
   }
   if (report.team_form && report.team_form.length) {
-    html += collapsibleHtml("final-form", "Team form / rankings", teamFormTable(report.team_form), false);
+    html += collapsibleHtml("final-form", "Team form / rankings", teamFormTable(report.team_form, report.rankings_are_historical_neutral), false);
   }
   const snapshotHtml = html; // captured before the match-detail div fills in and before the button itself
   box.innerHTML = html + snapshotButtonHtml("tournament-snapshot-btn");
@@ -3987,14 +3987,32 @@ async function enterClassicMatchesMode() {
   await loadClassicMatchesList();
 }
 
+// Classic Matches wants the real, EDITION-SPECIFIC Rugby World Cup emblem
+// for an RWC entry (`competition_logos.COMPETITION_LOGO_PAGES`'s
+// `"rwc_<year>"` keys, 1995-2023) rather than the generic current-era
+// logo every other mode uses - Six Nations/Rugby Championship entries
+// don't have a distinct emblem per individual year, so they fall back to
+// the same generic competition logo Tournament mode's own cards use.
+const CLASSIC_GENERIC_LOGO_CODE_BY_TOURNAMENT = {
+  rwc: "world_cup", six_nations: "six_nations", rugby_championship: "rugby_championship",
+};
+function classicLogoCardStyle(match) {
+  const yearCode = match.tournament === "rwc" ? `rwc_${match.year}` : null;
+  const genericCode = CLASSIC_GENERIC_LOGO_CODE_BY_TOURNAMENT[match.tournament] || null;
+  const src = (yearCode && COMPETITION_LOGOS[yearCode]) || (genericCode && COMPETITION_LOGOS[genericCode]) || null;
+  return src ? ` style="--card-logo:url('${src}')"` : "";
+}
+
 function classicMatchRowHtml(match, starCap) {
   return `
-    <div class="row">
-      <button class="classic-match-btn" data-id="${match.id}">${match.display_name}
-        (${match.home_name} v ${match.away_name})</button>
-      <span class="muted">${starsHtml(match.best_stars, starCap)}</span>
-    </div>
-    <p class="muted">${match.blurb} Real score: ${match.real_score}.</p>`;
+    <div class="card classic-match-card"${classicLogoCardStyle(match)}>
+      <div class="row">
+        <button class="classic-match-btn" data-id="${match.id}">${match.display_name}
+          (${match.home_name} v ${match.away_name})</button>
+        <span class="muted">${starsHtml(match.best_stars, starCap)}</span>
+      </div>
+      <p class="muted">${match.blurb} Real score: ${match.real_score}.</p>
+    </div>`;
 }
 
 async function loadClassicMatchesList() {
@@ -4007,7 +4025,7 @@ async function loadClassicMatchesList() {
   const order = ["rwc", "six_nations", "rugby_championship"];
   listBox.innerHTML = order.filter(t => data.tournaments[t]).map(tournament => {
     const matches = data.tournaments[tournament];
-    const body = matches.map(m => classicMatchRowHtml(m, starCap)).join("<hr>");
+    const body = matches.map(m => classicMatchRowHtml(m, starCap)).join("");
     return collapsibleHtml(`classic-${tournament}`, TOURNAMENT_LABEL[tournament] || tournament, body, false);
   }).join("");
   wireCollapsibles(listBox);
@@ -4097,6 +4115,7 @@ function renderClassicMatchDraft(startRes) {
           home_team_id: homeTeamId, away_team_id: awayTeamId,
           decide_winner: !!match.must_have_winner,
           weather: (weather && weather.real_conditions) || "dry",
+          pre_match: true, // see `renderPreMatchScreen`
         }),
       });
       setStatus(status, "");

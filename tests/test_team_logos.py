@@ -1,6 +1,10 @@
 import os
 
-from rugby_sim.data.sources.team_logos import LOGO_DIR, TEAM_LOGO_PAGES, resolve_logo_code
+from PIL import Image
+
+from rugby_sim.data.sources.team_logos import (
+    LOGO_DIR, TEAM_LOGO_PAGES, _strip_flat_background, resolve_logo_code,
+)
 from rugby_sim.webapp import app
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -17,6 +21,30 @@ def test_cached_logos_are_valid_pngs():
     for code in cached:
         with open(os.path.join(LOGO_DIR, f"{code}.png"), "rb") as f:
             assert f.read(8) == PNG_MAGIC, f"{code}.png isn't a real PNG"
+
+
+def test_strip_flat_background_removes_a_flat_white_corner_but_keeps_a_disconnected_white_shape():
+    # A flat white background around a crest whose own design happens to
+    # include a disconnected white shape (not touching the border) -
+    # confirms the real bug fixed for Georgia/Uruguay (whose own Wikipedia
+    # badge upload has a solid white background baked into the file, not
+    # real transparency) without eating real logo detail.
+    img = Image.new("RGBA", (20, 20), (255, 255, 255, 255))
+    for x in range(8, 12):
+        for y in range(8, 12):
+            img.putpixel((x, y), (10, 20, 30, 255))  # a dark "crest" in the middle
+    img.putpixel((2, 2), (240, 240, 240, 255))  # a disconnected light pixel, not touching a corner
+    out = _strip_flat_background(img)
+    assert out.getpixel((0, 0))[3] == 0  # corner background is now transparent
+    assert out.getpixel((10, 10))[3] == 255  # the crest's own pixels are untouched
+    assert out.getpixel((2, 2))[:3] == (240, 240, 240)  # a disjoint light pixel survives
+
+
+def test_strip_flat_background_is_a_no_op_when_real_alpha_already_exists():
+    img = Image.new("RGBA", (10, 10), (255, 255, 255, 0))
+    img.putpixel((5, 5), (255, 0, 0, 255))
+    out = _strip_flat_background(img)
+    assert out.getpixel((5, 5)) == (255, 0, 0, 255)
 
 
 def test_resolve_logo_code_handles_historical_aliases():

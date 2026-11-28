@@ -126,7 +126,7 @@ class Tournament:
         self, teams: Optional[Dict[str, Team]] = None, squads: Optional[Dict[str, List[Player]]] = None,
         my_team: Optional[str] = None, pause_hook=None, on_match_played=None,
         rankings: Optional[TeamRankingTracker] = None, is_world_cup: bool = False,
-        availability: Optional[TournamentAvailability] = None,
+        availability: Optional[TournamentAvailability] = None, historical: bool = False,
     ):
         """`my_team`/`pause_hook` support an interactive tournament: when a
         fixture involves `my_team`, instead of auto-simulating it with
@@ -163,8 +163,13 @@ class Tournament:
         # `self.availability` above. `is_world_cup` is only ever set True
         # by `run_world_cup_2027`/`run_historical_world_cup` (see those
         # methods) - it doubles each match's ranking swing, matching the
-        # real World Rugby rule.
-        self.rankings = rankings if rankings is not None else TeamRankingTracker()
+        # real World Rugby rule. `historical=True` (only when no `rankings`
+        # was explicitly handed in - an explicit one, e.g. Season mode's
+        # shared tracker, is always respected as-is) starts every team
+        # LEVEL instead of from the current-day real snapshot - see
+        # `rankings.HISTORICAL_NEUTRAL_RATING` for why a real seed would be
+        # dishonest for a historical replay.
+        self.rankings = rankings if rankings is not None else TeamRankingTracker(use_real_seed=not historical)
         self.is_world_cup = is_world_cup
         # Live progress, updated as the tournament runs (not just at the
         # end) - the web layer reads these after every `on_match_played`

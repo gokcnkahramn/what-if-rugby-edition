@@ -41,6 +41,23 @@ COMPETITION_LOGO_PAGES: Dict[str, str] = {
     # No dedicated article / empty `logo =` field, confirmed live - no
     # entry means `get_competition_logo_path` always returns None for
     # these, exactly like a union with no `Badge =` field.
+
+    # Classic Matches wants the REAL, edition-specific Rugby World Cup
+    # emblem for an RWC-tagged match (each edition has its own distinct
+    # real logo, confirmed live for all 8 professional-era editions) rather
+    # than the generic current `world_cup` logo above - `"rwc_<year>"` is
+    # the key `webapp.py`'s Classic Matches endpoints resolve by `match.year`.
+    # Six Nations/Rugby Championship Classic Matches reuse the two generic
+    # competition logos above instead - those competitions don't have a
+    # distinct emblem per individual year the way a World Cup does.
+    "rwc_1995": "1995 Rugby World Cup",
+    "rwc_1999": "1999 Rugby World Cup",
+    "rwc_2003": "2003 Rugby World Cup",
+    "rwc_2007": "2007 Rugby World Cup",
+    "rwc_2011": "2011 Rugby World Cup",
+    "rwc_2015": "2015 Rugby World Cup",
+    "rwc_2019": "2019 Rugby World Cup",
+    "rwc_2023": "2023 Rugby World Cup",
 }
 
 _LOGO_FIELD_RE = re.compile(r"\|\s*logo\s*=\s*([^\n|]+)")

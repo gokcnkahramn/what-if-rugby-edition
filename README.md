@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests](<https://img.shields.io/badge/tests-408%20passing-brightgreen.svg>)](tests/)
+[![Tests](<https://img.shields.io/badge/tests-417%20passing-brightgreen.svg>)](tests/)
 
 **What if you played Antoine Dupont at fullback? What if Jonah Lomu started
 at tighthead?** Build real squads from real players, drop anyone into any
@@ -42,6 +42,12 @@ player, run the match.
 - **Live play** - pause mid-match to make a substitution, swap two
   on-field players, or resolve a pending manager decision, with a paced,
   spoiler-free event reveal, a live pitch diagram, and live-updating stats.
+  Every match (Friendly, Draft, Tournament, Season, Classic Matches) now
+  gets a genuine pre-match screen first - adjust tactics BEFORE a single
+  minute is simulated (previously the engine had already auto-advanced 20
+  minutes before you ever saw it, so a pre-match tactic choice only
+  applied from minute 20 onward), then "Start match" (live) or "Simulate
+  match" (instant full result, no live viewing).
 - **Stamina, injuries, cards** - a four-input fatigue model, named injury
   types with real matches-missed tiers, and real World Rugby card rules
   (yellow = 10-min sin bin, red = next-match suspension, a second yellow
@@ -49,7 +55,13 @@ player, run the match.
 - **Team rankings** - a real World-Rugby-formula ranking that moves after
   every match (seeded from a dated real snapshot, not a live feed), plus a
   squad-quality score kept separate from it so over/under-performance is
-  visible.
+  visible. A **historical** replay (Historical Rugby World Cup/Six
+  Nations/Rugby Championship) starts every team LEVEL instead - the real
+  World Rugby Rankings system didn't exist before October 2003 at all, and
+  no reliable per-date historical snapshot exists for later years either,
+  so showing today's real points for e.g. a "2000 Six Nations" replay
+  would be factually wrong, not just approximate. The "Team form" section
+  says so plainly and shows only rating movement during that replay.
 - **Monte Carlo "what-if" comparison** - run the same two lineups many times
   (Friendly/Draft modes directly, or an opt-in "how would this likely end?"
   preview before a Tournament/Season live match) and see real percentage
@@ -57,11 +69,21 @@ player, run the match.
   the Match, and every real per-team stat - never a single collapsed
   mean/median.
 - **Real competition logos** (Six Nations, Rugby Championship, Nations
-  Championship, Pacific Nations Cup, 2027/historical Rugby World Cup) -
-  pulled from each competition's own Wikipedia infobox `logo =` field,
-  same pipeline as the team crests below (`rugby_sim/data/sources/competition_logos.py`).
-  Rugby Europe Championship/Autumn Nations Series have no usable logo on
-  their own Wikipedia page, so those two stay without one - not an error.
+  Championship, Pacific Nations Cup, 2027/historical Rugby World Cup, and
+  every individual 1995-2023 Rugby World Cup edition's own distinct real
+  emblem for Classic Matches) - pulled from each competition's own
+  Wikipedia infobox `logo =` field, same pipeline as the team crests below
+  (`rugby_sim/data/sources/competition_logos.py`), shown as a large,
+  blurred watermark behind each tournament-type/competition card (and each
+  Classic Match's own card) rather than a small corner icon. Rugby Europe
+  Championship/Autumn Nations Series have no usable logo on their own
+  Wikipedia page, so those two stay without one - not an error. Team
+  crests get the same transparent-background treatment: a few real
+  unions' own Wikipedia badge upload (Georgia, Uruguay) turned out to be a
+  flat white/black-background file rather than a real transparent PNG/SVG
+  - `team_logos.py` now flood-fills that flat background away (bounded,
+  corner-anchored, never touches a disconnected light/dark element that's
+  genuinely part of the crest's own design).
 - **Real 2007 EA Sports Rugby 08 ratings** for pre-2018 historical players -
   sourced from the already-published `marnoux/rugby08-player-explorer`
   fan extraction of the game's own database (1,904 players, 23 real raw
@@ -89,7 +111,7 @@ documentation, not just comments.
 | `rugby_sim/tournament/`                    | Real & synthetic tournament formats, standings, rankings, season        |
 | `rugby_sim/webapp.py` + `rugby_sim/web/` | The Flask API + clickable web UI (no rugby logic in JS)                 |
 | `rugby_sim/interactive_cli.py`             | A terminal-only alternative to the web UI                               |
-| `tests/`                                   | 408 tests across data, tournaments, the engine, and the web API         |
+| `tests/`                                   | 417 tests across data, tournaments, the engine, and the web API         |
 
 Run the tests with `pip install pytest && pytest -q`.
 

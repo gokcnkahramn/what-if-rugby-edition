@@ -64,6 +64,22 @@ WR_RANKING_SEED: Dict[str, float] = {
 # average one.
 DEFAULT_RATING = min(WR_RANKING_SEED.values())
 
+# For a HISTORICAL replay (Historical Rugby World Cup/Six Nations/Rugby
+# Championship), seeding every team from the CURRENT-day snapshot above
+# would be factually wrong, not just approximate - e.g. starting a real
+# "2000 Six Nations" replay from England's ~2026 ranking points makes no
+# sense, and the World Rugby Rankings system itself did not exist at all
+# before October 2003 (confirmed live against Wikipedia's own "World Rugby
+# Rankings" article), so there is no real snapshot to use even for most
+# in-between years either - this project has no per-date historical
+# ranking source to draw on honestly. Every team instead starts LEVEL at
+# this flat, arbitrary baseline (`use_real_seed=False` on
+# `TeamRankingTracker`) - the only real signal the "Team form" report then
+# shows for a historical replay is how much each simulated result moved a
+# team's rating DURING this specific replay, never an implied real-world
+# rank.
+HISTORICAL_NEUTRAL_RATING = 70.0
+
 HOME_ADVANTAGE = 3.0
 NORMAL_FACTOR = 1.0
 WORLD_CUP_FACTOR = 2.0
@@ -112,10 +128,16 @@ class TeamRankingTracker:
     through match-by-match."""
 
     ratings: Dict[str, float] = field(default_factory=dict)
+    # False for a historical replay - see `HISTORICAL_NEUTRAL_RATING` above
+    # for exactly why a real current-day seed would be dishonest there.
+    use_real_seed: bool = True
 
     def rating(self, team_name: str) -> float:
         if team_name not in self.ratings:
-            self.ratings[team_name] = WR_RANKING_SEED.get(team_name, DEFAULT_RATING)
+            self.ratings[team_name] = (
+                WR_RANKING_SEED.get(team_name, DEFAULT_RATING) if self.use_real_seed
+                else HISTORICAL_NEUTRAL_RATING
+            )
         return self.ratings[team_name]
 
     def record_result(

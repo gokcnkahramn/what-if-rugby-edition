@@ -157,3 +157,24 @@ def test_tournament_without_shared_rankings_gets_its_own_fresh_tracker():
     t1 = Tournament(teams)
     t2 = Tournament(teams)
     assert t1.rankings is not t2.rankings
+
+
+def test_historical_tournament_starts_rankings_level_not_from_the_real_seed():
+    # Historical Six Nations/Rugby Championship/RWC replays must not imply
+    # a real current-day world ranking for a past era - see
+    # `rankings.HISTORICAL_NEUTRAL_RATING`.
+    teams = {n: make_team(n) for n in ["England", "France"]}
+    t = Tournament(teams, historical=True)
+    assert t.rankings.use_real_seed is False
+    assert t.rankings.rating("England") == t.rankings.rating("France")
+
+
+def test_historical_flag_is_ignored_when_an_explicit_tracker_is_passed():
+    # Season mode's shared cross-block tracker must always win, even for a
+    # historical block - `historical=True` only ever picks the DEFAULT
+    # tracker's seeding, never overrides an explicitly-passed one.
+    teams = {n: make_team(n) for n in ["England", "France"]}
+    shared = TeamRankingTracker()
+    t = Tournament(teams, historical=True, rankings=shared)
+    assert t.rankings is shared
+    assert t.rankings.use_real_seed is True

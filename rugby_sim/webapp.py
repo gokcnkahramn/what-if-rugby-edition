@@ -917,6 +917,11 @@ def _report_json(report: TournamentReport, availability=None, rankings=None) -> 
         "injury_report": _injury_report_json(report.results, availability=availability),
         "card_report": _card_report_json(report.results, availability=availability),
         "team_form": _team_form_json(rankings, report.results),
+        # True for a historical replay (see `Tournament(historical=True)`/
+        # `rankings.HISTORICAL_NEUTRAL_RATING`) - every team's "Team form"
+        # rating started level, not from a real current-day ranking, so the
+        # frontend shows a caveat instead of implying a real historical rank.
+        "rankings_are_historical_neutral": bool(rankings is not None and not rankings.use_real_seed),
     }
 
 
@@ -1304,7 +1309,8 @@ def _live_match_state_json(session_id: str, engine: MatchEngine) -> dict:
 def _start_live_match(home: Team, away: Team, seed: Optional[int], initial_condition: Optional[Dict[int, float]] = None,
                        decide_winner: bool = False, weather: str = "dry",
                        tactics: Optional[Dict[str, Dict[str, str]]] = None,
-                       decision_teams: Optional[list] = None) -> str:
+                       decision_teams: Optional[list] = None,
+                       auto_advance_to_first_checkpoint: bool = True) -> str:
     """Starts a pausable match (engine advanced to its first checkpoint) and
     registers it in `_LIVE_MATCHES`, returning its session id. Shared by the
     single-friendly `/api/match/live/start` endpoint and the interactive
@@ -1331,10 +1337,21 @@ def _start_live_match(home: Team, away: Team, seed: Optional[int], initial_condi
         decision_teams=decision_teams,
     )
     engine.start()
-    if LIVE_MATCH_CHECKPOINTS:
-        engine.advance_to(LIVE_MATCH_CHECKPOINTS[0])
-    else:
-        engine.finish()
+    # Pre-match screen (manager controls pass follow-up): a manager should
+    # get to set tactics BEFORE a single minute is simulated, not only once
+    # the match is already live - so `auto_advance_to_first_checkpoint=False`
+    # (every tournament/season/classic-match fixture, and an opted-in
+    # friendly/draft one) leaves the engine sitting at a real, genuine
+    # kickoff (`minute == 0`, zero events) instead of immediately jumping to
+    # the first checkpoint. The frontend reads that exact state (minute 0,
+    # no events) as "not kicked off yet" and shows a pre-match screen
+    # (tactics picker + "Start match"/"Simulate match") before ever calling
+    # `/continue` for the first time.
+    if auto_advance_to_first_checkpoint:
+        if LIVE_MATCH_CHECKPOINTS:
+            engine.advance_to(LIVE_MATCH_CHECKPOINTS[0])
+        else:
+            engine.finish()
     session_id = f"live{_next_live_match_id}"
     _next_live_match_id += 1
     _LIVE_MATCHES[session_id] = engine
@@ -1366,11 +1383,16 @@ def api_match_live_start():
     weather = str(body.get("weather", "dry"))
     tactics = body.get("tactics")
     decision_teams = body.get("decision_teams")
+    # `pre_match: true` (the web UI's default for every mode - see
+    # `renderPreMatchScreen` in app.js) leaves the engine at a genuine
+    # kickoff instead of jumping straight to the first checkpoint - see
+    # `_start_live_match`'s own docstring/comment above.
+    pre_match = bool(body.get("pre_match", False))
 
     try:
         session_id = _start_live_match(
             home, away, seed, decide_winner=decide_winner, weather=weather, tactics=tactics,
-            decision_teams=decision_teams,
+            decision_teams=decision_teams, auto_advance_to_first_checkpoint=not pre_match,
         )
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
@@ -1593,13 +1615,13 @@ def api_tournament_run():
             t = Tournament(teams=teams, squads=squads)
             report = t.run_world_cup_2027(fixture_mode=body.get("fixture_mode", "specific"), seed=seed)
         elif kind == "historical_world_cup":
-            t = Tournament(teams=teams, squads=squads)
+            t = Tournament(teams=teams, squads=squads, historical=True)
             report = t.run_historical_world_cup(int(body["year"]), seed=seed)
         elif kind == "historical_six_nations":
-            t = Tournament(teams=teams, squads=squads)
+            t = Tournament(teams=teams, squads=squads, historical=True)
             report = t.run_historical_six_nations(int(body["year"]), seed=seed)
         elif kind == "historical_rugby_championship":
-            t = Tournament(teams=teams, squads=squads)
+            t = Tournament(teams=teams, squads=squads, historical=True)
             report = t.run_historical_rugby_championship(int(body["year"]), seed=seed)
         elif kind == "custom":
             fmt = body.get("format", "round_robin")
@@ -1698,6 +1720,11 @@ def _tournament_session_state_json(session_id: str, session: TournamentSession) 
     injury_report = _injury_report_json(session.completed, availability=session.availability)
     card_report = _card_report_json(session.completed, availability=session.availability)
     team_form = _team_form_json(session.rankings, session.completed)
+    # See `_report_json`'s own `rankings_are_historical_neutral` - same
+    # meaning here, surfaced on every session-state shape (not just the
+    # final report) so a paused/live historical tournament's "Team form"
+    # section shows the caveat too, not only at the very end.
+    rankings_are_historical_neutral = bool(session.rankings is not None and not session.rankings.use_real_seed)
     progress = session.progress
     if session.status == "paused":
         live = _LIVE_MATCHES[session.live_session_id]
@@ -1707,6 +1734,7 @@ def _tournament_session_state_json(session_id: str, session: TournamentSession) 
             "live_match": _live_match_state_json(session.live_session_id, live),
             "results_so_far": results_so_far, "progress": progress,
             "injury_report": injury_report, "card_report": card_report, "team_form": team_form,
+            "rankings_are_historical_neutral": rankings_are_historical_neutral,
         }
     if session.status == "finished":
         return {
@@ -1715,17 +1743,20 @@ def _tournament_session_state_json(session_id: str, session: TournamentSession) 
             "results_so_far": results_so_far,
             "progress": progress, "injury_report": injury_report,
             "card_report": card_report, "team_form": team_form,
+            "rankings_are_historical_neutral": rankings_are_historical_neutral,
         }
     if session.status == "error":
         return {
             "session_id": session_id, "status": "error", "error": session.error,
             "results_so_far": results_so_far, "progress": progress,
             "injury_report": injury_report, "card_report": card_report, "team_form": team_form,
+            "rankings_are_historical_neutral": rankings_are_historical_neutral,
         }
     return {
         "session_id": session_id, "status": session.status,
         "results_so_far": results_so_far, "progress": progress,
         "injury_report": injury_report, "card_report": card_report, "team_form": team_form,
+        "rankings_are_historical_neutral": rankings_are_historical_neutral,
     }
 
 
@@ -1750,15 +1781,15 @@ def _build_tournament(kind: str, body: dict, teams: Dict[str, Team], squads: Dic
         holder["instance"] = t
         return t.run_world_cup_2027(fixture_mode=body.get("fixture_mode", "specific"), seed=seed)
     if kind == "historical_world_cup":
-        t = Tournament(teams=teams, squads=squads, my_team=my_team, pause_hook=pause_hook, on_match_played=on_match_played)
+        t = Tournament(teams=teams, squads=squads, my_team=my_team, pause_hook=pause_hook, on_match_played=on_match_played, historical=True)
         holder["instance"] = t
         return t.run_historical_world_cup(int(body["year"]), seed=seed)
     if kind == "historical_six_nations":
-        t = Tournament(teams=teams, squads=squads, my_team=my_team, pause_hook=pause_hook, on_match_played=on_match_played)
+        t = Tournament(teams=teams, squads=squads, my_team=my_team, pause_hook=pause_hook, on_match_played=on_match_played, historical=True)
         holder["instance"] = t
         return t.run_historical_six_nations(int(body["year"]), seed=seed)
     if kind == "historical_rugby_championship":
-        t = Tournament(teams=teams, squads=squads, my_team=my_team, pause_hook=pause_hook, on_match_played=on_match_played)
+        t = Tournament(teams=teams, squads=squads, my_team=my_team, pause_hook=pause_hook, on_match_played=on_match_played, historical=True)
         holder["instance"] = t
         return t.run_historical_rugby_championship(int(body["year"]), seed=seed)
     if kind == "custom":
@@ -1785,20 +1816,44 @@ def _run_tournament_session(session: TournamentSession, kind: str, body: dict,
     # both exactly as before.
     tactics = {my_team: body["tactics"]} if my_team and body.get("tactics") else None
 
+    holder: dict = {}
+
     def pause_hook(home_name, away_name, home_team, away_team, seed, initial_condition=None, decide_winner=False):
         live_session_id = _start_live_match(
             home_team, away_team, seed, initial_condition, decide_winner=decide_winner,
             tactics=tactics, decision_teams=[my_team] if my_team else None,
+            # Every tournament/season fixture gets the same real kickoff
+            # (minute 0, no auto-advance) a Friendly/Draft pre-match live
+            # match now does - see `_start_live_match`'s own comment. The
+            # frontend shows a pre-match screen (adjust tactics for this
+            # specific match / "Start match" / "Simulate match") before
+            # ever calling `/continue` for the first time.
+            auto_advance_to_first_checkpoint=False,
         )
         session.live_session_id = live_session_id
         session.home_name, session.away_name = home_name, away_name
         session.status = "paused"
+        # Real bug fix: `session.progress` (read by the frontend as
+        # `progress.stage`, shown next to "Now playing: ...") was only ever
+        # refreshed by `on_match_played`, i.e. once the PREVIOUS fixture
+        # finished - so a paused fixture's own stage label was always one
+        # match stale (e.g. a tournament's actual Final paused showing
+        # "semi-final", since that was the last fully-played round at the
+        # time of this pause). `instance.current_stage` is already updated
+        # to THIS fixture's real stage (set at the top of each `run_*`
+        # knockout round, before any match in that round is played), so
+        # refresh `session.progress` here too, right before blocking -
+        # this is what made a real single-elimination tournament's final
+        # stretch LOOK like the same round was being replayed twice, the
+        # user's exact report, even though the actual bracket/results were
+        # always correct underneath.
+        instance = holder.get("instance")
+        if instance is not None:
+            session.progress = _tournament_progress_json(instance)
         session.resume_event.clear()
         session.state_changed.set()
         session.resume_event.wait()
         return session.pending_result
-
-    holder: dict = {}
 
     def on_match_played(home_name, away_name, result):
         session.completed.append(result)
@@ -2001,10 +2056,18 @@ def _run_season_session(session: SeasonSession, squad_player_ids: Dict[str, List
         live_session_id = _start_live_match(
             home_team, away_team, match_seed, initial_condition, decide_winner=decide_winner,
             tactics=my_team_tactics, decision_teams=[session.my_team] if session.my_team else None,
+            auto_advance_to_first_checkpoint=False,
         )
         session.live_session_id = live_session_id
         session.home_name, session.away_name = home_name, away_name
         session.status = "paused"
+        # Same real bug fix as the Tournament-mode pause_hook above - refresh
+        # `session.progress` here too, right before blocking, so a paused
+        # fixture's stage label reflects THIS fixture's real stage
+        # (`instance.current_stage`), not whichever stage last FINISHED.
+        instance = holder.get("instance")
+        if instance is not None:
+            session.progress = _season_progress_json(instance)
         session.resume_event.clear()
         session.state_changed.set()
         session.resume_event.wait()
