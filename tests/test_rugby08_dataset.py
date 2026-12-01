@@ -71,6 +71,33 @@ def test_lookup_disambiguates_a_real_name_collision_by_nationality(monkeypatch):
     assert rugby08_dataset.lookup_rugby08_record("Bob Smith") in FAKE_RECORDS[1:]
 
 
+def test_lookup_matches_a_demonym_form_nation_not_just_the_literal_string(monkeypatch):
+    # Real bug, found building the 2008 Pacific Islanders pool: the
+    # dataset's own "nat" field is demonym/adjective form ("Fijian"), while
+    # every real caller passes the plain union display name ("Fiji") - a
+    # single real candidate at that key was being thrown away by the
+    # honest-mismatch fix above purely over this string-literal gap, not a
+    # genuine different-person collision.
+    monkeypatch.setattr(rugby08_dataset, "_PLAYERS_BY_KEY", {
+        "k.ratu": [{"id": "1", "name": "K.Ratu", "nat": "Fijian", "r": [50] * 23}],
+    })
+    monkeypatch.setattr(rugby08_dataset, "_load_players_by_key", lambda: rugby08_dataset._PLAYERS_BY_KEY)
+    rec = rugby08_dataset.lookup_rugby08_record("Kameli Ratu", nation="Fiji")
+    assert rec is not None and rec["id"] == "1"
+
+
+def test_lookup_returns_none_when_nation_is_given_but_matches_no_candidate(monkeypatch):
+    # Real bug, found while building the World Rugby Dream Team feature:
+    # a modern player (e.g. "Jordie Barrett", NZL) colliding on the
+    # abbreviated key with an unrelated real 2007/08-game player from a
+    # DIFFERENT nation used to silently fall back to that stranger's
+    # ratings instead of reporting "no real match" - `nation` is a real
+    # disambiguation signal, so a genuine mismatch must return None, never
+    # guess at the wrong real person.
+    _patch_dataset(monkeypatch)
+    assert rugby08_dataset.lookup_rugby08_record("Bob Smith", nation="New Zealand") is None
+
+
 def test_rugby08_attributes_overlays_real_ratings_on_the_archetype_baseline(monkeypatch):
     _patch_dataset(monkeypatch)
     attrs = rugby08_dataset.rugby08_attributes(Position.OUTSIDE_CENTRE, "Brian O'Driscoll", nation="Irish")

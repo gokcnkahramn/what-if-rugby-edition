@@ -146,6 +146,33 @@ def _load_players_by_key() -> Dict[str, List[dict]]:
     return by_key
 
 
+# The dataset's own `"nat"` field uses demonym (adjective) form - "English",
+# "Fijian", "Tongan" - while this project's own real union display names
+# (`pool_builder.NATION_DISPLAY`, what every caller actually has on hand)
+# are the plain noun/country form - "England", "Fiji", "Tonga". Confirmed
+# live, not guessed: building the real 2008 Pacific Islanders tour squad
+# found 9 real players whose ONLY candidate at their abbreviated key was
+# a genuine, correct match, rejected purely because "Fiji" != "Fijian" -
+# the exact same string-literal gap that, left unhandled, would make the
+# honest-mismatch fix above (see docstring) throw away real matches, not
+# just wrong ones. A small, fixed translation table - the dataset's real
+# nationality vocabulary is a short, closed list (the unions that play
+# rugby), not open-ended text.
+_NATION_DEMONYMS = {
+    "england": "english", "wales": "welsh", "scotland": "scottish", "ireland": "irish",
+    "france": "french", "italy": "italian", "south africa": "south african",
+    "australia": "australian", "fiji": "fijian", "samoa": "samoan", "tonga": "tongan",
+    "argentina": "argentine", "georgia": "georgian", "romania": "romanian",
+    "japan": "japanese", "usa": "american", "united states": "american", "canada": "canadian",
+    "spain": "spanish", "portugal": "portuguese", "uruguay": "uruguayan", "namibia": "namibian",
+}
+
+
+def _normalized_nation(nation: str) -> str:
+    n = nation.strip().lower()
+    return _NATION_DEMONYMS.get(n, n)
+
+
 def lookup_rugby08_record(full_name: str, nation: Optional[str] = None) -> Optional[dict]:
     """Returns the raw `players.json` record for `full_name` (abbreviated-
     key match, see `_rugby08_key`), or `None` if no real match exists in
@@ -153,7 +180,17 @@ def lookup_rugby08_record(full_name: str, nation: Optional[str] = None) -> Optio
     abbreviated key, `nation` (if given) picks the one whose `"nat"` field
     matches; otherwise the first real match found is used - a documented,
     honest limitation (see module docstring), never a guess dressed up as
-    certainty."""
+    certainty.
+
+    Real bug fixed here: `nation` existing was previously no guarantee it
+    was actually USED - if none of the same-key candidates matched it, the
+    old code silently fell back to `candidates[0]` anyway, exactly as if
+    `nation` had never been passed at all. Confirmed live: "Jordie
+    Barrett" (NZL) collided on the abbreviated key with a real but
+    unrelated "English" hooker from the 2007/08 game and got that
+    stranger's ratings. `nation` is a real caller-supplied disambiguation
+    signal, so when it's given but genuinely doesn't match any candidate,
+    that's an honest "no real match" - never a best-effort wrong guess."""
     key = _rugby08_key(full_name)
     if key is None:
         return None
@@ -162,9 +199,12 @@ def lookup_rugby08_record(full_name: str, nation: Optional[str] = None) -> Optio
         return None
     if nation:
         nation_lower = nation.strip().lower()
+        nation_norm = _normalized_nation(nation)
         for rec in candidates:
-            if str(rec.get("nat", "")).strip().lower() == nation_lower:
+            rec_nat = str(rec.get("nat", "")).strip().lower()
+            if rec_nat == nation_lower or rec_nat == nation_norm:
                 return rec
+        return None
     return candidates[0]
 
 

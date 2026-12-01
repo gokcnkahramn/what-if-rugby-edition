@@ -639,6 +639,22 @@ grubber, chip), and the two set-piece sub-scenarios (number 8 pick-and-go,
 hooker driving-maul finish) plus the lineout contest itself (thrower's
 `lineout_throwing`, both sides' jumpers' `lineout_jumping`).
 
+**Also applied team-wide, at the one real chokepoint every team-level
+category already funnels through**: `_team_sub_rating` (the function
+behind `scrum_atk/def`, `tackling_def`, `discipline_atk/def`,
+`attack_rating`, `handling_rating`, `breakdown_atk/def`/
+`tackle_technique`, and `_territory_strength`'s own `kicking`/`aerial`/
+`handling` reads) now runs every player's own per-category sub-rating
+through `_form_adjusted` before averaging, at the exact same spot stamina
+already softens it. This is what makes form a genuine factor in things
+that previously had no individual-decision moment to hang it off of at
+all - a scrum with two props having a poor day really is a weaker scrum
+that match, a defense with several players off-form really does tackle
+worse, not just the handful of individually-named mechanics above. Since
+each player's own form is already fixed for the whole match (rolled once
+in `start()`), this doesn't add any new randomness mid-match - it's the
+same roll, now read from one more place.
+
 Verified live: `test_player_form.py` confirms every player in both squads
 gets a real, in-range form level at `start()`; the roll distribution
 matches the bell-shaped weights within a few percentage points over 6,000

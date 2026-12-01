@@ -1362,9 +1362,18 @@ class MatchEngine:
         # Stamina softens every category's contribution a little (see
         # STAMINA_* above) - a tired team is a worse team at everything, not
         # just one stat, which is why this is applied here rather than
-        # singled out to e.g. just tackling or handling.
+        # singled out to e.g. just tackling or handling. Per-match player
+        # form (see `PLAYER_FORM_LEVELS` above) is applied the same way,
+        # at the exact same single chokepoint EVERY team-wide category
+        # (scrum, lineout, aerial, kicking, tackling, attack, handling,
+        # discipline, tackle_technique/breakdown) already funnels through -
+        # this is what makes form a real factor in scrum/lineout contests,
+        # defensive solidity, territory-kicking strength, etc., not just
+        # the handful of individually-named mechanics (goal-kicking, the
+        # snipe/jackal/wing-break picks) it was first wired into.
         values = [
-            slot.player.sub_ratings(slot.position).get(category, 50) * self._stamina_factor(slot.player)
+            self._form_adjusted(slot.player, slot.player.sub_ratings(slot.position).get(category, 50))
+            * self._stamina_factor(slot.player)
             for slot in slots
         ]
         base = sum(values) / len(values) if values else 50.0

@@ -37,6 +37,24 @@ def assert_duplicates_are_only_real_twin_position_pairs(pool, label=""):
         )
 
 
+def test_build_union_pool_never_mislabels_a_fallback_season_as_the_requested_one():
+    # Real bug, found while investigating 2027 tournament support: a season
+    # with no real rows at all (e.g. a future, not-yet-played one like
+    # "2027") makes `build_union_pool` silently fall back to the latest
+    # season that DOES have real rows - but it used to label the result
+    # with the REQUESTED season's era/notes regardless, so "2027" data was
+    # actually last year's stats wearing a fake "'27" tag. Every player
+    # returned for a season nothing real exists for yet must carry the
+    # REAL season the data came from.
+    from rugby_sim.data.sources.pool_builder import build_union_pool
+
+    pool = build_union_pool("ENG", season="2027")
+    assert pool
+    for p in pool:
+        assert p.era != "'27"
+        assert "2027" not in p.notes
+
+
 def test_tier2_pools_are_all_populated():
     # Each Tier 2 union (2027 Rugby World Cup picture) must resolve a usable,
     # full-size 2026 pool via the rugbydata+Wikipedia merge. A name CAN now

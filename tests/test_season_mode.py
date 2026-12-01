@@ -190,6 +190,16 @@ def test_interactive_season_drafts_plays_live_and_auto_advances_blocks():
     assert final_state["results_so_far"]
     assert "team_form" in final_state
 
+    # Team/Player of the Season (the user's own follow-up ask: a real
+    # season-wide best-XV, not just the last block's own one) - only
+    # appears once the whole season has actually finished, built from
+    # EVERY block's matches, not just the final block's.
+    assert final_state["team_of_season"]
+    slots = {row["position"] for row in final_state["team_of_season"]}
+    assert len(slots) == len(final_state["team_of_season"]), "no position should be double-booked"
+    assert final_state["player_of_season"] is not None
+    assert final_state["player_of_season"]["average_performance"] > 0
+
     # Polling state mid-/post-run still works.
     state = client.get(f"/api/season/{session_id}/state").get_json()
     assert state["finished"] is True

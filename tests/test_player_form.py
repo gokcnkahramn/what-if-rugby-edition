@@ -66,3 +66,29 @@ def test_elite_form_measurably_raises_a_kickers_conversion_and_penalty_success_r
     elite_made = run_with_forced_form(2)
     poor_made = run_with_forced_form(-2)
     assert elite_made > poor_made
+
+
+def test_form_is_also_applied_team_wide_via_team_sub_rating_scrum_and_discipline():
+    # `_team_sub_rating` (the chokepoint behind `scrum_atk/def`,
+    # `discipline_atk/def`, `tackling_def`, `attack_rating`,
+    # `handling_rating`, etc.) now runs every player's own sub-rating
+    # through `_form_adjusted` too, not just the handful of individually-
+    # named mechanics (goal-kicking, snipe/jackal/wing-break) - so a whole
+    # front row having a poor day should concede measurably more scrum
+    # penalties than one having a great day, with every real attribute
+    # otherwise identical.
+    def run_with_forced_home_form(level: int, seeds: int = 150) -> int:
+        conceded = 0
+        for seed in range(seeds):
+            home, away = _team("Home"), _team("Away")
+            engine = MatchEngine(home, away, seed=seed)
+            engine.start()
+            for slot in home.lineup.starters.values():
+                engine._player_form[id(slot.player)] = level
+            result = engine.finish()
+            conceded += result.stats["Home"].penalties_conceded
+        return conceded
+
+    elite_conceded = run_with_forced_home_form(2)
+    poor_conceded = run_with_forced_home_form(-2)
+    assert poor_conceded > elite_conceded

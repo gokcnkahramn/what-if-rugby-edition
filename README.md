@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests](<https://img.shields.io/badge/tests-424%20passing-brightgreen.svg>)](tests/)
+[![Tests](<https://img.shields.io/badge/tests-435%20passing-brightgreen.svg>)](tests/)
 
 **What if you played Antoine Dupont at fullback? What if Jonah Lomu started
 at tighthead?** Build real squads from real players, drop anyone into any
@@ -95,6 +95,19 @@ player, run the match.
   player built from it is tagged `data_source="rugby08_dataset"`, same
   "no license, fan-sourced, use at own risk" transparency convention
   `EA_RATED_PLAYERS` already uses.
+- **World Rugby Dream Team of the Year** (2026 edition) - the real,
+  officially-announced Men's 15s best XV, selectable as a draftable squad
+  in Friendly, Draft mode, and Custom Tournament (and mixable into Season
+  mode's own squad-draft pool) - never in Tournament/Season mode's actual
+  competing-union slots, since it's a real honour, not a real competing
+  union with its own schedule/ranking. Shows the real World Rugby
+  governing-body logo as its crest (`rugby_sim/data/dream_team.py`).
+- **Team of the Season / Player of the Season** - once a full interactive
+  Season finishes, the same real "best average performance per starting
+  slot" award Tournament mode already gives per tournament is computed
+  across EVERY real block that nation played that year (Six Nations +
+  Rugby Championship + any World Cup year, chained), not just the final
+  block.
 
 See the module docstrings (`rugby_sim/engine/MATCH_ENGINE_MODEL.md`,
 `rugby_sim/data/sources/ATTRIBUTE_MAPPING.md`, and the code itself) for the
@@ -111,7 +124,7 @@ documentation, not just comments.
 | `rugby_sim/tournament/`                    | Real & synthetic tournament formats, standings, rankings, season        |
 | `rugby_sim/webapp.py` + `rugby_sim/web/` | The Flask API + clickable web UI (no rugby logic in JS)                 |
 | `rugby_sim/interactive_cli.py`             | A terminal-only alternative to the web UI                               |
-| `tests/`                                   | 424 tests across data, tournaments, the engine, and the web API         |
+| `tests/`                                   | 435 tests across data, tournaments, the engine, and the web API         |
 
 Run the tests with `pip install pytest && pytest -q`.
 

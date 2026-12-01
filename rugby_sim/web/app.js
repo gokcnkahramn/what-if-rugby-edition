@@ -105,8 +105,20 @@ function resolveTeamColors(homeName, awayName) {
   }
   return {home, away};
 }
+// The World Rugby Dream Team isn't a real union, so it has no crest of
+// its own - it shows the real World Rugby governing-body logo instead
+// (fetched via the same `competition_logos.py` pipeline as Six Nations/
+// Rugby Championship/World Cup, under the "world_rugby" code). Matched by
+// a name PREFIX (not exact equality) since the drafted team's own display
+// name is "World Rugby Dream Team <year>", not a fixed constant.
+const DREAM_TEAM_DEFAULT_NAME = "World Rugby Dream Team";
+
 function logoImgHtml(codeOrName, size) {
   size = size || 20;
+  if (typeof codeOrName === "string" && (codeOrName === "World Rugby" || codeOrName.startsWith(DREAM_TEAM_DEFAULT_NAME))) {
+    const src = COMPETITION_LOGOS.world_rugby;
+    if (src) return `<img src="${src}" alt="" class="logo-img" style="width:${size}px;height:${size}px;object-fit:contain;vertical-align:middle;margin-right:4px">`;
+  }
   const code = logoCodeFor(codeOrName);
   const src = code ? LOGOS[code] : null;
   if (!src) return `<span class="logo-ph" style="display:inline-block;width:${size}px"></span>`;
@@ -189,6 +201,11 @@ class TeamBuilder {
     if (this.fixedName) this.name = this.fixedName;
     this.fixedPool = opts.fixedPool || null; // if set, skip mode selection - draft from this exact squad
     if (this.fixedPool) { this.mode = "fixed"; this.pool = this.fixedPool; }
+    // World Rugby Dream Team of the Year - a real honour, not a real
+    // competing union, so it's only offered where the caller explicitly
+    // opts in (Friendly, Draft, Custom Tournament - never Tournament/
+    // Season mode, which simulate an actual real competition).
+    this.allowDreamTeam = !!opts.allowDreamTeam;
     this.el = document.getElementById(`panel-${side}`);
     this.render();
   }
@@ -206,6 +223,7 @@ class TeamBuilder {
       <button data-mode="free" class="${this.mode === "free" ? "active" : ""}">Free pool</button>
       <button data-mode="legends" class="${this.mode === "legends" ? "active" : ""}">Legends (HoF)</button>
       <button data-mode="historical" class="${this.mode === "historical" ? "active" : ""}">Historical squad</button>
+      ${this.allowDreamTeam ? `<button data-mode="dream_team" class="${this.mode === "dream_team" ? "active" : ""}">World Rugby Dream Team</button>` : ""}
       <button id="${this.side}-import-btn">Load saved team...</button>
       <input type="file" id="${this.side}-import-file" accept="application/json" style="display:none">`;
     this.el.innerHTML = `
@@ -261,6 +279,7 @@ class TeamBuilder {
           <span id="${this.side}-union-logo">${logoImgHtml(null, 28)}</span>
           <select id="${this.side}-union"></select>
           ${seasonSelectHtml(`${this.side}-season`)}
+          <button id="${this.side}-random">Random</button>
           <button id="${this.side}-load">Load pool</button>
           <span class="muted" id="${this.side}-load-status"></span>
         </div>`;
@@ -270,6 +289,12 @@ class TeamBuilder {
       const updateLogo = () => { logoSpan.innerHTML = logoImgHtml(sel.value, 28); };
       sel.onchange = updateLogo;
       updateLogo();
+      document.getElementById(`${this.side}-random`).onclick = () => {
+        sel.selectedIndex = Math.floor(Math.random() * sel.options.length);
+        const seasonSel = document.getElementById(`${this.side}-season`);
+        seasonSel.selectedIndex = Math.floor(Math.random() * seasonSel.options.length);
+        updateLogo();
+      };
       document.getElementById(`${this.side}-load`).onclick = async () => {
         const code = sel.value, season = document.getElementById(`${this.side}-season`).value || "2026";
         const status = document.getElementById(`${this.side}-load-status`);
@@ -362,6 +387,34 @@ class TeamBuilder {
         setStatus(status, `${this.pool.length} players in the mix.`);
       };
       loadYears();
+    } else if (this.mode === "dream_team") {
+      area.innerHTML = `
+        <div class="row">
+          ${logoImgHtml("World Rugby", 24)}
+          <select id="${this.side}-dt-year"></select>
+          <button id="${this.side}-dt-load">Load Dream Team</button>
+          <span class="muted" id="${this.side}-dt-status"></span>
+        </div>
+        <p class="muted">The real World Rugby Men's 15s Dream Team of the Year - a real honour,
+        not a real competing union (that's why this option isn't offered in Tournament/Season mode).</p>`;
+      const yearSel = document.getElementById(`${this.side}-dt-year`);
+      const status = document.getElementById(`${this.side}-dt-status`);
+      api("/api/dream_team/years").then(res => {
+        yearSel.innerHTML = res.years.map(y => `<option value="${y}">${y}</option>`).join("");
+      });
+      document.getElementById(`${this.side}-dt-load`).onclick = async () => {
+        const year = yearSel.value;
+        setStatus(status, "loading (first time may hit the network)...");
+        try {
+          const players = await api(`/api/dream_team/${year}`);
+          this.pool = players;
+          this.name = this.name || `${DREAM_TEAM_DEFAULT_NAME} ${year}`;
+          document.getElementById(`${this.side}-name`).value = this.name;
+          setStatus(status, `${players.length} players loaded.`);
+        } catch (e) {
+          showError(status, "Error: " + e.message);
+        }
+      };
     } else {
       area.innerHTML = "";
     }
@@ -623,8 +676,8 @@ async function enterFriendlyMode() {
   randomizeBackground();
   if (friendlyInitialized) return;
   friendlyInitialized = true;
-  homeBuilder = new TeamBuilder("home");
-  awayBuilder = new TeamBuilder("away");
+  homeBuilder = new TeamBuilder("home", {allowDreamTeam: true});
+  awayBuilder = new TeamBuilder("away", {allowDreamTeam: true});
   updateRunButton();
 
   document.getElementById("mc-run").onclick = async () => {
@@ -2642,7 +2695,7 @@ function renderTournamentConfig(ttype) {
           autoEntries.push({name: union ? union.name : code, code, forceMode: "auto_pick"});
         }
         const manualEntries = myNames.map(n => ({name: n, forceMode: "manual"}));
-        buildTournamentTeamPanels([...manualEntries, ...autoEntries]);
+        buildTournamentTeamPanels([...manualEntries, ...autoEntries], {allowDreamTeam: true});
         renderTournamentRunArea({type: "custom"});
       };
     };
@@ -2671,6 +2724,25 @@ function renderSquadPicker(row, entry) {
   // only checks teams it already knows about) wrongly says "All teams
   // ready" even though nothing was registered for it.
   tournamentBuilders[name] = {squadPlayerIds: null, name};
+
+  // "Which team is yours?" pre-step picked someone else (or no one) for
+  // this team: auto-load its default union's pool with no click needed,
+  // same as the non-squad-mode path's `runAutoDraft`. Returns a Promise
+  // so the caller can wait for every auto-loaded team before running the
+  // tournament straight through.
+  if (entry.forceMode === "auto" && entry.code) {
+    row.innerHTML = `${logoImgHtml(entry.code, 24)}<strong>${name}</strong> <span class="muted">auto-loading pool...</span>`;
+    return api(`/api/pool/${entry.code}?season=${encodeURIComponent(entry.season || "2026")}`)
+      .then(players => {
+        tournamentBuilders[name] = {squadPlayerIds: players.map(p => p.id), name};
+        row.innerHTML = `${logoImgHtml(entry.code, 24)}<strong>${name}</strong> <span class="muted">${players.length} players in the pool - ready.</span>`;
+        updateTournamentRunHint();
+      })
+      .catch(e => {
+        row.innerHTML = `<strong>${name}</strong> <span class="muted">Error: ${e.message}</span>`;
+      });
+  }
+
   row.innerHTML = `
     <div class="row">
       <span class="sp-logo">${logoImgHtml(entry.code || name, 24)}</span>
@@ -2708,13 +2780,69 @@ function renderSquadPicker(row, entry) {
   };
 }
 
-function buildTournamentTeamPanels(entries) {
+// "Which team is yours?" pre-step (real competitions / World Cup 2027 /
+// historical replays only - Custom Tournament already has its own
+// equivalent "how many will you draft yourself" setup step, detected
+// below via `entries` already carrying a `forceMode`, so this is skipped
+// there rather than showing two overlapping pickers). Picking a team
+// here means every OTHER team auto-drafts its own real pool's best XV
+// with no further clicks - only the chosen team still gets the normal
+// auto-draft/draft-yourself choice. Picking nothing ("none") auto-drafts
+// EVERY team and runs the tournament straight through once they're all
+// ready - matching "sadece gör" use, not a 6-24-team clicking chore.
+window.__tournamentPreselectedMyTeam = undefined;
+
+function buildTournamentTeamPanels(entries, opts) {
+  opts = opts || {};
   const area = document.getElementById("tournament-teams");
-  area.innerHTML = `<div id="tournament-panels"></div>`;
-  const panelsDiv = document.getElementById("tournament-panels");
   for (const key of Object.keys(tournamentBuilders)) delete tournamentBuilders[key];
+  window.__tournamentPreselectedMyTeam = undefined;
+
+  const hasPresetModes = entries.some(e => e.forceMode);
+  if (hasPresetModes || entries.length === 0) {
+    area.innerHTML = `<div id="tournament-panels"></div>`;
+    renderTeamPanelsForEntries(entries, null, /*fullyAuto*/ false, opts);
+    return;
+  }
+
+  area.innerHTML = `
+    <div class="row" id="tournament-myteam-row">
+      <label class="muted">Which team is yours? (optional)
+        <select id="t-pre-myteam">
+          <option value="">(none - auto-simulate the whole tournament)</option>
+          ${entries.map(e => `<option value="${e.name}">${e.name}</option>`).join("")}
+        </select>
+      </label>
+      <button id="t-pre-random" type="button">Random</button>
+      <button id="t-pre-continue" type="button">Continue</button>
+    </div>
+    <div id="tournament-panels"></div>`;
+  const sel = document.getElementById("t-pre-myteam");
+  document.getElementById("t-pre-random").onclick = () => {
+    const pick = entries[Math.floor(Math.random() * entries.length)];
+    sel.value = pick.name;
+  };
+  document.getElementById("t-pre-continue").onclick = () => {
+    const myTeam = sel.value || null;
+    const preRow = document.getElementById("tournament-myteam-row");
+    if (preRow) preRow.remove();
+    window.__tournamentPreselectedMyTeam = myTeam;
+    renderTeamPanelsForEntries(entries, myTeam, !myTeam, opts);
+  };
+}
+
+async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
+  opts = opts || {};
+  const panelsDiv = document.getElementById("tournament-panels");
+  panelsDiv.innerHTML = "";
+  const autoPromises = [];
 
   for (const entry of entries) {
+    if (myTeam !== undefined && myTeam !== null) {
+      if (entry.name !== myTeam) entry.forceMode = entry.forceMode || "auto";
+    } else if (fullyAuto) {
+      entry.forceMode = entry.forceMode || "auto";
+    }
     const name = entry.name;
     const rowId = "tt_" + name.replace(/[^A-Za-z0-9]/g, "_") + "_" + Math.random().toString(36).slice(2, 7);
     const row = document.createElement("div");
@@ -2731,7 +2859,8 @@ function buildTournamentTeamPanels(entries) {
           `<span class="muted">squad ready (${entry.fixedPool.length} players - fresh XV drafted each match)</span>`;
         updateTournamentRunHint();
       } else {
-        renderSquadPicker(row, entry);
+        const p = renderSquadPicker(row, entry);
+        if (p) autoPromises.push(p);
       }
       continue;
     }
@@ -2760,15 +2889,24 @@ function buildTournamentTeamPanels(entries) {
       const builderDiv = document.createElement("div");
       builderDiv.id = `panel-${rowId}_builder`;
       row.appendChild(builderDiv);
-      const builder = new TeamBuilder(`${rowId}_builder`, {title: name, fixedName: name, fixedPool: entry.fixedPool || null});
+      const builder = new TeamBuilder(`${rowId}_builder`, {
+        title: name, fixedName: name, fixedPool: entry.fixedPool || null,
+        allowDreamTeam: !!opts.allowDreamTeam,
+      });
       tournamentBuilders[name] = builder;
     };
 
-    const runAutoDraftFromPicker = async (code, season, useLegends) => {
+    const runAutoDraftFromPicker = async (code, season, useLegends, dreamTeamYear) => {
       row.innerHTML = `<strong>${name}</strong> <span class="muted">auto-drafting...</span>`;
       try {
         let res;
-        if (useLegends) {
+        if (dreamTeamYear) {
+          const players = await api(`/api/dream_team/${dreamTeamYear}`);
+          res = await api("/api/team/auto_from_ids", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({name, player_ids: players.map(p => p.id)}),
+          });
+        } else if (useLegends) {
           const legends = await api("/api/legends");
           res = await api("/api/team/auto_from_ids", {
             method: "POST", headers: {"Content-Type": "application/json"},
@@ -2781,7 +2919,8 @@ function buildTournamentTeamPanels(entries) {
           });
         }
         tournamentBuilders[name] = {teamId: res.team_id, name};
-        row.innerHTML = `${logoImgHtml(res.code || name, 24)}<strong>${name}</strong> <span class="muted">auto-drafted${res.code ? " (" + res.code + ")" : useLegends ? " (Legends)" : ""}${res.problems.length ? " - " + res.problems.join("; ") : " - ready"}</span>
+        const label = dreamTeamYear ? ` (World Rugby Dream Team ${dreamTeamYear})` : useLegends ? " (Legends)" : res.code ? " (" + res.code + ")" : "";
+        row.innerHTML = `${logoImgHtml(dreamTeamYear ? "World Rugby" : (res.code || name), 24)}<strong>${name}</strong> <span class="muted">auto-drafted${label}${res.problems.length ? " - " + res.problems.join("; ") : " - ready"}</span>
           <button class="redo-pick">Change team/year...</button>`;
         row.querySelector(".redo-pick").onclick = renderAutoPicker;
         updateTournamentRunHint();
@@ -2799,6 +2938,8 @@ function buildTournamentTeamPanels(entries) {
         </div>
         <div class="row">
           <label class="muted"><input type="checkbox" class="ap-legends"> Legends (Hall of Fame) instead</label>
+          ${opts.allowDreamTeam ? `<label class="muted"><input type="checkbox" class="ap-dream-team"> World Rugby Dream Team instead</label>
+          <select class="ap-dt-year" style="display:none"></select>` : ""}
         </div>
         <div class="row ap-union-row">
           <span class="ap-logo">${logoImgHtml(entry.code, 24)}</span>
@@ -2806,19 +2947,42 @@ function buildTournamentTeamPanels(entries) {
           ${seasonSelectHtml("", "2026").replace('<select id="">', '<select class="ap-season">')}
         </div>
         <div class="row">
+          <button class="ap-random" type="button">Random</button>
           <button class="ap-go">Auto-draft</button>
         </div>`;
       const legendsCb = row.querySelector(".ap-legends");
+      const dreamTeamCb = row.querySelector(".ap-dream-team");
+      const dtYearSel = row.querySelector(".ap-dt-year");
       const unionRow = row.querySelector(".ap-union-row");
       const apLogo = row.querySelector(".ap-logo");
       const apUnionSel = row.querySelector(".ap-union");
+      const apSeasonSel = row.querySelector(".ap-season");
       apUnionSel.onchange = () => { apLogo.innerHTML = logoImgHtml(apUnionSel.value, 24); };
-      legendsCb.onchange = () => { unionRow.style.display = legendsCb.checked ? "none" : ""; };
+      legendsCb.onchange = () => {
+        unionRow.style.display = legendsCb.checked ? "none" : "";
+        if (legendsCb.checked && dreamTeamCb) { dreamTeamCb.checked = false; dtYearSel.style.display = "none"; }
+      };
+      if (dreamTeamCb) {
+        api("/api/dream_team/years").then(res => {
+          dtYearSel.innerHTML = res.years.map(y => `<option value="${y}">${y}</option>`).join("");
+        });
+        dreamTeamCb.onchange = () => {
+          dtYearSel.style.display = dreamTeamCb.checked ? "" : "none";
+          if (dreamTeamCb.checked) { unionRow.style.display = "none"; legendsCb.checked = false; }
+          else { unionRow.style.display = ""; }
+        };
+      }
+      row.querySelector(".ap-random").onclick = () => {
+        apUnionSel.selectedIndex = Math.floor(Math.random() * apUnionSel.options.length);
+        apSeasonSel.selectedIndex = Math.floor(Math.random() * apSeasonSel.options.length);
+        apLogo.innerHTML = logoImgHtml(apUnionSel.value, 24);
+      };
       row.querySelector(".ap-go").onclick = () => {
         const useLegends = legendsCb.checked;
+        const dreamTeamYear = dreamTeamCb && dreamTeamCb.checked ? dtYearSel.value : null;
         const code = row.querySelector(".ap-union").value;
         const season = row.querySelector(".ap-season").value;
-        runAutoDraftFromPicker(code, season, useLegends);
+        runAutoDraftFromPicker(code, season, useLegends, dreamTeamYear);
       };
       updateTournamentRunHint();
     }
@@ -2826,7 +2990,7 @@ function buildTournamentTeamPanels(entries) {
     if (entry.forceMode === "auto_pick") {
       renderAutoPicker();
     } else if (entry.forceMode === "auto") {
-      runAutoDraft();
+      autoPromises.push(runAutoDraft());
     } else if (entry.forceMode === "manual") {
       startManualDraft();
     } else {
@@ -2839,6 +3003,16 @@ function buildTournamentTeamPanels(entries) {
       row.querySelector('[data-act="auto"]').onclick = runAutoDraft;
       row.querySelector('[data-act="manual"]').onclick = startManualDraft;
     }
+  }
+
+  if (fullyAuto && autoPromises.length) {
+    // "None" was chosen on the pre-step: once every team has finished
+    // auto-drafting itself, run the tournament straight through with no
+    // further clicks needed - this is the whole point of picking no team
+    // at all ("turnuvayı direkt simüle etsin").
+    await Promise.all(autoPromises);
+    const runBtn = document.getElementById("t-run");
+    if (runBtn) runBtn.click();
   }
 }
 
@@ -2864,7 +3038,14 @@ function updateMyTeamSelect() {
   const teamNames = Object.keys(tournamentBuilders);
   sel.innerHTML = `<option value="">(none - just simulate)</option>` +
     teamNames.map(n => `<option value="${n}">${n}</option>`).join("");
-  if (teamNames.includes(previous)) sel.value = previous;
+  if (teamNames.includes(previous)) {
+    sel.value = previous;
+  } else if (window.__tournamentPreselectedMyTeam && teamNames.includes(window.__tournamentPreselectedMyTeam)) {
+    // Carries forward the "Which team is yours?" pre-step's own choice
+    // (`buildTournamentTeamPanels`) so the user doesn't have to pick the
+    // same team twice.
+    sel.value = window.__tournamentPreselectedMyTeam;
+  }
 }
 
 function tournamentRunBody(params) {
@@ -3364,9 +3545,14 @@ function renderDraftPoolScreen() {
   unionArea.innerHTML = `
     <select id="draft-union-code">${UNIONS.map(u => `<option value="${u.code}">${u.code} - ${u.name}</option>`).join("")}</select>
     ${seasonSelectHtml("draft-union-season")}
+    <button id="draft-union-random" type="button">Random</button>
     <button id="draft-union-add">Add this union's pool</button>`;
   const unionCodeSel = document.getElementById("draft-union-code");
   const unionSeasonSel = document.getElementById("draft-union-season");
+  document.getElementById("draft-union-random").onclick = () => {
+    unionCodeSel.selectedIndex = Math.floor(Math.random() * unionCodeSel.options.length);
+    unionSeasonSel.selectedIndex = Math.floor(Math.random() * unionSeasonSel.options.length);
+  };
   const chosenUnionSquads = []; // [{code, season}]
   const chosenHistorical = []; // [{competition, year, team}]
   const status = document.getElementById("draft-pool-status");
@@ -3433,12 +3619,29 @@ function renderDraftPoolScreen() {
   };
   loadYears();
 
+  // World Rugby Dream Team of the Year - mixed into the shared draft pool
+  // only, same as a historical squad above (never a Tournament/Season
+  // mode option - see `dream_team.py`'s own module docstring).
+  const dtArea = document.getElementById("draft-dream-team-area");
+  const chosenDreamTeamYears = new Set();
+  dtArea.innerHTML = `<select id="draft-dt-year"></select><button id="draft-dt-add">Add this edition</button>
+    <span class="muted" id="draft-dt-status"></span>`;
+  const dtYearSel = document.getElementById("draft-dt-year");
+  const dtStatus = document.getElementById("draft-dt-status");
+  api("/api/dream_team/years").then(res => {
+    dtYearSel.innerHTML = res.years.map(y => `<option value="${y}">${y}</option>`).join("");
+  });
+  document.getElementById("draft-dt-add").onclick = () => {
+    chosenDreamTeamYears.add(parseInt(dtYearSel.value, 10));
+    setStatus(dtStatus, `Added: ${Array.from(chosenDreamTeamYears).join(", ")}.`);
+  };
+
   document.getElementById("draft-start-btn").onclick = async () => {
     const startStatus = document.getElementById("draft-start-status");
     const seedRaw = document.getElementById("draft-seed").value;
     const legends = document.getElementById("draft-include-legends").checked;
-    if (chosenUnionSquads.length === 0 && !legends && chosenHistorical.length === 0) {
-      showError(startStatus, "Add at least one union+season, a historical squad, or Legends first.");
+    if (chosenUnionSquads.length === 0 && !legends && chosenHistorical.length === 0 && chosenDreamTeamYears.size === 0) {
+      showError(startStatus, "Add at least one union+season, a historical squad, Legends, or a Dream Team edition first.");
       return;
     }
     setStatus(startStatus, "building shared pool and flipping a coin...");
@@ -3447,6 +3650,7 @@ function renderDraftPoolScreen() {
         method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({
           union_squads: chosenUnionSquads, legends, historical: chosenHistorical,
+          dream_team_years: Array.from(chosenDreamTeamYears),
           seed: seedRaw ? parseInt(seedRaw, 10) : null,
         }),
       });
@@ -3714,6 +3918,9 @@ async function enterSeasonMode() {
 
   const nationSel = document.getElementById("season-nation-select");
   nationSel.innerHTML = UNIONS.map(u => `<option value="${u.code}">${u.code} - ${u.name}</option>`).join("");
+  document.getElementById("season-random-nation-btn").onclick = () => {
+    nationSel.value = UNIONS[Math.floor(Math.random() * UNIONS.length)].code;
+  };
 
   document.getElementById("season-plan-btn").onclick = async () => {
     const status = document.getElementById("season-start-status");
@@ -3792,14 +3999,45 @@ function renderSeasonDraftArea(planData, nationCode, year) {
       squad becomes the pool a fresh best-fit XV is auto-drafted from before every one of
       ${seasonNation}'s matches this season (same "squad, not one fixed XV" mode Tournament
       mode's squads use), so pick broadly, not just one ideal matchday.</p>
+    <div class="row" id="season-dream-team-area"></div>
     <div id="panel-season_builder"></div>
     <div class="row">
       <button id="season-confirm-draft-btn">Start season with this squad</button>
       <span class="muted" id="season-draft-status"></span>
     </div>`;
-  seasonBuilder = new TeamBuilder("season_builder", {
-    title: `${seasonNation} - your squad`, fixedName: seasonNation, fixedPool: planData.pool,
+  const buildSeasonBuilder = () => {
+    seasonBuilder = new TeamBuilder("season_builder", {
+      title: `${seasonNation} - your squad (${planData.pool.length} available)`, fixedName: seasonNation, fixedPool: planData.pool,
+    });
+  };
+  buildSeasonBuilder();
+
+  // World Rugby Dream Team - optional mix-in, purely to widen who's
+  // available to draft (never changes which real tournaments this nation
+  // actually plays) - rebuilds the squad panel from scratch on add, same
+  // as picking a different union resets a normal TeamBuilder's pool.
+  const dtArea = document.getElementById("season-dream-team-area");
+  dtArea.innerHTML = `<label class="muted">Mix in the World Rugby Dream Team: <select id="season-dt-year"></select></label>
+    <button id="season-dt-add" type="button">Add</button>
+    <span class="muted" id="season-dt-status"></span>`;
+  const dtYearSel = document.getElementById("season-dt-year");
+  const dtStatus = document.getElementById("season-dt-status");
+  api("/api/dream_team/years").then(res => {
+    dtYearSel.innerHTML = res.years.map(y => `<option value="${y}">${y}</option>`).join("");
   });
+  document.getElementById("season-dt-add").onclick = async () => {
+    setStatus(dtStatus, "loading...");
+    try {
+      const players = await api(`/api/dream_team/${dtYearSel.value}`);
+      planData.pool = mergeUniquePlayers(planData.pool, players);
+      document.getElementById("panel-season_builder").innerHTML = "";
+      buildSeasonBuilder();
+      setStatus(dtStatus, `Added - ${planData.pool.length} players now available.`);
+    } catch (e) {
+      showError(dtStatus, "Error: " + e.message);
+    }
+  };
+
   document.getElementById("season-confirm-draft-btn").onclick = async () => {
     const status = document.getElementById("season-draft-status");
     const filled = Object.keys(seasonBuilder.slots).length;
@@ -3883,6 +4121,27 @@ function handleSeasonSessionState(state) {
     if (state.latest_block_report) {
       reportBox.innerHTML = `<h3>Final block: ${state.latest_block_report.name}</h3><div id="tournament-report"></div>`;
       renderTournamentReport(state.latest_block_report); // reuses tournament mode's own final-report renderer
+    }
+    // Team/Player of the Season - the same real "best average performance
+    // per slot" pick Tournament mode makes per tournament, here fed every
+    // match across the WHOLE chained season (every block), not just the
+    // last one.
+    let awardsHtml = "";
+    if (state.player_of_season) {
+      const p = state.player_of_season;
+      awardsHtml += `<p><strong>Player of the Season:</strong> ${logoImgHtml(p.team, 20)}${p.name} ` +
+        `(${p.team}, ${p.position || ""}) - avg performance ${p.average_performance} over ${p.matches_started} starts</p>`;
+    }
+    if (state.team_of_season && state.team_of_season.length) {
+      awardsHtml += collapsibleHtml(
+        "season-team-of-season", "Team of the Season", playerTournamentStatsTable(state.team_of_season, true), true,
+      );
+    }
+    if (awardsHtml) {
+      const awardsBox = document.createElement("div");
+      awardsBox.innerHTML = awardsHtml;
+      reportBox.appendChild(awardsBox);
+      wireCollapsibles(awardsBox);
     }
     return;
   }

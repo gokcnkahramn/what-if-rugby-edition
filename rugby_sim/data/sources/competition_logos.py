@@ -38,6 +38,11 @@ COMPETITION_LOGO_PAGES: Dict[str, str] = {
     "pacific_nations_cup": "Pacific Nations Cup",
     "world_cup": "Rugby World Cup",
     "world_cup_2027": "2027 Rugby World Cup",
+    # The real World Rugby Men's 15s Dream Team of the Year uses the
+    # governing body's own real logo as its "crest" (see `dream_team.py`) -
+    # it's an honour, not a real competing union, so it has no crest of
+    # its own to reuse.
+    "world_rugby": "World Rugby",
     # No dedicated article / empty `logo =` field, confirmed live - no
     # entry means `get_competition_logo_path` always returns None for
     # these, exactly like a union with no `Badge =` field.

@@ -284,6 +284,28 @@ def api_legends():
     return jsonify([_player_json(p) for p in players])
 
 
+@app.get("/api/dream_team/years")
+def api_dream_team_years():
+    from .data.dream_team import available_dream_team_years
+    return jsonify({"years": available_dream_team_years()})
+
+
+@app.get("/api/dream_team/<int:year>")
+def api_dream_team(year: int):
+    """The real World Rugby Men's 15s Dream Team of the Year for `year` -
+    see `dream_team.py`'s own module docstring for why this is only ever
+    surfaced in Friendly/Draft/Custom Tournament modes on the frontend
+    (`TeamBuilder`'s `allowDreamTeam` option), never Tournament/Season
+    mode: a real honour, not a real competing union."""
+    from .data.dream_team import get_dream_team_pool
+    try:
+        players = get_dream_team_pool(year)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 404
+    _register(players)
+    return jsonify([_player_json(p) for p in players])
+
+
 @app.get("/api/world_cup_2027/pools")
 def api_wc27_pools():
     return jsonify({
@@ -1989,6 +2011,41 @@ def _season_progress_json(instance) -> dict:
     return _tournament_progress_json(instance) if instance is not None else None
 
 
+def _season_awards_json(session: SeasonSession) -> dict:
+    """"Team of the Season" / "Player of the Season" - the real-world
+    concept the user asked for after finishing a full interactive season:
+    the same real "best XV by average performance" pick Tournament mode
+    already makes per tournament (`tournament_stats.pick_team_of_tournament`/
+    `pick_player_of_tournament`), just fed every match from EVERY chained
+    block in this season (`session.all_results`) instead of one
+    tournament's own `.results` - those two functions only ever read
+    `.results` (and, for the knockout-only late-stage restriction,
+    `.bracket`), so a tiny duck-typed stand-in is enough; a season has no
+    single cohesive knockout bracket spanning every block, so
+    `player_of_season` is never restricted to a "played in the final"
+    subset the way `player_of_tournament` can be for one tournament."""
+    from .tournament.tournament_stats import (
+        aggregate_player_stats, pick_player_of_tournament, pick_team_of_tournament,
+    )
+
+    class _SeasonAsReport:
+        results = session.all_results
+        bracket: list = []
+
+    player_stats = aggregate_player_stats(_SeasonAsReport)
+    team_of_season = pick_team_of_tournament(player_stats)
+    player_of_season = pick_player_of_tournament(player_stats, _SeasonAsReport)
+    return {
+        "team_of_season": [
+            {"position": position.value, **_player_tournament_stats_json(s)}
+            for position, s in team_of_season.items()
+        ],
+        "player_of_season": (
+            _player_tournament_stats_json(player_of_season) if player_of_season else None
+        ),
+    }
+
+
 def _season_state_json(session_id: str, session: SeasonSession) -> dict:
     results_so_far = [_match_summary_json(r) for r in session.all_results]
     injury_report = _injury_report_json(session.all_results, availability=session.availability)
@@ -2024,6 +2081,7 @@ def _season_state_json(session_id: str, session: SeasonSession) -> dict:
             _report_json(session.block_reports[-1], availability=session.availability, rankings=session.rankings)
             if session.block_reports else None
         )
+        base.update(_season_awards_json(session))
     elif session.status == "error":
         base["error"] = session.error
     if session.current_block_report is not None:
@@ -2302,9 +2360,11 @@ def api_draft_start():
     `{code, season}` pairs - lets the SAME union be added more than once at
     DIFFERENT seasons in one draft, e.g. "Ireland 2026" and "Ireland 2025"
     together, which a single shared `codes`+`season` pair can never express),
-    plus optional `legends` (bool) and optional `historical` (a list of
+    plus optional `legends` (bool), optional `historical` (a list of
     `{competition: "rwc"|"sn", year: int, team: str}` historical-squad
-    selections) - every source merges into the one shared pool, deduped by
+    selections), and optional `dream_team_years` (a list of real World
+    Rugby Dream Team of the Year editions to mix in, see `dream_team.py`) -
+    every source merges into the one shared pool, deduped by
     real-person name (see `_dedupe_players_by_name` - the same real player
     can easily appear in e.g. both a 2026 and a 2025 pull). Coin-flips who
     picks first (seedable via `seed` for tests - real randomness otherwise),
@@ -2318,6 +2378,7 @@ def api_draft_start():
     union_squads: List[dict] = body.get("union_squads", [])
     include_legends: bool = bool(body.get("legends"))
     historical: List[dict] = body.get("historical", [])
+    dream_team_years: List[int] = body.get("dream_team_years", [])
     seed = body.get("seed")
 
     def _pull_union(code: str, season_: str):
@@ -2367,6 +2428,13 @@ def api_draft_start():
         if squad is None:
             return jsonify({"error": f"unknown historical team {team_name!r} for {competition} {year}"}), 404
         pool.extend(squad)
+
+    for year in dream_team_years:
+        from .data.dream_team import get_dream_team_pool
+        try:
+            pool.extend(get_dream_team_pool(int(year)))
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 404
 
     pool = _dedupe_players_by_name(pool)
 

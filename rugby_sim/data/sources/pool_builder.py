@@ -187,12 +187,18 @@ def _latest_available_season(team_id: str) -> Optional[str]:
     return years[-1] if years else None
 
 
-def _collect_raw_entries(short_code: str, season: str, _allow_fallback: bool = True) -> dict:
+def _collect_raw_entries(short_code: str, season: str, _allow_fallback: bool = True) -> tuple:
     """First pass of `build_union_pool`: every capped player's raw aggregated
     stats for one union/season, keyed by name - `{name: (caps, stats,
-    position)}`. Split out so the same raw collection can feed both one
-    union's own pool AND the cross-union reference pool used to calibrate
-    percentile scaling (see `_global_reference_peer_proxies`)."""
+    position)}` - plus the season this data ACTUALLY came from (see the
+    fallback-and-mislabeling bug this return value fixes, in
+    `build_union_pool`'s own docstring: a season with no real rows falls
+    back to the latest one that has them, and the caller must know which
+    season that really was to label players honestly, not just echo back
+    whatever season was originally requested). Split out so the same raw
+    collection can feed both one union's own pool AND the cross-union
+    reference pool used to calibrate percentile scaling (see
+    `_global_reference_peer_proxies`)."""
     team_id, dataset_name, _nation = ALL_TEAM_IDS[short_code]
     if team_id is None:
         # Wiki-only union (see `TIER2_WIKI_ONLY_TEAM_IDS`) - no rugbydata
@@ -200,7 +206,7 @@ def _collect_raw_entries(short_code: str, season: str, _allow_fallback: bool = T
         # cross-union reference pool either; it never reaches here via
         # `build_union_pool` itself (that function returns earlier for a
         # `None` team_id).
-        return {}
+        return {}, season
 
     player_ids = _collect_season_player_ids(team_id, season)
     if not player_ids and _allow_fallback:
@@ -234,7 +240,7 @@ def _collect_raw_entries(short_code: str, season: str, _allow_fallback: bool = T
             continue
         best_by_name[name] = (caps, stats, position)
 
-    return best_by_name
+    return best_by_name, season
 
 
 # Cross-union reference pools, keyed by season: {Position: peer_proxies}.
@@ -262,7 +268,7 @@ def _global_reference_peer_proxies(season: str) -> dict:
 
     by_position: dict = {}
     for code in ALL_TEAM_IDS:
-        entries = _collect_raw_entries(code, season)
+        entries, _actual_season = _collect_raw_entries(code, season)
         for caps, stats, position in entries.values():
             by_position.setdefault(position, []).append((stats, caps))
 
@@ -294,8 +300,15 @@ def build_union_pool(short_code: str, season: str = DEFAULT_SEASON, _allow_fallb
             p.era = _era_suffix(season)
         return pool
 
-    best_by_name = _collect_raw_entries(short_code, season, _allow_fallback=_allow_fallback)
-    era = _era_suffix(season)
+    best_by_name, actual_season = _collect_raw_entries(short_code, season, _allow_fallback=_allow_fallback)
+    # Honest labeling (the real bug this fixes): `_collect_raw_entries` can
+    # silently fall back to an earlier season internally when `season` has
+    # no real rows at all (e.g. a future, not-yet-played season like
+    # "2027") - every `era`/notes/reference-pool read below must reflect
+    # `actual_season` (what the data really is), never the originally
+    # REQUESTED `season`, or a player would be mislabeled as real 2027
+    # data when it's actually last year's.
+    era = _era_suffix(actual_season)
 
     # Minimum distinct names needed to field a legal XV (15 starters across
     # 9 distinct position slots, allowing for some doubling-up) - found
@@ -336,7 +349,7 @@ def build_union_pool(short_code: str, season: str = DEFAULT_SEASON, _allow_fallb
     # international locks"), not a fixed breakpoint chosen in the abstract,
     # and not just this union's own (possibly tiny, possibly elite) pool -
     # see `_global_reference_peer_proxies` for why that matters.
-    peer_proxies_by_position = _global_reference_peer_proxies(season)
+    peer_proxies_by_position = _global_reference_peer_proxies(actual_season)
     strength = UNION_STRENGTH.get(short_code, DEFAULT_UNION_STRENGTH)
 
     pool: List[Player] = []
@@ -350,7 +363,7 @@ def build_union_pool(short_code: str, season: str = DEFAULT_SEASON, _allow_fallb
                 natural_position=position,
                 attributes=attrs,
                 era=era,
-                notes=f"{caps} cap(s) for {nation} in {season} (rugbydata-derived ratings - approximate).",
+                notes=f"{caps} cap(s) for {nation} in {actual_season} (rugbydata-derived ratings - approximate).",
                 data_source="rugbydata",
             )
         )
@@ -389,7 +402,7 @@ def _collect_raw_entries_multi_season(
     combined: Dict[str, dict] = {}
     for season in seasons:
         weight = season_weights.get(season, 1.0)
-        entries = _collect_raw_entries(short_code, season, _allow_fallback=False)
+        entries, _actual_season = _collect_raw_entries(short_code, season, _allow_fallback=False)
         for name, (caps, stats, position) in entries.items():
             existing = combined.get(name)
             if existing is None:
