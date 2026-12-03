@@ -211,9 +211,21 @@ select, input[type=text], input[type=number] {
   .pitch-svg { max-height: 50vh; }
 }
 .pitch-field { fill: #1d3a26; }
+/* A real pitch has a visibly distinct in-goal area beyond each try line,
+   before the dead-ball line - a slightly different shade reads as a real
+   "endzone" at a glance, matching a real aerial pitch photo, instead of the
+   try line sitting right at the field's own outer edge. */
+.pitch-ingoal { fill: #18311f; }
 .pitch-line { stroke: rgba(232, 241, 236, 0.35); stroke-width: 0.4; vector-effect: non-scaling-stroke; }
 .pitch-halfway { stroke: rgba(232, 241, 236, 0.55); }
 .pitch-tryline { stroke: var(--accent); stroke-width: 0.6; }
+.pitch-deadball { stroke: rgba(232, 241, 236, 0.5); stroke-dasharray: 1 1.2; }
+.pitch-fivemetre, .pitch-tenmetre { stroke-dasharray: 1.4 1.4; }
+/* Short perpendicular ticks at 5m/15m from each touchline, at every real
+   line's x position - the real law "hash marks" used for scrum/lineout/
+   restart positioning, the detail that made the earlier plain version read
+   as too simple next to a real aerial pitch photo. */
+.pitch-hashmark { stroke: rgba(232, 241, 236, 0.4); stroke-width: 0.35; vector-effect: non-scaling-stroke; }
 .pitch-dot circle { stroke: #0a0f0d; stroke-width: 0.3; }
 /* Deliberately high-contrast against the dark green pitch AND against
    each other (not reusing --accent, which is close to the pitch's own
@@ -231,6 +243,24 @@ select, input[type=text], input[type=number] {
 }
 .pitch-ball ellipse { fill: #ffffff; stroke: #0a0f0d; stroke-width: 0.35; }
 .pitch-ball-seam { stroke: #0a0f0d; stroke-width: 0.22; fill: none; }
+/* A simple, honest goal-post schematic at each try line (a top-down view
+   has no real "height" axis - two short uprights plus a crossbar, drawn as
+   a stylized bracket right on the line, same low-fidelity convention as
+   the ball marker above). */
+.pitch-posts line { stroke: rgba(232, 241, 236, 0.7); stroke-width: 0.6; vector-effect: non-scaling-stroke; }
+.pitch-posts-crossbar { stroke-width: 0.4; stroke-dasharray: none; }
+/* The kick-ball marker gets its own class so the animation loop below can
+   grab and move just this one element in place (never re-rendered mid-
+   flight via innerHTML, which would reset any in-progress animation). */
+.pitch-ball-anim { }
+/* A conversion/penalty-goal kick's real trajectory (see `kickAttemptInfo`/
+   `kickTrajectory` in app.js) - a dashed arc from the real kick spot
+   (respecting the real law: on the line through where the try was scored,
+   for a conversion) to the real decided outcome, through the posts on a
+   success, wide on a miss. */
+.pitch-kick-path { fill: none; stroke-width: 0.5; stroke-dasharray: 1.6 1.2; vector-effect: non-scaling-stroke; }
+.pitch-kick-good { stroke: #4ade80; }
+.pitch-kick-miss { stroke: #f87171; }
 .sort-toggle { font-size: 0.8rem; }
 .depth-chart { display: flex; flex-wrap: wrap; gap: 6px; }
 .depth-slot { min-width: 160px; text-align: left; cursor: default; }

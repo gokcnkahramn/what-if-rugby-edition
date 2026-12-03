@@ -46,7 +46,32 @@
         Six Nations, Rugby Championship) - draft one side's lineup from that match's real pool, play
         it live against the auto-drafted real opposition, and get graded against the real match's story.</span>
     </button>
+    <button class="card" id="mode-experimental-3d">
+      <span class="card-title">Animation test</span>
+      <span class="card-desc">Experimental - a new continuously-moving pitch visualization, tried out
+        on a fixed Hall of Fame Legends vs. 2026 World Rugby Dream Team match. No team-building, just
+        click in and watch. A sandbox only - doesn't touch the regular pitch view any other mode uses.</span>
+    </button>
   </div>
+</div>
+
+<div class="screen hidden" id="screen-experimental-3d">
+  <h2>Animation test</h2>
+  <p class="muted">Experimental new pitch-visualization sandbox - players glide continuously between
+    positions instead of snapping, and set-piece/penalty shapes are more realistic. A fixed test
+    matchup (Hall of Fame Legends vs. the 2026 World Rugby Dream Team), no team-building needed.
+    This is a separate test screen - it does not affect the pitch view any other mode uses.</p>
+  <div class="row"><button id="experimental-3d-restart-btn" type="button">Restart test match</button></div>
+  <div id="experimental-3d-area"></div>
+
+  <h3 class="muted" style="margin-top:28px; border-top:1px solid var(--border); padding-top:14px;">Live-controlled match</h3>
+  <p class="muted">The same fixed Legends vs. Dream Team matchup, but as a real pausable match -
+    set tactics/favor a player, make substitutions and position swaps, resolve penalty decisions,
+    and preview a Monte Carlo "how might this end?" - same controls as every other mode's live
+    match. This is a separate run from the dot-animation test above, not the same match mirrored.</p>
+  <div class="row"><button id="experimental-3d-live-restart-btn" type="button">Start live-controlled match</button></div>
+  <div id="experimental-3d-live-area"></div>
+  <div id="experimental-3d-live-report"></div>
 </div>
 
 <div class="screen hidden" id="screen-classic-matches">

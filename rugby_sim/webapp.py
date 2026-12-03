@@ -33,6 +33,7 @@ from .data.classic_matches import (
     group_by_tournament,
     resolve_pools,
 )
+from .data.dream_team import DREAM_TEAM_DEFAULT_NAME, available_dream_team_years, get_dream_team_pool
 from .data.legends import get_all_legends
 from .data.national_teams import POOLS
 from .data.sources.auto_draft import auto_draft_team
@@ -657,7 +658,8 @@ def _match_json(result: MatchResult) -> dict:
             {"minute": e.minute, "team": e.team, "text": e.text,
              "score_home": e.score_home, "score_away": e.score_away, "zone": e.zone, "side": e.side,
              "home_attack_shape": e.home_attack_shape, "home_defensive_style": e.home_defensive_style, "home_kick_tendency": e.home_kick_tendency,
-             "away_attack_shape": e.away_attack_shape, "away_defensive_style": e.away_defensive_style, "away_kick_tendency": e.away_kick_tendency}
+             "away_attack_shape": e.away_attack_shape, "away_defensive_style": e.away_defensive_style, "away_kick_tendency": e.away_kick_tendency,
+             "phases": e.phases}
             for e in result.events
         ],
         "injuries": list(result.injury_details),
@@ -1236,13 +1238,107 @@ def api_match():
         return jsonify({"error": "unknown team_id - build both teams first"}), 400
     seed = body.get("seed")
     tactics = body.get("tactics")
+    favored_players = body.get("favored_players")
 
     try:
-        result = MatchEngine(home, away, seed=seed, tactics=tactics).run()
+        result = MatchEngine(home, away, seed=seed, tactics=tactics, favored_players=favored_players).run()
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
 
     return jsonify(_match_json(result))
+
+
+@app.post("/api/experimental/legends_vs_dreamteam")
+def api_experimental_legends_vs_dreamteam():
+    """Experimental pitch-visualization test (user's own explicit request:
+    a no-team-building, instantly-running fixed matchup to try a new
+    continuously-animated player-movement pitch diagram against, without
+    touching or risking the existing, proven live-match rendering system
+    at all - see `app.js`'s own `renderExperimentalMatch`/
+    `computeExperimentalPlayerPositions`, a completely separate code path
+    from `renderLiveMatchState`/`computePlayerPositions`).
+
+    A fixed matchup - the full Hall of Fame roster (`get_all_legends()`,
+    already 100+ players, plenty for a real bench) vs. EVERY available
+    World Rugby Dream Team of the Year edition merged into one pool
+    (`available_dream_team_years()` + `get_dream_team_pool(year)` for each,
+    deduped by real-person name via the existing `_dedupe_players_by_name`
+    - the exact same "mix in dream team years" convention draft mode's own
+    `/api/draft/start` already uses above, reused as-is, not reinvented -
+    the same real player picked in multiple years, e.g. 2025 and 2026,
+    collapses to one `Player` record, keeping whichever year's version was
+    encountered first). A single year (2026) only ever has exactly 15
+    eligible players, so auto-drafting it alone leaves zero bench - merging
+    every year gives a real surplus, so `auto_draft_team`'s own bench-
+    filling logic (same as every other auto-drafted team) naturally
+    produces a genuine bench and a real substitution becomes testable -
+    auto-drafted the same greedy way every other auto-drafted team in this
+    app is (`auto_draft_team`, same helper `/api/team/auto` already uses),
+    run to completion server-side (`MatchEngine.run()`, same as the plain
+    `/api/match` endpoint above - no live/pausable session needed for a
+    pure visualization smoke test), and returned via the EXISTING
+    `_match_json` shape - already carries everything the new experimental
+    renderer needs (`events` with their real `zone`/`side`/`team`, plus
+    `home_lineup`/`away_lineup` position/name lists), no new response shape
+    invented."""
+    home, away = _build_legends_vs_dreamteam_teams()
+    seed = request.get_json(force=True, silent=True) or {}
+
+    try:
+        result = MatchEngine(home, away, seed=seed.get("seed")).run()
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+    return jsonify(_match_json(result))
+
+
+def _build_legends_vs_dreamteam_teams() -> tuple:
+    """Same fixed-matchup team-building `api_experimental_legends_vs_dreamteam`
+    above already used (Legends vs. every merged Dream Team year), pulled out
+    so the live/pausable variant below can reuse it verbatim instead of
+    duplicating the pool-building/registration logic."""
+    legends_pool = get_all_legends()
+    dreamteam_pool: List[Player] = []
+    for year in available_dream_team_years():
+        dreamteam_pool.extend(get_dream_team_pool(year))
+    dreamteam_pool = _dedupe_players_by_name(dreamteam_pool)
+    _register(legends_pool)
+    _register(dreamteam_pool)
+    home = auto_draft_team("Hall of Fame Legends", legends_pool, short_code="LEG")
+    away = auto_draft_team(DREAM_TEAM_DEFAULT_NAME, dreamteam_pool, short_code="WRD")
+    return home, away
+
+
+@app.post("/api/experimental/legends_vs_dreamteam/live/start")
+def api_experimental_legends_vs_dreamteam_live_start():
+    """Same fixed Legends vs. Dream Team matchup as the endpoint above, but
+    started as a real pausable session through the SAME shared
+    `_start_live_match` pipeline every other mode's live match already uses -
+    so this experimental screen can offer the real manager controls
+    (tactics/favored-player picker, substitutions, position swaps, pending-
+    penalty decisions, Monte Carlo preview, pause/resume) via the same
+    `renderLiveMatchState` frontend function those modes already render
+    with, without altering `_start_live_match`'s own signature or behavior
+    for any existing caller. Deliberately separate from (and not a
+    replacement for) the plain endpoint above, which still powers the
+    original continuous-motion dot pitch unchanged - this is an additional
+    panel on the same screen, not a rework of the first one. `pre_match`
+    (same convention as `/api/match/live/start`): defaults to True here so
+    the tactics/favored-player picker shows before kickoff, same as every
+    other mode's live match."""
+    home, away = _build_legends_vs_dreamteam_teams()
+    body = request.get_json(force=True, silent=True) or {}
+    seed = body.get("seed")
+    pre_match = bool(body.get("pre_match", True))
+
+    try:
+        session_id = _start_live_match(
+            home, away, seed, auto_advance_to_first_checkpoint=not pre_match,
+        )
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+    return jsonify(_live_match_state_json(session_id, _LIVE_MATCHES[session_id]))
 
 
 @app.post("/api/match/monte_carlo")
@@ -1319,7 +1415,8 @@ def _live_match_state_json(session_id: str, engine: MatchEngine) -> dict:
             {"minute": e.minute, "team": e.team, "text": e.text,
              "score_home": e.score_home, "score_away": e.score_away, "zone": e.zone, "side": e.side,
              "home_attack_shape": e.home_attack_shape, "home_defensive_style": e.home_defensive_style, "home_kick_tendency": e.home_kick_tendency,
-             "away_attack_shape": e.away_attack_shape, "away_defensive_style": e.away_defensive_style, "away_kick_tendency": e.away_kick_tendency}
+             "away_attack_shape": e.away_attack_shape, "away_defensive_style": e.away_defensive_style, "away_kick_tendency": e.away_kick_tendency,
+             "phases": e.phases}
             for e in (result.events if result else [])
         ],
         "home": {
@@ -1337,6 +1434,7 @@ def _start_live_match(home: Team, away: Team, seed: Optional[int], initial_condi
                        decide_winner: bool = False, weather: str = "dry",
                        tactics: Optional[Dict[str, Dict[str, str]]] = None,
                        decision_teams: Optional[list] = None,
+                       favored_players: Optional[Dict[str, str]] = None,
                        auto_advance_to_first_checkpoint: bool = True) -> str:
     """Starts a pausable match (engine advanced to its first checkpoint) and
     registers it in `_LIVE_MATCHES`, returning its session id. Shared by the
@@ -1361,7 +1459,7 @@ def _start_live_match(home: Team, away: Team, seed: Optional[int], initial_condi
     engine = MatchEngine(
         home, away, seed=seed, initial_condition=initial_condition,
         decide_winner=decide_winner, weather=weather, tactics=tactics,
-        decision_teams=decision_teams,
+        decision_teams=decision_teams, favored_players=favored_players,
     )
     engine.start()
     # Pre-match screen (manager controls pass follow-up): a manager should
@@ -1410,6 +1508,7 @@ def api_match_live_start():
     weather = str(body.get("weather", "dry"))
     tactics = body.get("tactics")
     decision_teams = body.get("decision_teams")
+    favored_players = body.get("favored_players")
     # `pre_match: true` (the web UI's default for every mode - see
     # `renderPreMatchScreen` in app.js) leaves the engine at a genuine
     # kickoff instead of jumping straight to the first checkpoint - see
@@ -1419,7 +1518,8 @@ def api_match_live_start():
     try:
         session_id = _start_live_match(
             home, away, seed, decide_winner=decide_winner, weather=weather, tactics=tactics,
-            decision_teams=decision_teams, auto_advance_to_first_checkpoint=not pre_match,
+            decision_teams=decision_teams, favored_players=favored_players,
+            auto_advance_to_first_checkpoint=not pre_match,
         )
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
@@ -1487,13 +1587,19 @@ def api_match_live_set_tactics(session_id: str):
     if team_name not in (engine.home.name, engine.away.name):
         return jsonify({"error": f"unknown team {team_name!r} for this match"}), 400
     engine.update_tactics(team_name, body.get("tactics") or {})
+    if "favored_player" in body:
+        favored_player = body.get("favored_player")
+        if favored_player:
+            engine._favored_players[team_name] = favored_player
+        else:
+            engine._favored_players.pop(team_name, None)
     return jsonify(_live_match_state_json(session_id, engine))
 
 
 @app.post("/api/match/live/<session_id>/decide_penalty")
 def api_match_live_decide_penalty(session_id: str):
     """Manager-controls pass: applies a decision-team's choice for the
-    currently pending penalty (`"posts"`/`"touch"`/`"quick_tap"` - see
+    currently pending penalty (`"posts"`/`"touch"`/`"quick_tap"`/`"scrum"` - see
     `MatchEngine.resolve_pending_decision`/`PENALTY_CHOICES` - or `"auto"`,
     a real 4th option letting the manager skip this one decision and let
     the AI auto-pick exactly as it would for a non-decision team -
@@ -1842,6 +1948,7 @@ def _run_tournament_session(session: TournamentSession, kind: str, body: dict,
     # has - the opponent, whoever it is that match, keeps auto-deciding
     # both exactly as before.
     tactics = {my_team: body["tactics"]} if my_team and body.get("tactics") else None
+    favored_players = {my_team: body["favored_player"]} if my_team and body.get("favored_player") else None
 
     holder: dict = {}
 
@@ -1849,6 +1956,7 @@ def _run_tournament_session(session: TournamentSession, kind: str, body: dict,
         live_session_id = _start_live_match(
             home_team, away_team, seed, initial_condition, decide_winner=decide_winner,
             tactics=tactics, decision_teams=[my_team] if my_team else None,
+            favored_players=favored_players,
             # Every tournament/season fixture gets the same real kickoff
             # (minute 0, no auto-advance) a Friendly/Draft pre-match live
             # match now does - see `_start_live_match`'s own comment. The
@@ -2135,14 +2243,16 @@ def api_season_widest_pool():
 
 
 def _run_season_session(session: SeasonSession, squad_player_ids: Dict[str, List[int]], seed: Optional[int],
-                         tactics: Optional[Dict[str, str]] = None):
+                         tactics: Optional[Dict[str, str]] = None, favored_player: Optional[str] = None):
     holder: dict = {}
     my_team_tactics = {session.my_team: tactics} if session.my_team and tactics else None
+    my_team_favored = {session.my_team: favored_player} if session.my_team and favored_player else None
 
     def pause_hook(home_name, away_name, home_team, away_team, match_seed, initial_condition=None, decide_winner=False):
         live_session_id = _start_live_match(
             home_team, away_team, match_seed, initial_condition, decide_winner=decide_winner,
             tactics=my_team_tactics, decision_teams=[session.my_team] if session.my_team else None,
+            favored_players=my_team_favored,
             auto_advance_to_first_checkpoint=False,
         )
         session.live_session_id = live_session_id
@@ -2262,7 +2372,7 @@ def api_season_start():
         return jsonify(_season_state_json(session_id, session))
 
     thread = threading.Thread(
-        target=_run_season_session, args=(session, squad_player_ids, seed, body.get("tactics")), daemon=True,
+        target=_run_season_session, args=(session, squad_player_ids, seed, body.get("tactics"), body.get("favored_player")), daemon=True,
     )
     session.thread = thread
     thread.start()

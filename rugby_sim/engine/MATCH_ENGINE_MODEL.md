@@ -142,8 +142,8 @@ Both reuse `_score_try`'s `forced_scorer`/`individual_flavor` parameters
 (no new scoring machinery). Verified live: an elite number 8 (strength/
 game_intelligence both 99) scored 9 pick-and-go tries across 60 simulated
 matches vs. 0 for an average one; an elite hooker scored 6 driving-maul
-tries vs. 0 for an average one. New `tests/test_set_piece_sub_scenarios.py`
-(4 tests).
+tries vs. 0 for an average one, confirmed via a dedicated worked-example
+check at the time.
 
 ### Player-specific decision behavior (match-engine-depth Phase 6)
 
@@ -198,9 +198,8 @@ team-wide decay) so it doesn't require re-tuning the existing
 `STAMINA_DECAY_PER_MINUTE` calibration. Adds no new RNG consumption (no
 extra `rng` calls - purely a deterministic bookkeeping addition), so
 unlike every other pass in this arc, this one carries no RNG-shift risk to
-existing fixed-seed tests. Verified via a controlled comparison
-(`tests/test_phase_involvement_stamina.py`): running the SAME seed/squads
-twice, forcing one specific player to receive every single phase's
+existing fixed-seed tests. Verified via a controlled comparison: running
+the SAME seed/squads twice, forcing one specific player to receive every single phase's
 carry/tackle credit in one run but not the other, shows that player's
 final condition is measurably lower in the "forced busy" run - isolating
 the mechanism directly, since nothing else differs between the two runs.
@@ -223,8 +222,7 @@ tackler already do (a jackal effort is real physical involvement too).
 Verified live: an elite fetcher (tackle_technique/game_intelligence both
 99) produced 138 jackal turnovers across 60 simulated matches vs. 105 for
 an average one (both 50), every other attribute on both squads held
-identical. New `tests/test_player_specific_decisions_flanker.py` (2
-tests, same pattern as the scrum-half's own test file).
+identical.
 
 ### A third player-specific decision behavior: the near wing's footwork (match-engine-depth Phase 9)
 
@@ -240,9 +238,8 @@ growing a new boolean flag per position - a wing break reads "steps the
 last defender and goes over in the corner - a brilliant individual
 finish." Verified live: an elite-footwork/pace wing produced 21 such
 tries across 60 simulated matches vs. 9 for an average one, every other
-attribute held identical. New `tests/test_player_specific_decisions_wing.py`
-(2 tests) - note the test had to check BOTH real wings by name, not just
-the one whose attributes were boosted, since the mechanism correctly
+attribute held identical - confirmed against BOTH real wings by name, not
+just the one whose attributes were boosted, since the mechanism correctly
 fires for whichever wing matches `Side` that phase, not always the same
 physical player.
 
@@ -282,7 +279,7 @@ kept). Verified live: an elite kicking fly-half produced 34 such box
 kicks across 60 matches vs. 3 for an average one; a genuinely poor
 kicker (kicking_game 70) facing an elite-aerial fullback (aerial 99) had
 real, non-zero charge-downs across 60 seeds, confirming the risk side
-isn't just text. New `tests/test_kicking_system.py` (4 tests).
+isn't just text.
 
 ### Manager controls: pre-match tactics, in-match penalty decisions, and two more real kick types
 
@@ -311,8 +308,9 @@ just-awarded penalty pauses resolution (`advance_to`/`finish` stop the
 instant `_pending_penalty` is set, exactly like reaching a checkpoint)
 instead of auto-deciding `go_for_posts` - the manager picks `"posts"`
 (only offered when `can_go_for_posts`, i.e. not pinned in their own 22),
-`"touch"`, or `"quick_tap"` (keeps the ball alive immediately, no kick at
-all). Wired into every match mode (Friendly, Draft, Tournament, Season) via
+`"touch"`, `"quick_tap"` (keeps the ball alive immediately, no kick at
+all), or `"scrum"` (added in a later pass, see below). Wired into every
+match mode (Friendly, Draft, Tournament, Season) via
 the same `_start_live_match`/pause-hook plumbing each mode already used for
 live substitutions.
 
@@ -330,6 +328,55 @@ override) giving that ONE kick type's own probability a real, bounded
 `KICK_STYLE_BOOST` (1.6x) - never a guarantee, the underlying skill/zone/
 defensive-style gates still apply.
 
+### Manager controls follow-up: favor a player (`favored_players`)
+
+User-facing follow-up ("spesifik oyunculara daha çok topu oynama
+seçeneği" - letting a manager name one of their own starters who should
+get the ball more often): a single bounded additive nudge
+(`FAVORED_PLAYER_WEIGHT_BOOST = 35`) to the ONE existing chokepoint for
+"who gets the ball" - `_pick_try_scorer`, already reused for both an
+actual try-scoring pick and every "continue" phase's ball-carrier credit
+(`_credit_phase_continue`). `MatchEngine(favored_players={team_name:
+player_name})` stores this as `self._favored_players`; inside
+`_pick_try_scorer`'s existing weighted `rng.choices`, a slot whose player
+matches that team's favored name gets `+35` added to its weight -
+comparable in size to the existing `+25` backs bonus and `+20`
+side-matching-wing bonus already in that same formula, computed the same
+way, nothing else touched. A team with no entry, or a name that doesn't
+match anyone in the active XV, is a no-op - identical to today's
+behavior. This is explicitly NOT a guarantee: the player's own `attack`
+rating and position fit still matter, exactly as `KICK_STYLE_BOOST`'s own
+comment states for kick-type preference - a poor option can't be forced
+to always happen.
+
+**Verified** with a synthetic same-attributes squad (so the only
+difference between two wingers is the favor flag): across 60 seeds, the
+favored player's own slot (left wing) racked up 108 carries versus 67 for
+the identical unfavored baseline run of the same seeds - a clear, visible
+lift - while the OTHER (unfavored) winger's carries barely moved (75 vs
+81), confirming the nudge is additive to one slot, not a wholesale
+reshuffle of the rest of the team's shares.
+
+**Wired in** exactly like `tactics`/`decision_teams`: `_start_live_match`
+(`webapp.py`) takes an optional `favored_players` dict and passes it into
+`MatchEngine(...)`; `/api/match/live/start` and `/api/match` read
+`favored_players` from the request body; the live match's
+`/set_tactics` endpoint also accepts an optional `favored_player` (one
+name) to set or clear mid-match, exactly like a live tactical switch.
+Tournament and Season mode scope this to the user's own `my_team`
+fixture only (`{my_team: body["favored_player"]}`), mirroring how the
+tactics picker and `decision_teams` already gate themselves. On the
+frontend, a new "Favor a player" dropdown (`favoredPlayerPickerHtml`/
+`readFavoredPlayer` in `app.js`) sits next to the existing tactics picker
+on BOTH the pre-match screen and the live match's "Team management" tab -
+the one shared screen every mode (Friendly, Draft, Tournament, Season,
+Classic Matches) already funnels through - listing the team's own
+finalized starting XV, defaulting to "(none)". Deliberately left alone:
+the experimental "Animation test" sandbox (its own separate code path,
+not yet wired to any manager-controls mechanic) and `_pick_defender`/
+`_credit_defensive_phase_win` (the tackling side's own pick stays
+untouched - this is an attacking-side preference only).
+
 **A new, purely clock-driven strategy tier**, independent of the
 scoreline (`_score_pressure` already covers that): `_period_caution_factor`
 damps individual-break probabilities during the opening
@@ -337,6 +384,21 @@ damps individual-break probabilities during the opening
 both sides feeling each other out before committing to high-risk
 individual plays, ramping linearly back to 1.0 (no change) by the end of
 the window.
+
+**A 4th real penalty choice - "take the scrum"** (follow-up pass, closing
+the one genuinely open item from this section's earlier "deferred/
+ambiguous" list): researched live before building anything - confirmed via
+World Rugby's own published law-change notes that Law 20.3/20.4 still lets
+a team elect a scrum instead of a kick when awarded a PENALTY (this option
+was removed only from FREE KICKS, effective 1 July 2024 - a penalty keeps
+it). Resolved with the exact same scrum-edge formula/stat/event
+conventions `_resolve_scrum` already uses for a normal scrum-origin drive
+(own put-in only, so only the attacking side's `scrums_contested`
+increments) - no points, ball stays alive, same "no immediate score" shape
+as `"quick_tap"`/`"touch"`. Always offered (never zone-gated like
+`"posts"`), since a real team can elect a scrum from anywhere a penalty is
+given, though in practice it's mostly a scrum-dominant pack's choice for a
+territorial/pushover threat rather than 3 cheap points.
 
 **Investigated, not changed - "antrenör etkisi" (coach influence)**: this
 pass's own `tactics`/`decision_teams` mechanism genuinely IS the honest
@@ -351,17 +413,13 @@ not left as a separate open item.
 Verified live: `kick_heavy` raises real box-kick counts over 150 seeds (a
 direct comparison against `ball_in_hand` is NOT clean, since a slower
 `_advance_zone` tendency means more time spent in the own-half zones a box
-kick is even possible from at all - documented in
-`test_tactics_system.py`'s own test, not papered over); a decision-team's
-penalty genuinely pauses `advance_to`/`finish` (confirmed: a quick-tap
-choice never scores and is named in the event text, a touch choice never
-attempts posts); grubber/chip kicks are each confirmed to exist (chip
-confirmed zero against a neutral defence, non-zero against a blitz-leaning
-one); `_period_caution_factor` confirmed monotonic and bounded. New
-`tests/test_manager_penalty_decisions.py` (6 tests), `tests/
-test_kicking_types.py` (5 tests), 3 new tests in `tests/
-test_tactics_system.py`. Full suite: 361/361 passing before this
-kicking-types/period-tier/role-link follow-up; re-verified green after.
+kick is even possible from at all - a documented, known confound, not
+papered over); a decision-team's penalty genuinely pauses
+`advance_to`/`finish` (confirmed: a quick-tap choice never scores and is
+named in the event text, a touch choice never attempts posts); grubber/
+chip kicks are each confirmed to exist (chip confirmed zero against a
+neutral defence, non-zero against a blitz-leaning one);
+`_period_caution_factor` confirmed monotonic and bounded.
 
 ### A real pre-existing bug found and fixed: `tackle_technique`/`positioning` never worked
 
@@ -377,8 +435,8 @@ varied with real player attributes at all, for the entire time this
 feature existed. Fixed by adding real `"tackle_technique"`/`"positioning"`
 entries to `sub_ratings()` (the latter needed for the new defensive-
 organization feature below, for the same reason). This is a genuine
-correctness fix, not a tuning change - confirmed via
-`tests/test_defensive_organization.py`'s own regression guard.
+correctness fix, not a tuning change - confirmed via a dedicated
+regression check at the time.
 
 ### Defensive organization: blitz vs. drift (match-engine-depth Phase 12)
 
@@ -417,8 +475,7 @@ magnitudes); a drift-leaning defence suppressed the attacking team's
 individual break tries meaningfully more than a blitz-leaning one over
 150 seeds (136 vs 104 for this exact attribute pair - needed the larger
 sample to separate reliably from noise, a smaller 60-seed check showed
-the same direction but too close to call confidently on its own). New
-`tests/test_defensive_organization.py` (4 tests).
+the same direction but too close to call confidently on its own).
 
 ### Referee system (match-engine-depth Phase 13)
 
@@ -449,7 +506,7 @@ need to bring it back for the penalty"). This genuinely changes which
 outcome the phase resolves to, not just flavor text. Verified live: 10
 advantage-tries occurred across 60 simulated matches - a real, non-zero,
 occasional mechanic, as advantage should be in real rugby (not the common
-case, but not never either). New `tests/test_referee_system.py` (4 tests).
+case, but not never either).
 
 ### Condition/injury/card depth (match-engine-depth Phase 14)
 
@@ -497,8 +554,7 @@ quick-turnaround short-rest band (85-95) - consumed (popped) after exactly
 one match, so a returning player isn't still "rusty" several games later.
 Verified: the deficit applies to the match immediately after a tracked
 injury layoff expires, and only to that one match; a red-card suspension
-expiring the same way does NOT trigger it. New
-`tests/test_injury_and_card_depth.py` (6 tests).
+expiring the same way does NOT trigger it.
 
 ### Tactics/strategy system (match-engine-depth Phase 15)
 
@@ -547,9 +603,13 @@ are. A blitz-leaning defence raises the box-kick decision's probability
 (`blitz_counter_bonus`) - the real counter to a fast rush line is kicking
 in behind it, not carrying into it.
 
-New `tests/test_tactics_system.py` (4 tests, all deterministic formula
-checks rather than full-match statistical counts - explained in the test
-file's own docstring).
+Verified at the time via deterministic formula checks on each of the three
+mechanisms above, rather than full-match statistical counts - a full-match
+approach turned out confounded (boosting a unit's attributes to test one
+mechanism also shifts the generic, higher-priority try-probability slice
+in the same cumulative roll menu, which can suppress a lower-priority
+outcome's realized frequency even when its own nominal probability
+genuinely increased).
 
 ### Match stats/analysis system (match-engine-depth Phase 16)
 
@@ -600,9 +660,9 @@ share of the match total), `scrum_success_rate`/`lineout_success_rate`
 `try_conversion_rate` (conversions/tries), `red_zone_efficiency`
 (red_zone_tries/red_zone_possessions) - each `None` (shown as "-" in the
 UI) rather than a divide-by-zero or a fabricated 0% when the denominator
-is genuinely zero. New `tests/test_match_stats_system.py` (5 tests,
-including a direct check that `turnovers_won`/`turnovers_conceded` match
-EXACTLY between the two sides, not just "both non-zero").
+is genuinely zero. Verified at the time with a direct check that
+`turnovers_won`/`turnovers_conceded` match EXACTLY between the two sides,
+not just "both non-zero".
 
 ### Per-match player form ("gunun formu")
 
@@ -655,7 +715,7 @@ each player's own form is already fixed for the whole match (rolled once
 in `start()`), this doesn't add any new randomness mid-match - it's the
 same roll, now read from one more place.
 
-Verified live: `test_player_form.py` confirms every player in both squads
+Verified live: every player in both squads
 gets a real, in-range form level at `start()`; the roll distribution
 matches the bell-shaped weights within a few percentage points over 6,000
 rolls; and forcing every player to roll the elite level (+2) across 150
@@ -700,7 +760,7 @@ idea this was asked for), and on `_pick_attacking_team`'s territory roll
 units, same pattern `HOME_ADVANTAGE_BONUS` already uses for its own
 separate additive spot).
 
-Verified live (`test_team_cohesion_and_game_control.py`): a rating exactly
+Verified live: a rating exactly
 at `TEAM_LEGACY_BASELINE`, or no `team_legacy_rating` at all, reproduces
 the EXACT same scoreline for the same seed (the bonus is a pure,
 deterministic 0.0 either way - no extra RNG consumed, so this really is a
@@ -1108,3 +1168,32 @@ to find out who actually advances.
     dataset - same honesty standard as the stamina constants' own in-code
     commentary ("heuristic... no real sports-science model is being
     claimed").
+12. An ablation study (`scripts/ablation_study.py`, see README.md's
+    "Calibration and rating sanity checks" section for the full writeup)
+    found that per-match player form and attribute-derived tactics, each
+    real and intentionally added for realism, currently widen the spread
+    of outcomes across a small (9-15 seeds/fixture) real-match calibration
+    sample enough to measurably reduce modal-winner prediction accuracy on
+    that sample - interpreted as a calibration-SAMPLE-SIZE limitation, not
+    evidence either mechanism is miscalibrated or should be removed (see
+    the README section for the full reasoning).
+13. The rating-gap-to-try-probability formula is now its own named method,
+    `_try_probability(edge, phase_num)`, built from `TRY_EDGE_BASE`/
+    `TRY_EDGE_COEFFICIENT`/`TRY_EDGE_MIN`/`TRY_EDGE_MAX` (extracted
+    specifically so it could be cleanly A/B tested, continuing item 12's
+    own flagged follow-up). A steeper, logistic-inspired coefficient (0.16,
+    vs. the real baseline 0.10) - informed by real external research (ELOR,
+    Thuillier 2019: real rugby Test outcomes roughly fit a standard
+    Elo-logistic rating-gap curve once home advantage is backed out) - was
+    measured against the baseline on the full 90-match/15-seed broad
+    calibration: it raised overall modal-winner accuracy (42/90 -> 48/90,
+    46.7% -> 53.3%) and lowered margin MAE (14.5 -> 14.2), but REVERSED the
+    strong-call-vs-close-call confidence-gap metric (+12.4pp -> -2.7pp) -
+    the exact diagnostic this whole calibration investigation exists to
+    fix. A genuine trade-off, not a clean win: adopting it would have
+    traded away the specific problem under investigation for a different
+    metric's improvement. Not adopted - `TRY_EDGE_COEFFICIENT` stays 0.10,
+    the real measured baseline, per this project's "never force a change
+    that only trades one metric for another" standard. See
+    `TRY_EDGE_COEFFICIENT`'s own in-code comment and README.md's
+    "Calibration and rating sanity checks" section for the full numbers.

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Optional
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
 
 
 @dataclass
@@ -41,6 +41,18 @@ class CommentaryEvent:
     away_attack_shape: Optional[float] = None
     away_defensive_style: Optional[float] = None
     away_kick_tendency: Optional[float] = None
+    # Real, already-simulated per-phase detail for the drive that ended in
+    # this event (see `MatchEngine._resolve_phase`/`_drive_phases`) - one
+    # dict per "continue"/"turnover" phase that happened BEFORE this
+    # drive's decisive outcome, in order. Pure observability: every field
+    # here (carrier/tackler name+position, metres, zone/side at that
+    # phase, a `kind` tag) is a direct read of a value the engine already
+    # computed for its own stats/commentary - no new roll, no new
+    # probability, added purely so a frontend can animate the real
+    # phase-by-phase passing/contact that already happens inside a drive,
+    # not just its final outcome. Empty for a drive with zero completed
+    # phases (e.g. an immediate scrum/lineout/card outcome).
+    phases: List[Dict[str, Any]] = field(default_factory=list)
 
     def __str__(self) -> str:
         return f"[{self.minute:>2}'] {self.text}  ({self.score_home}-{self.score_away})"

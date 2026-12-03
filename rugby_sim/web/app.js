@@ -841,6 +841,29 @@ function readTactics(prefix) {
   return out;
 }
 
+// Manager-controls pass: a named, bounded "get the ball more often"
+// preference for one of this team's own starting XV - a single bounded
+// additive nudge to the engine's one ball-carrier pick
+// (`FAVORED_PLAYER_WEIGHT_BOOST`/`_pick_try_scorer`), never a guarantee.
+// `lineup` is the team's finalized starting XV (15 real names) - defaults
+// to "(none)" so nothing changes unless a manager actually picks someone.
+function favoredPlayerPickerHtml(prefix, lineup) {
+  const options = (lineup || []).map(s => `<option value="${s.name}">${s.name} (${s.position})</option>`).join("");
+  return `
+    <label class="tactics-axis">
+      <span class="muted">Favor a player</span>
+      <select id="${prefix}-favored-player">
+        <option value="">(none)</option>
+        ${options}
+      </select>
+    </label>`;
+}
+
+function readFavoredPlayer(prefix) {
+  const el = document.getElementById(`${prefix}-favored-player`);
+  return el && el.value ? el.value : "";
+}
+
 async function boot() {
   POSITIONS = await api("/api/positions");
   UNIONS = await api("/api/unions");
@@ -861,12 +884,13 @@ async function boot() {
   updateClassicMatchCount(); // fire-and-forget, a label nicety, never blocks boot
 
   navReset();
-  applyNiceGridColumns(document.getElementById("mode-select-cards"), 5);
+  applyNiceGridColumns(document.getElementById("mode-select-cards"), 6);
   document.getElementById("mode-friendly").onclick = enterFriendlyMode;
   document.getElementById("mode-tournament").onclick = enterTournamentMode;
   document.getElementById("mode-draft").onclick = enterDraftMode;
   document.getElementById("mode-season").onclick = enterSeasonMode;
   document.getElementById("mode-classic-matches").onclick = enterClassicMatchesMode;
+  document.getElementById("mode-experimental-3d").onclick = enterExperimental3dMode;
 
   document.getElementById("run-match").onclick = async () => {
     const seedRaw = document.getElementById("seed").value;
@@ -1082,6 +1106,7 @@ function penaltyDecisionHtml(pending) {
       ${pending.can_go_for_posts ? `<button class="pen-decide-btn" data-choice="posts">Kick for posts</button>` : ""}
       <button class="pen-decide-btn" data-choice="touch">Kick to touch</button>
       <button class="pen-decide-btn" data-choice="quick_tap">Quick tap</button>
+      <button class="pen-decide-btn" data-choice="scrum">Take the scrum</button>
       <button class="pen-decide-btn muted" data-choice="auto">Let the AI decide</button>
       <span class="muted" id="penalty-decision-status"></span>
     </div>`;
@@ -1114,8 +1139,8 @@ function renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTarg
     <p class="muted">Set tactics for the side(s) you control, then kick off - or simulate the
       whole match instantly without watching it live.</p>
     <div class="row" style="align-items:flex-start; flex-wrap:wrap; gap:14px;">
-      ${showHome ? `<div>${tacticsPickerHtml("prematch-home", state.home.name)}</div>` : ""}
-      ${showAway ? `<div>${tacticsPickerHtml("prematch-away", state.away.name)}</div>` : ""}
+      ${showHome ? `<div>${tacticsPickerHtml("prematch-home", state.home.name)}${favoredPlayerPickerHtml("prematch-home", state.home.lineup)}</div>` : ""}
+      ${showAway ? `<div>${tacticsPickerHtml("prematch-away", state.away.name)}${favoredPlayerPickerHtml("prematch-away", state.away.lineup)}</div>` : ""}
     </div>
     <div class="row">
       <button id="prematch-start">Start match</button>
@@ -1126,19 +1151,21 @@ function renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTarg
   async function applyPreMatchTactics() {
     if (showHome) {
       const t = readTactics("prematch-home");
-      if (Object.keys(t).length) {
+      const favoredPlayer = readFavoredPlayer("prematch-home");
+      if (Object.keys(t).length || favoredPlayer) {
         await api(`/api/match/live/${state.session_id}/set_tactics`, {
           method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({team: state.home.name, tactics: t}),
+          body: JSON.stringify({team: state.home.name, tactics: t, favored_player: favoredPlayer}),
         });
       }
     }
     if (showAway) {
       const t = readTactics("prematch-away");
-      if (Object.keys(t).length) {
+      const favoredPlayer = readFavoredPlayer("prematch-away");
+      if (Object.keys(t).length || favoredPlayer) {
         await api(`/api/match/live/${state.session_id}/set_tactics`, {
           method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({team: state.away.name, tactics: t}),
+          body: JSON.stringify({team: state.away.name, tactics: t, favored_player: favoredPlayer}),
         });
       }
     }
@@ -1246,12 +1273,14 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
     <div class="team-mgmt-cols">
       <div>${homeSubsAllowed ? `
         ${tacticsPickerHtml(`${playbackId}-tac-home`, state.home.name)}
+        ${favoredPlayerPickerHtml(`${playbackId}-tac-home`, state.home.lineup)}
         <div class="row">
           <button class="live-apply-tactics-btn" data-side="home">Apply tactics</button>
           <span class="muted" id="${playbackId}-tac-home-status"></span>
         </div>` : aiControlledPanelHtml(state.home.name)}</div>
       <div>${awaySubsAllowed ? `
         ${tacticsPickerHtml(`${playbackId}-tac-away`, state.away.name)}
+        ${favoredPlayerPickerHtml(`${playbackId}-tac-away`, state.away.lineup)}
         <div class="row">
           <button class="live-apply-tactics-btn" data-side="away">Apply tactics</button>
           <span class="muted" id="${playbackId}-tac-away-status"></span>
@@ -1354,7 +1383,10 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
       try {
         const next = await api(`/api/match/live/${state.session_id}/set_tactics`, {
           method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({team: teamName, tactics: readTactics(`${playbackId}-tac-${side}`)}),
+          body: JSON.stringify({
+            team: teamName, tactics: readTactics(`${playbackId}-tac-${side}`),
+            favored_player: readFavoredPlayer(`${playbackId}-tac-${side}`),
+          }),
         });
         renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
       } catch (e) {
@@ -1758,10 +1790,22 @@ const SIDE_Y = {left: 25, middle: 50, right: 75};
 // cancelling toward a flat line (the original bug this diagram had).
 // (~1.9 diagram units per metre of real pitch length, ~1.4 per metre of
 // width - derived from this diagram's own `ZONE_X`/pitch-width scale.)
+// Forward-position offsets below are 2x their originally-researched
+// magnitude (confirmed via a direct distance trace: at the original scale
+// most forward pairs landed under ~6.4 diagram units apart - less than the
+// rendered dot's own diameter, `playerDotMarkup`'s `r="3.2"` - so the pod
+// visually read as one overlapping blob rather than 8 distinguishable
+// positions, flagged directly by the user). Doubling is a uniform scale
+// (every forward-forward distance scales by exactly 2x), so the real
+// depth-order/pod SHAPE this table's own research comment above describes
+// is unchanged - only legibility against the dot's own fixed rendered size
+// improved. Scrum/lineout get their own genuinely tight, untouched tables
+// (`EXPERIMENTAL_SCRUM_FORMATION`/`EXPERIMENTAL_LINEOUT_FORMATION`/
+// `LINEOUT_FORMATION`) - real rugby IS that tight there, and only there.
 const ATTACK_FORMATION = {
-  "Loosehead Prop": {dx: -1.5, dy: -4}, "Hooker": {dx: 0, dy: 0}, "Tighthead Prop": {dx: -1.5, dy: 4},
-  "Lock (4)": {dx: -5, dy: -3}, "Lock (5)": {dx: -5, dy: 3},
-  "Blindside Flanker": {dx: -3, dy: -6.5}, "Openside Flanker": {dx: -3, dy: 6.5}, "Number 8": {dx: -5.5, dy: 0},
+  "Loosehead Prop": {dx: -3, dy: -8}, "Hooker": {dx: 0, dy: 0}, "Tighthead Prop": {dx: -3, dy: 8},
+  "Lock (4)": {dx: -10, dy: -6}, "Lock (5)": {dx: -10, dy: 6},
+  "Blindside Flanker": {dx: -6, dy: -13}, "Openside Flanker": {dx: -6, dy: 13}, "Number 8": {dx: -11, dy: 0},
   "Scrum-half": {dx: -2, dy: 1.5},
   "Fly-half": {dx: -9, dy: -3},
   "Inside Centre": {dx: -11, dy: -6}, "Outside Centre": {dx: -13.5, dy: 8},
@@ -1769,10 +1813,12 @@ const ATTACK_FORMATION = {
   "Right Wing": {dx: -14, dy: 34, farDy: 40},
   "Fullback": {dx: -23, dy: 0.5},
 };
+// Same 2x forward-spacing recalibration as `ATTACK_FORMATION` above, same
+// reason (dot-size legibility, uniform scale, shape/order unchanged).
 const DEFENSE_FORMATION = {
-  "Loosehead Prop": {dx: -1, dy: -4}, "Hooker": {dx: -0.5, dy: 0}, "Tighthead Prop": {dx: -1, dy: 4},
-  "Lock (4)": {dx: -2, dy: -3}, "Lock (5)": {dx: -2, dy: 3},
-  "Blindside Flanker": {dx: -3.5, dy: -6.5}, "Openside Flanker": {dx: -3.5, dy: 6.5}, "Number 8": {dx: -3, dy: 0},
+  "Loosehead Prop": {dx: -2, dy: -8}, "Hooker": {dx: -1, dy: 0}, "Tighthead Prop": {dx: -2, dy: 8},
+  "Lock (4)": {dx: -4, dy: -6}, "Lock (5)": {dx: -4, dy: 6},
+  "Blindside Flanker": {dx: -7, dy: -13}, "Openside Flanker": {dx: -7, dy: 13}, "Number 8": {dx: -6, dy: 0},
   "Scrum-half": {dx: -1.5, dy: 1.5},
   "Fly-half": {dx: -3, dy: -6},
   "Inside Centre": {dx: -4, dy: -11}, "Outside Centre": {dx: -5, dy: 16},
@@ -1800,8 +1846,63 @@ function penaltyFormationKind(e, teamName) {
   if (!e.text || e.team !== teamName) return null;
   if (e.text.includes("kick to the corner")) return "touch";
   if (e.text.includes("quick tap")) return "quick_tap";
+  if (e.text.includes("opt for a scrum instead of the kick")) return "scrum";
   if (e.text.includes("kicks the penalty") || e.text.includes("penalty attempt is off target")) return "posts";
   return null;
+}
+
+// A conversion/penalty-goal attempt's real decided outcome, straight off
+// the engine's own real commentary text (`_score_try`/`_apply_penalty_decision`
+// in match_engine.py) - the engine already rolls and resolves a real
+// success/fail for both ("slots the conversion"/"conversion drifts wide",
+// "kicks the penalty"/"penalty attempt is off target"); this never changes
+// that roll, it only reads which way it already went.
+function kickAttemptInfo(e) {
+  const text = e.text || "";
+  if (text.includes("slots the conversion") || text.includes("conversion drifts wide")) {
+    return {type: "conversion", success: text.includes("slots the conversion")};
+  }
+  if (text.includes("kicks the penalty") || text.includes("penalty attempt is off target")) {
+    return {type: "penalty", success: text.includes("kicks the penalty")};
+  }
+  return null;
+}
+
+// Real rugby law for a conversion: the kick must be taken from a point on
+// the line through the exact spot the try was grounded, perpendicular to
+// the try line - the kicker may choose how far back along THAT line, never
+// an arbitrary spot. `e.zone`/`e.side` on a conversion's own event are the
+// real zone/side the try was scored at (no zone/side advance happens
+// between a try's own event and its conversion event - see `_score_try` -
+// so this is real simulated data, not an approximation); a wide-touchline
+// try correctly produces a difficult, acute-angle attempt from near that
+// same touchline, a central try an easy, straight-on one. A penalty-goal
+// attempt has no such rule - the kick spot is simply wherever the penalty
+// was actually awarded, same zone/side convention.
+function kickTrajectory(e, info) {
+  const tryLineX = ZONE_X[e.zone] ?? 75;
+  const atHomeEnd = tryLineX < 75;
+  const postX = atHomeEnd ? ZONE_X.home_tryline : ZONE_X.away_tryline;
+  const inward = atHomeEnd ? 1 : -1;
+  const spotY = SIDE_Y[e.side] ?? 50;
+  const kickX = clamp(postX + inward * 9, 3, 147);
+  let endY;
+  if (info.success) {
+    endY = 50;
+  } else if (spotY < 50) {
+    endY = 50 - (GOAL_POST_HALF_WIDTH + 4);
+  } else if (spotY > 50) {
+    endY = 50 + (GOAL_POST_HALF_WIDTH + 4);
+  } else {
+    endY = 50 + (GOAL_POST_HALF_WIDTH + 5);
+  }
+  return {kick: {x: kickX, y: spotY}, end: {x: postX, y: clamp(endY, 2, 98)}};
+}
+
+function kickTrajectoryMarkup(traj, success) {
+  const midY = (traj.kick.y + traj.end.y) / 2 - 6;
+  const midX = (traj.kick.x + traj.end.x) / 2;
+  return `<path d="M ${traj.kick.x},${traj.kick.y} Q ${midX},${midY} ${traj.end.x},${traj.end.y}" class="pitch-kick-path ${success ? "pitch-kick-good" : "pitch-kick-miss"}"/>`;
 }
 
 // A lineout (kicked to touch): both teams' forwards form two parallel
@@ -1865,10 +1966,11 @@ function seededRandom01(seed) {
 // event's own minute+team, so it's a real "different phase, different
 // call" feel across a match, not one frozen shape, while staying
 // deterministic on replay).
+// Same 2x forward-spacing recalibration, same reason.
 const ATTACK_WIDE_FORMATION = {
-  "Loosehead Prop": {dx: -1.5, dy: -5}, "Hooker": {dx: 0, dy: 0}, "Tighthead Prop": {dx: -1.5, dy: 5},
-  "Lock (4)": {dx: -5, dy: -4}, "Lock (5)": {dx: -5, dy: 4},
-  "Blindside Flanker": {dx: -3, dy: -8}, "Openside Flanker": {dx: -3, dy: 8}, "Number 8": {dx: -5, dy: 0},
+  "Loosehead Prop": {dx: -3, dy: -10}, "Hooker": {dx: 0, dy: 0}, "Tighthead Prop": {dx: -3, dy: 10},
+  "Lock (4)": {dx: -10, dy: -8}, "Lock (5)": {dx: -10, dy: 8},
+  "Blindside Flanker": {dx: -6, dy: -16}, "Openside Flanker": {dx: -6, dy: 16}, "Number 8": {dx: -10, dy: 0},
   "Scrum-half": {dx: -2, dy: 2},
   "Fly-half": {dx: -8, dy: -9},
   "Inside Centre": {dx: -9, dy: -16}, "Outside Centre": {dx: -10, dy: 20},
@@ -1876,10 +1978,11 @@ const ATTACK_WIDE_FORMATION = {
   "Right Wing": {dx: -10, dy: 40, farDy: 45},
   "Fullback": {dx: -22, dy: 0.5},
 };
+// Same 2x forward-spacing recalibration, same reason.
 const DEFENSE_PRESS_FORMATION = {
-  "Loosehead Prop": {dx: -0.5, dy: -3.5}, "Hooker": {dx: -0.3, dy: 0}, "Tighthead Prop": {dx: -0.5, dy: 3.5},
-  "Lock (4)": {dx: -1, dy: -3}, "Lock (5)": {dx: -1, dy: 3},
-  "Blindside Flanker": {dx: -1.5, dy: -6.5}, "Openside Flanker": {dx: -1.5, dy: 6.5}, "Number 8": {dx: -1.5, dy: 0},
+  "Loosehead Prop": {dx: -1, dy: -7}, "Hooker": {dx: -0.6, dy: 0}, "Tighthead Prop": {dx: -1, dy: 7},
+  "Lock (4)": {dx: -2, dy: -6}, "Lock (5)": {dx: -2, dy: 6},
+  "Blindside Flanker": {dx: -3, dy: -13}, "Openside Flanker": {dx: -3, dy: 13}, "Number 8": {dx: -3, dy: 0},
   "Scrum-half": {dx: -1, dy: 1.5},
   "Fly-half": {dx: -1.5, dy: -7},
   "Inside Centre": {dx: -2, dy: -10}, "Outside Centre": {dx: -2.5, dy: 12},
@@ -1976,9 +2079,15 @@ function computePlayerPositions(e, homeName, awayName, homeLineup, awayLineup) {
     const defensiveStyle = (isHome ? e.home_defensive_style : e.away_defensive_style) ?? 0;
     const kickTendency = (isHome ? e.home_kick_tendency : e.away_kick_tendency) ?? 0;
     const penaltyKind = penaltyFormationKind(e, teamName);
+    const kickInfo = kickAttemptInfo(e);
     const specialTable = penaltyKind === "touch" ? LINEOUT_FORMATION
       : penaltyKind === "quick_tap" ? QUICK_TAP_FORMATION
       : penaltyKind === "posts" ? POSTS_KICK_FORMATION
+      // A conversion attempt has no `penaltyFormationKind` of its own (it's
+      // not a penalty) - reuse the same static "waiting on the kick" shape
+      // for the kicking team only, same `e.team === teamName` convention
+      // `penaltyFormationKind` already uses.
+      : (kickInfo && e.team === teamName) ? POSTS_KICK_FORMATION
       : null;
     // Real per-phase variety, not one frozen choreography: which of two
     // genuinely different shapes this side uses THIS phase is picked
@@ -2055,16 +2164,101 @@ const POSITION_ABBREV = {
   "Left Wing": "LW", "Right Wing": "RW", "Fullback": "FB",
 };
 
+// Half the real goal posts' width in diagram units (top-down view has no
+// height axis, so the posts render as two short uprights the real width
+// apart, not actual poles) - used both to draw them and to judge a kicked
+// attempt's real "through the posts" vs. "wide" end point. Posts stand ON
+// the try line in real rugby (`ZONE_X.home_tryline`/`away_tryline`), NOT at
+// the outer field edge - `kickTrajectory`'s own `postX` already uses these
+// exact x values as the real ball-flight end point, so the drawn posts must
+// use the same x or the ball would visibly arrive somewhere the posts
+// aren't.
+const GOAL_POST_HALF_WIDTH = 4;
+
+function goalPostsSvg() {
+  // Top-down view: the crossbar (seen edge-on, spanning the real post
+  // width) IS the long line; each real upright - which runs straight up,
+  // invisible as a line from directly above - gets a short tick at its own
+  // end instead, just enough to read as "a goal frame", not literally a
+  // 3-D bracket.
+  const y1 = 50 - GOAL_POST_HALF_WIDTH, y2 = 50 + GOAL_POST_HALF_WIDTH;
+  const xh = ZONE_X.home_tryline, xa = ZONE_X.away_tryline;
+  const post = (x) => `
+      <line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}"/>
+      <line x1="${x - 1.2}" y1="${y1}" x2="${x + 1.2}" y2="${y1}" class="pitch-posts-crossbar"/>
+      <line x1="${x - 1.2}" y1="${y2}" x2="${x + 1.2}" y2="${y2}" class="pitch-posts-crossbar"/>`;
+  return `<g class="pitch-posts">${post(xh)}${post(xa)}</g>`;
+}
+
+// Real rugby-union field markings, all derived proportionally from the
+// SAME anchor x-values `ZONE_X`/the engine's own `Zone` model already use
+// (try line at `home_tryline`/`away_tryline`, 22m line at `home_22`/
+// `away_22`, halfway at `midfield`) - so none of this changes, or risks
+// de-syncing from, the real player/ball coordinate system above. A real
+// pitch is 100m try-line-to-try-line with a further 6-22m of in-goal at
+// each end before the dead-ball line, 70m wide, with a dashed 5m line and
+// solid 22m line in each in-goal-to-halfway half, a dashed 10m line each
+// side of halfway, and "hash marks" (short ticks) at 5m/15m from each
+// touchline running the length of the field - this fixes the earlier,
+// too-plain version (which drew only the try line, 22m lines and halfway,
+// with the try line placed at the outer field edge instead of a real,
+// visibly inset in-goal area) to actually read as a real marked pitch.
+function pitchLineX(fracFromTryline, nearHome) {
+  // `fracFromTryline` is a fraction of the REAL 22m try-line-to-22m-line
+  // distance (0 = on the try line, 1 = on the 22m line) - interpolated
+  // using this diagram's own existing try-line/22m-line anchor points, so
+  // it always lands correctly regardless of their exact values.
+  const tryX = nearHome ? ZONE_X.home_tryline : ZONE_X.away_tryline;
+  const twentyTwoX = nearHome ? ZONE_X.home_22 : ZONE_X.away_22;
+  return tryX + (twentyTwoX - tryX) * fracFromTryline;
+}
+function pitchTenMetreX(nearHome) {
+  // 10m in from halfway, measured along the 22m-line-to-halfway segment
+  // (that segment is a real 28m in rugby - from each 22m line to halfway).
+  const twentyTwoX = nearHome ? ZONE_X.home_22 : ZONE_X.away_22;
+  const frac = 10 / 28;
+  return ZONE_X.midfield + (twentyTwoX - ZONE_X.midfield) * frac;
+}
+function pitchHashMarksSvg() {
+  // Touchlines are y=0/100 (70m real width) - 5m/15m-from-touchline rows,
+  // mirrored on both sides (each `m` measured in from its OWN nearest
+  // touchline, not a single running coordinate).
+  const rows = [5, 15].flatMap(m => { const y = (m / 70) * 100; return [y, 100 - y]; });
+  const xs = [
+    ZONE_X.home_tryline, pitchLineX(5 / 22, true), ZONE_X.home_22, pitchTenMetreX(true),
+    ZONE_X.midfield,
+    pitchTenMetreX(false), ZONE_X.away_22, pitchLineX(5 / 22, false), ZONE_X.away_tryline,
+  ];
+  const ticks = [];
+  for (const y of rows) {
+    for (const x of xs) {
+      ticks.push(`<line x1="${x - 1}" y1="${y}" x2="${x + 1}" y2="${y}" class="pitch-hashmark"/>`);
+    }
+  }
+  return `<g>${ticks.join("")}</g>`;
+}
 // The static field/lines, shared by every pitch diagram below - a 150x100
 // viewBox (see the coordinate-system comment above `ZONE_X`).
 function pitchFrameSvg() {
+  const homeFive = pitchLineX(5 / 22, true), awayFive = pitchLineX(5 / 22, false);
+  const homeTen = pitchTenMetreX(true), awayTen = pitchTenMetreX(false);
   return `
     <rect x="0" y="0" width="150" height="100" class="pitch-field"/>
-    <line x1="0" y1="0" x2="0" y2="100" class="pitch-line pitch-tryline"/>
-    <line x1="150" y1="0" x2="150" y2="100" class="pitch-line pitch-tryline"/>
-    <line x1="33" y1="0" x2="33" y2="100" class="pitch-line"/>
-    <line x1="117" y1="0" x2="117" y2="100" class="pitch-line"/>
-    <line x1="75" y1="0" x2="75" y2="100" class="pitch-line pitch-halfway"/>`;
+    <rect x="0" y="0" width="${ZONE_X.home_tryline}" height="100" class="pitch-ingoal"/>
+    <rect x="${ZONE_X.away_tryline}" y="0" width="${150 - ZONE_X.away_tryline}" height="100" class="pitch-ingoal"/>
+    <line x1="0" y1="0" x2="0" y2="100" class="pitch-line pitch-deadball"/>
+    <line x1="150" y1="0" x2="150" y2="100" class="pitch-line pitch-deadball"/>
+    <line x1="${ZONE_X.home_tryline}" y1="0" x2="${ZONE_X.home_tryline}" y2="100" class="pitch-line pitch-tryline"/>
+    <line x1="${ZONE_X.away_tryline}" y1="0" x2="${ZONE_X.away_tryline}" y2="100" class="pitch-line pitch-tryline"/>
+    <line x1="${homeFive}" y1="0" x2="${homeFive}" y2="100" class="pitch-line pitch-fivemetre"/>
+    <line x1="${awayFive}" y1="0" x2="${awayFive}" y2="100" class="pitch-line pitch-fivemetre"/>
+    <line x1="${ZONE_X.home_22}" y1="0" x2="${ZONE_X.home_22}" y2="100" class="pitch-line"/>
+    <line x1="${ZONE_X.away_22}" y1="0" x2="${ZONE_X.away_22}" y2="100" class="pitch-line"/>
+    <line x1="${homeTen}" y1="0" x2="${homeTen}" y2="100" class="pitch-line pitch-tenmetre"/>
+    <line x1="${awayTen}" y1="0" x2="${awayTen}" y2="100" class="pitch-line pitch-tenmetre"/>
+    <line x1="${ZONE_X.midfield}" y1="0" x2="${ZONE_X.midfield}" y2="100" class="pitch-line pitch-halfway"/>
+    ${pitchHashMarksSvg()}
+    ${goalPostsSvg()}`;
 }
 
 // Plain luminance check (standard relative-luminance weights) to decide
@@ -2107,8 +2301,9 @@ function playerDotMarkup(p, colors) {
 // Rounder/fatter proportions than a football too (roughly 1.6:1
 // length:width), not the elongated, pointy-tipped shape earlier versions
 // of this marker accidentally read as.
-function ballDotMarkup(ball) {
-  return `<g class="pitch-ball" transform="translate(${ball.x},${ball.y})">
+function ballDotMarkup(ball, extraClass) {
+  const cls = extraClass ? ` ${extraClass}` : "";
+  return `<g class="pitch-ball${cls}" transform="translate(${ball.x},${ball.y})">
     <ellipse rx="1.5" ry="0.95"/>
     <path d="M -1.4,0 Q 0,-0.55 1.4,0" class="pitch-ball-seam"/>
     <path d="M -1.4,0 Q 0,0.55 1.4,0" class="pitch-ball-seam"/>
@@ -2165,17 +2360,185 @@ function pitchSvgHtml(id) {
 // `updatePitchSvg`, shown while a match is actually being watched) is
 // unaffected - this only removed the after-the-fact averaged snapshot.
 
+// A kick's ball marker previously snapped straight to its final resting
+// spot the instant the event was revealed (the dashed trajectory line was
+// drawn, but the ball itself never visibly traveled it) - this is what the
+// user saw as "the ball teleports" on a conversion/penalty attempt. Fixed
+// below by animating the ball marker itself, frame by frame, along the
+// real trajectory - a quadratic Bezier through the SAME arc apex
+// `kickTrajectoryMarkup`'s own dashed-line curve already uses, so the ball
+// visibly follows the drawn path rather than ignoring it. Tracked per
+// dots-group element so a later repaint (a new event, or skip-to-end)
+// cleanly cancels any still-running kick animation instead of stacking
+// two at once.
+const PITCH_KICK_ANIMATIONS = new Map();
+function quadBezierPoint(t, p0, p1, p2) {
+  const mt = 1 - t;
+  return mt * mt * p0 + 2 * mt * t * p1 + t * t * p2;
+}
+function animatePitchKickBall(dotsGroup, ballEl, kick, end, durationMs) {
+  const midX = (kick.x + end.x) / 2;
+  const midY = (kick.y + end.y) / 2 - 6;
+  const start = (typeof performance !== "undefined" ? performance.now() : Date.now());
+  function step(now) {
+    const t = Math.min(1, (now - start) / durationMs);
+    const x = quadBezierPoint(t, kick.x, midX, end.x);
+    const y = quadBezierPoint(t, kick.y, midY, end.y);
+    if (!ballEl.isConnected) { PITCH_KICK_ANIMATIONS.delete(dotsGroup); return; }
+    ballEl.setAttribute("transform", `translate(${x},${y})`);
+    if (t < 1) {
+      PITCH_KICK_ANIMATIONS.set(dotsGroup, requestAnimationFrame(step));
+    } else {
+      PITCH_KICK_ANIMATIONS.delete(dotsGroup);
+    }
+  }
+  PITCH_KICK_ANIMATIONS.set(dotsGroup, requestAnimationFrame(step));
+}
+
+// Superseded by `updatePitchSvgRich` below (every mode's live-match pitch
+// now uses the same real multi-keyframe sequence animation the
+// experimental "Animation test" screen built - see that function's own
+// comment) - kept, unused, only as a plain reference for the single-snap
+// shape this replaced; not called from anywhere anymore.
 function updatePitchSvg(eventsEl, events, cursor, lineups) {
   if (!eventsEl || !eventsEl.id || !lineups) return;
   const dotsGroup = document.getElementById(`${eventsEl.id.replace(/-events$/, "-pitch")}-dots`);
   if (!dotsGroup) return;
+  const runningKick = PITCH_KICK_ANIMATIONS.get(dotsGroup);
+  if (runningKick) { cancelAnimationFrame(runningKick); PITCH_KICK_ANIMATIONS.delete(dotsGroup); }
   if (cursor <= 0 || !events.length) return;
   const e = events[Math.min(cursor, events.length) - 1];
   if (!e.zone || !e.side) return;
   const positions = computePlayerPositions(e, lineups.homeName, lineups.awayName, lineups.home, lineups.away);
-  const ball = ballPosition(e.zone, e.side);
+  let ball = ballPosition(e.zone, e.side);
   const colors = resolveTeamColors(lineups.homeName, lineups.awayName);
-  dotsGroup.innerHTML = positions.map(p => playerDotMarkup(p, colors)).join("") + ballDotMarkup(ball);
+  let kickHtml = "";
+  let animTraj = null;
+  const kickInfo = kickAttemptInfo(e);
+  if (kickInfo) {
+    const traj = kickTrajectory(e, kickInfo);
+    ball = traj.kick; // the ball starts this paint at the real kicker's own spot, not the resting point
+    kickHtml = kickTrajectoryMarkup(traj, kickInfo.success);
+    animTraj = traj;
+  }
+  dotsGroup.innerHTML = positions.map(p => playerDotMarkup(p, colors)).join("") + kickHtml + ballDotMarkup(ball, "pitch-ball-anim");
+  if (animTraj) {
+    const ballEl = dotsGroup.querySelector(".pitch-ball-anim");
+    if (ballEl) animatePitchKickBall(dotsGroup, ballEl, animTraj.kick, animTraj.end, 650);
+  }
+}
+
+// Brings the experimental "Animation test" screen's own proven dynamic
+// system (real multi-keyframe try/penalty/lineout/scrum sequences, real
+// per-phase passing/defense movement, per-player speed variance/idle
+// wobble, smooth kick-ball travel) into the MAIN app's shared live-match
+// pitch (`renderLiveMatchState`, used by every regular mode - Friendly,
+// Draft, Tournament, Season, Classic Matches) - the user's own explicit
+// request once that screen was judged "ready" ("Bence artık baya hazır
+// oldu bura test yeri olarak kalsın. Biz bütün modlara bu dinamik hareketi
+// entegre edelim"). The experimental screen's own sequence/formation engine
+// (`experimentalSequenceKind`/`experimentalBuildFrames`/`experimentalPaint`/
+// `computeExperimentalPlayerPositions`, etc.) was already written as pure
+// functions over a plain `{homeName, awayName, homeLineup, awayLineup}`-
+// shaped state object, not tied to that screen's own globals - so this
+// reuses those exact functions directly rather than forking a second copy
+// to keep in sync. Only a thin, main-app-specific adapter is new here:
+// persistent per-pitch state (keyed by the dots-group element, mirroring
+// `PITCH_KICK_ANIMATIONS`'s own existing keying convention) driving a
+// continuous requestAnimationFrame loop, and a normal-tick-vs-skip
+// distinction `pacedEventReveal`'s own cursor already implies (a single
+// event advancing by exactly one plays the real animated sequence; a
+// multi-event jump - "Skip to end", "Skip to next substitution", or simply
+// re-rendering a live match that's already partway through - snaps
+// straight to the real final position instead of replaying N sequences
+// instantly, matching the OLD system's own always-instant "skip" feel).
+const PITCH_RICH_ANIM_STATES = new Map();
+
+// A single real event, played as a real animated sequence (normal,
+// one-event-at-a-time tick) - identical in spirit to
+// `experimentalApplyEvent`, minus that screen's own event-text DOM update.
+function pitchApplyEvent(state, e) {
+  if (!e.zone || !e.side) return;
+  const kind = experimentalSequenceKind(e);
+  const frames = experimentalBuildFrames(kind, e, state);
+  experimentalScheduleSequence(state, frames);
+  if (kind === "kick") {
+    const info = kickAttemptInfo(e);
+    const traj = kickTrajectory(e, info);
+    state.extraMarkup = kickTrajectoryMarkup(traj, info.success);
+  } else {
+    state.extraMarkup = "";
+  }
+}
+
+// A multi-event jump ("Skip to end"/"Skip to next substitution", or the
+// already-watched portion of a live match being re-rendered from scratch) -
+// instant placement at the real final position, same as the old system's
+// own always-instant behavior, never an N-sequence replay.
+function pitchSnapToEvent(state, e) {
+  if (!e.zone || !e.side) { state.targets = {}; state.extraMarkup = ""; return; }
+  const positions = computeExperimentalPlayerPositions(e, state.homeName, state.awayName, state.homeLineup, state.awayLineup);
+  state.targets = experimentalMapFromPositions(positions);
+  const kickInfo = kickAttemptInfo(e);
+  if (kickInfo) {
+    const traj = kickTrajectory(e, kickInfo);
+    state.targets.ball = traj.end;
+    state.extraMarkup = kickTrajectoryMarkup(traj, kickInfo.success);
+  } else {
+    state.targets.ball = ballPosition(e.zone, e.side);
+    state.extraMarkup = "";
+  }
+  state.current = {};
+  for (const key of Object.keys(state.targets)) state.current[key] = {x: state.targets[key].x, y: state.targets[key].y};
+}
+
+function updatePitchSvgRich(eventsEl, events, cursor, lineups) {
+  if (!eventsEl || !eventsEl.id || !lineups) return;
+  const dotsGroup = document.getElementById(`${eventsEl.id.replace(/-events$/, "-pitch")}-dots`);
+  if (!dotsGroup) return;
+  // A stale kick-only animation from the now-superseded `updatePitchSvg`
+  // should never still be running on this element - harmless no-op once
+  // nothing calls that function anymore, kept as a defensive safety net.
+  const runningKick = PITCH_KICK_ANIMATIONS.get(dotsGroup);
+  if (runningKick) { cancelAnimationFrame(runningKick); PITCH_KICK_ANIMATIONS.delete(dotsGroup); }
+
+  let entry = PITCH_RICH_ANIM_STATES.get(dotsGroup);
+  const sameMatch = entry && entry.homeName === lineups.homeName && entry.awayName === lineups.awayName;
+  if (!entry || !sameMatch) {
+    if (entry) { cancelAnimationFrame(entry.rafId); for (const t of entry.state.sequenceTimers || []) clearTimeout(t); }
+    const colors = resolveTeamColors(lineups.homeName, lineups.awayName);
+    const state = {
+      homeName: lineups.homeName, awayName: lineups.awayName,
+      homeLineup: lineups.home, awayLineup: lineups.away,
+      dots: [
+        ...lineups.home.map(slot => ({isHome: true, position: slot.position, name: slot.name})),
+        ...lineups.away.map(slot => ({isHome: false, position: slot.position, name: slot.name})),
+      ],
+      current: {}, targets: {}, speedFactors: {}, sequenceTimers: [], extraMarkup: "",
+    };
+    entry = {state, rafId: null, homeName: lineups.homeName, awayName: lineups.awayName, lastCursor: 0};
+    PITCH_RICH_ANIM_STATES.set(dotsGroup, entry);
+    const loop = () => {
+      if (!dotsGroup.isConnected) {
+        PITCH_RICH_ANIM_STATES.delete(dotsGroup);
+        return;
+      }
+      experimentalPaint(entry.state, dotsGroup, colors);
+      entry.rafId = requestAnimationFrame(loop);
+    };
+    entry.rafId = requestAnimationFrame(loop);
+  }
+
+  if (cursor <= 0 || !events.length) { entry.state.targets = {}; entry.lastCursor = 0; return; }
+  const e = events[Math.min(cursor, events.length) - 1];
+  if (!e.zone || !e.side) return;
+  const delta = cursor - entry.lastCursor;
+  if (delta === 1) {
+    pitchApplyEvent(entry.state, e);
+  } else {
+    pitchSnapToEvent(entry.state, e);
+  }
+  entry.lastCursor = cursor;
 }
 
 // Rebuilds a "Home X - Y Away" scoreline string (the exact format
@@ -2224,7 +2587,7 @@ function pacedEventReveal(eventsEl, events, startAt, delayMs, onComplete, onScor
       onScoreUpdate(s.home, s.away);
     }
     updateZoneBar(eventsEl, events, cursor);
-    updatePitchSvg(eventsEl, events, cursor, pitchLineups);
+    updatePitchSvgRich(eventsEl, events, cursor, pitchLineups);
   }
   function stop() {
     if (timer) { clearInterval(timer); timer = null; }
@@ -4926,6 +5289,707 @@ async function completeClassicMatch(matchId, sessionId) {
   } catch (e) {
     showError(resultsBox, `Could not grade this match: ${e.message || e}`);
   }
+}
+
+// -- Experimental "Animation test" mode (deneysel) -----------------------
+// A completely separate, no-team-building sandbox: a fixed Hall of Fame
+// Legends vs. 2026 World Rugby Dream Team match (`/api/experimental/
+// legends_vs_dreamteam`), used only to try a genuinely continuous
+// (lerp/`requestAnimationFrame`-driven) player-movement pitch animation
+// against, plus a few refined real-rugby set-piece shapes (a proper 3-row
+// scrum, front/middle/back lineout jumpers, and a visible 10m defensive
+// penalty retreat). Deliberately does NOT touch `computePlayerPositions`/
+// `updatePitchSvg`/`renderLiveMatchState`/any existing mode's entry
+// function - every existing pitch diagram keeps its current snap-to-event
+// behavior untouched. `pitchSvgHtml`/`pitchFrameSvg`/`playerDotMarkup`/
+// `ballDotMarkup`/`ballPosition`/`resolveTeamColors`/`tacticAdjustedOffset`/
+// `ATTACK_FORMATION`/`DEFENSE_FORMATION`/`QUICK_TAP_FORMATION`/
+// `POSTS_KICK_FORMATION`/`penaltyFormationKind`/`forcedPhaseVariants`/
+// `seededRandom01`/`clamp`/`ZONE_X`/`SIDE_Y` are all reused AS-IS (read-only)
+// from the existing system above - only genuinely new shapes get new tables.
+
+// A real 3-row scrum (front row tight; 2 locks bound directly behind/
+// between them; back row - 2 flankers either side + Number 8 at the very
+// base) - the generic open-play ATTACK_FORMATION above doesn't model this
+// at all (no "scrum" entry in its specialTable switch), so a penalty's own
+// "opt for a scrum instead of the kick" choice fell back to a generic
+// open-play shape; this gives it its own real one.
+const EXPERIMENTAL_SCRUM_FORMATION = {
+  "Loosehead Prop": {dx: -1, dy: -3}, "Hooker": {dx: -1, dy: 0}, "Tighthead Prop": {dx: -1, dy: 3},
+  "Lock (4)": {dx: -3, dy: -1.3}, "Lock (5)": {dx: -3, dy: 1.3},
+  "Blindside Flanker": {dx: -4.5, dy: -5}, "Openside Flanker": {dx: -4.5, dy: 5}, "Number 8": {dx: -5.5, dy: 0},
+  "Scrum-half": {dx: -2.5, dy: 2.2},
+  "Fly-half": {dx: -9, dy: -3},
+  "Inside Centre": {dx: -11, dy: -6}, "Outside Centre": {dx: -13.5, dy: 8},
+  "Left Wing": {dx: -14, dy: -34, farDy: -40}, "Right Wing": {dx: -14, dy: 34, farDy: 40},
+  "Fullback": {dx: -23, dy: 0.5},
+};
+// A lineout with real front/middle/back jumping options along the line
+// (props/hooker at the front near the throw, locks in the middle, back
+// row at the back) - the existing LINEOUT_FORMATION bunches every forward
+// within 1.5 units of each other; this spreads them into real thirds.
+// Forwards' `dy` here means "real distance from the true touchline,
+// moving infield" - `computeExperimentalPlayerPositions` anchors these 8
+// positions (see `SCRUM_PACK_POSITIONS` below) to the real touchline edge
+// for whichever side this lineout is actually on, instead of the generic
+// left/middle/right band center every other formation uses. The thrower
+// (hooker) genuinely stands AT the boundary (dy=0) - the user's own
+// complaint was exactly that this wasn't true before - with the rest of
+// the line spreading a realistic short distance infield, matching the
+// real front/middle/back jumper spread in law diagrams. Backs keep the
+// OLD band-center convention below (unaffected) - they don't literally
+// stand at the touchline in a real lineout, only the jump line itself does.
+const EXPERIMENTAL_LINEOUT_FORMATION = {
+  "Hooker": {dx: -1, dy: 0},
+  "Loosehead Prop": {dx: -1.2, dy: 2}, "Tighthead Prop": {dx: -1.2, dy: 2.8},
+  "Lock (4)": {dx: -1, dy: 5.2}, "Lock (5)": {dx: -1, dy: 6},
+  "Blindside Flanker": {dx: -1, dy: 8.3}, "Openside Flanker": {dx: -1, dy: 9},
+  "Number 8": {dx: -1, dy: 11.5},
+  "Scrum-half": {dx: -3, dy: -11},
+  "Fly-half": {dx: -9, dy: 0}, "Inside Centre": {dx: -11, dy: 0}, "Outside Centre": {dx: -13, dy: 0},
+  "Left Wing": {dx: -14, dy: -34, farDy: -40}, "Right Wing": {dx: -14, dy: 34, farDy: 40},
+  "Fullback": {dx: -20, dy: 0.5},
+};
+// A real, universal rugby law: whichever of the 3 penalty choices
+// (posts/touch/quick tap) the attacking side picks, the DEFENDING side
+// must retreat a full 10m from the mark. ~1.9 diagram units per metre of
+// real pitch length (see `ZONE_X`'s own derivation above), so 10m is ~19
+// units - applied as an extra retreat on top of the normal defensive shape
+// (the existing system has no such retreat at all: a penalty's
+// `specialTable` only ever applies to the attacking side, never the
+// defense, via `penaltyFormationKind`'s own `e.team !== teamName` check).
+const EXPERIMENTAL_PENALTY_RETREAT_DX = 19;
+
+function experimentalPenaltyAttacker(e, homeName, awayName) {
+  if (penaltyFormationKind(e, homeName)) return homeName;
+  if (penaltyFormationKind(e, awayName)) return awayName;
+  return null;
+}
+
+function computeExperimentalPlayerPositions(e, homeName, awayName, homeLineup, awayLineup, opts) {
+  const shapeScale = opts && opts.shapeScale !== undefined ? opts.shapeScale : 1;
+  const retreatScale = opts && opts.retreatScale !== undefined ? opts.retreatScale : 1;
+  const x0 = ZONE_X[e.zone] ?? 75;
+  const y0 = SIDE_Y[e.side] ?? 50;
+  const forced = forcedPhaseVariants(e.text);
+  const penaltyAttacker = experimentalPenaltyAttacker(e, homeName, awayName);
+  const positions = [];
+  for (const [lineup, teamName, isHome] of [[homeLineup, homeName, true], [awayLineup, awayName, false]]) {
+    const isNear = teamName === e.team;
+    const attackShape = (isHome ? e.home_attack_shape : e.away_attack_shape) ?? 0;
+    const defensiveStyle = (isHome ? e.home_defensive_style : e.away_defensive_style) ?? 0;
+    const kickTendency = (isHome ? e.home_kick_tendency : e.away_kick_tendency) ?? 0;
+    const penaltyKind = penaltyFormationKind(e, teamName);
+    const kickInfo = kickAttemptInfo(e);
+    let specialTable = penaltyKind === "touch" ? EXPERIMENTAL_LINEOUT_FORMATION
+      : penaltyKind === "quick_tap" ? QUICK_TAP_FORMATION
+      : penaltyKind === "posts" ? POSTS_KICK_FORMATION
+      : penaltyKind === "scrum" ? EXPERIMENTAL_SCRUM_FORMATION
+      // Same "waiting on the kick" shape for a conversion attempt - no
+      // `penaltyFormationKind` of its own (not a penalty), kicking team only.
+      : (kickInfo && e.team === teamName) ? POSTS_KICK_FORMATION
+      : null;
+    // A genuine scrum/lineout-origin drive (a knock-on, forward pass, or a
+    // kick to touch) is far more common than a penalty's own "opt for a
+    // scrum"/"kick to touch" choice above, but had NO special-formation
+    // table at all until now - both packs/both lineout lines really do
+    // form up for these too, not just the rarer penalty-choice case.
+    if (!specialTable) {
+      const text = e.text || "";
+      if (text.includes("scrum")) specialTable = EXPERIMENTAL_SCRUM_FORMATION;
+      else if (text.includes("lineout") || text.includes("kick to the corner")) specialTable = EXPERIMENTAL_LINEOUT_FORMATION;
+    }
+    const isPenaltyDefender = !!penaltyAttacker && penaltyAttacker !== teamName;
+    const variantSeed = `${e.minute}|${teamName}|${isNear ? "atk" : "def"}`;
+    let variant;
+    if (isNear) {
+      variant = (forced && forced.attack) || (seededRandom01(variantSeed) < 0.5 + attackShape * 0.3 ? "crash" : "wide");
+    } else {
+      variant = (forced && forced.defense) || (seededRandom01(variantSeed) < 0.5 + defensiveStyle * 0.3 ? "press" : "cover");
+    }
+    const xSign = isHome ? 1 : -1;
+    for (const slot of lineup) {
+      let dx, dy;
+      let yAnchor = y0;
+      if (specialTable) {
+        const offsets = specialTable[slot.position] || {dx: 0, dy: 0};
+        dx = offsets.dx * shapeScale;
+        dy = ((offsets.farDy !== undefined && !isNear) ? offsets.farDy : offsets.dy) * shapeScale;
+        // The real lineout jump line forms perpendicular to the touchline,
+        // thrower (hooker) right at the real boundary - anchor these 8
+        // forwards to the actual touchline edge for this event's real
+        // side, instead of the generic left/middle/right band center
+        // every other formation uses (see `EXPERIMENTAL_LINEOUT_FORMATION`'s
+        // own comment). Backs keep the ordinary band-center anchor below.
+        if (specialTable === EXPERIMENTAL_LINEOUT_FORMATION && SCRUM_PACK_POSITIONS.includes(slot.position)) {
+          yAnchor = e.side === "right" ? 98 : 2;
+          dy = dy * (e.side === "right" ? -1 : 1);
+        }
+      } else {
+        ({dx, dy} = tacticAdjustedOffset(slot.position, isNear, e.side, attackShape, defensiveStyle, kickTendency, variant));
+        const jx = (seededRandom01(`${variantSeed}|${slot.name}|x`) - 0.5) * 3;
+        const jy = (seededRandom01(`${variantSeed}|${slot.name}|y`) - 0.5) * 3;
+        dx += jx; dy += jy;
+        if (isPenaltyDefender) dx -= EXPERIMENTAL_PENALTY_RETREAT_DX * retreatScale;
+      }
+      positions.push({
+        name: slot.name, position: slot.position, isHome,
+        x: clamp(x0 + dx * xSign, 3, 147), y: clamp(yAnchor + dy, 2, 98),
+      });
+    }
+  }
+  return positions;
+}
+
+const EXPERIMENTAL_LERP_FACTOR = 0.08;
+const EXPERIMENTAL_EVENT_INTERVAL_MS = 1800;
+
+// Watching the first version of this animation (every dot sharing the
+// exact same EXPERIMENTAL_LERP_FACTOR, re-targeted at the exact same
+// instant) looked like a synchronized robot swarm, not 30 individual
+// athletes - confirmed by eye via screenshots, not just inferred from the
+// math: every dot's position shifted by an identical delta frame to frame.
+// Two small, deliberately understated fixes, not a full physics model:
+// (1) each dot keeps its OWN stable speed multiplier (a cheap deterministic
+// hash of its key, not re-randomized per frame, so a given player is
+// consistently a bit quicker/slower all match, like a real athlete's own
+// pace) instead of one constant for all 30 dots; (2) a tiny continuous
+// idle wobble so a dot waiting on its next target doesn't read as a frozen
+// statue between keyframes.
+function experimentalDotSpeedFactor(key) {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  // Spreads to roughly [0.058, 0.112] around the old flat 0.08 - enough to
+  // visibly break lockstep without any single dot looking erratically fast
+  // or sluggish.
+  return 0.058 + (h % 1000) / 1000 * 0.054;
+}
+
+function experimentalDotKey(isHome, position) {
+  return `${isHome ? "h" : "a"}|${position}`;
+}
+
+let experimentalAnimState = null;
+
+function stopExperimentalAnimation() {
+  if (!experimentalAnimState) return;
+  clearInterval(experimentalAnimState.eventTimer);
+  cancelAnimationFrame(experimentalAnimState.rafId);
+  for (const t of experimentalAnimState.sequenceTimers || []) clearTimeout(t);
+  experimentalAnimState = null;
+}
+
+// Real multi-keyframe sequences (match-engine-depth "Animation test" pass
+// 2): the old version computed ONE target position per revealed event and
+// let the continuous lerp in `experimentalPaint` glide straight to it -
+// which looks like sliding between two screenshots, not a real athlete's
+// movement, for anything more structured than open play. Recognized phase
+// types (try/penalty/lineout/scrum) now play a short SCRIPTED SEQUENCE of
+// 2-4 intermediate keyframes instead of one hop - still driven by the
+// exact same per-frame exponential lerp in `experimentalPaint` (each
+// keyframe just updates `state.targets` again partway through the event
+// gap), so a generic/unrecognized phase (the old behavior) is simply the
+// degenerate 1-keyframe case of this same engine, not a separate code path.
+function experimentalSequenceKind(e) {
+  const text = e.text || "";
+  if (kickAttemptInfo(e)) return "kick";
+  if (text.includes("TRY!")) return "try";
+  if (text.includes("Penalty against")) return "penalty";
+  if (text.includes("scrum")) return "scrum";
+  if (text.includes("lineout") || text.includes("kick to the corner")) return "lineout";
+  return "generic";
+}
+
+function experimentalMapFromPositions(positions) {
+  const map = {};
+  for (const p of positions) map[experimentalDotKey(p.isHome, p.position)] = {x: p.x, y: p.y};
+  return map;
+}
+
+function experimentalFindHeroName(text) {
+  const m = /TRY! ([^(]+) \(/.exec(text || "");
+  return m ? m[1].trim() : null;
+}
+
+function experimentalFindJumperName(text) {
+  const m = /([A-Za-zÀ-ÖØ-öø-ÿ'.\- ]+) climbs above everyone/.exec(text || "");
+  return m ? m[1].trim() : null;
+}
+
+// The real 8 forwards who physically bind into a scrum (the scrum-half
+// stands alongside but isn't part of the push itself) - used by the
+// "push" keyframe below to shunt the WHOLE bound contact area in one
+// real direction, not just nudge the ball on its own.
+const SCRUM_PACK_POSITIONS = [
+  "Loosehead Prop", "Hooker", "Tighthead Prop", "Lock (4)", "Lock (5)",
+  "Blindside Flanker", "Openside Flanker", "Number 8",
+];
+// A real, more pronounced push magnitude than the old ball-only +/-3 nudge
+// (which read as barely-there) - tuned to be clearly visible without
+// implying real metres-per-second physics.
+const SCRUM_PUSH_MAGNITUDE = 9;
+
+// A lineout jumper is physically lifted by the two forwards bound
+// immediately next to them in the line (front lifter + back lifter) - a
+// stylized, formation-derived approximation (this engine has no real
+// per-lifter identity data), not a simulated fact.
+const LINEOUT_LIFT_NEIGHBORS = {
+  "Hooker": ["Loosehead Prop", "Tighthead Prop"],
+  "Loosehead Prop": ["Hooker", "Lock (4)"],
+  "Tighthead Prop": ["Hooker", "Lock (4)"],
+  "Lock (4)": ["Loosehead Prop", "Tighthead Prop"],
+  "Lock (5)": ["Blindside Flanker", "Openside Flanker"],
+  "Blindside Flanker": ["Lock (5)", "Openside Flanker"],
+  "Openside Flanker": ["Lock (5)", "Blindside Flanker"],
+  "Number 8": ["Openside Flanker", "Blindside Flanker"],
+};
+
+// Builds one real keyframe per phase the engine actually simulated for
+// this drive (`CommentaryEvent.phases` - see its docstring in
+// `commentary.py`): a real carrier, a real tackler, the real zone/side
+// that phase advanced to. Shared by the generic/open-play case AND the
+// try sequence's own build-up (a try is just a drive whose phases ended
+// in a score, not a disconnected 3-keyframe shape of its own). Does NOT
+// include the drive's own final/closing keyframe - callers append that.
+function experimentalPhaseFrames(e, state) {
+  const {homeName, awayName, homeLineup, awayLineup} = state;
+  const frames = [];
+  for (const ph of e.phases) {
+    const synthetic = Object.assign({}, e, {
+      zone: ph.zone, side: ph.side, team: ph.attacking_team,
+      // A turnover phase genuinely flips who "has it" for formation
+      // purposes - the rest of e's own tactical-tendency fields
+      // (home/away attack shape etc.) stay real and unchanged.
+      text: ph.kind === "turnover" ? "" : (e.text || ""),
+    });
+    const snap = experimentalMapFromPositions(
+      computeExperimentalPlayerPositions(synthetic, homeName, awayName, homeLineup, awayLineup));
+    let ballAt = ballPosition(ph.zone, ph.side);
+    const carrierKey = ph.carrier_position
+      ? experimentalDotKey(ph.attacking_team === homeName, ph.carrier_position) : null;
+    const tacklerKey = ph.tackler_position
+      ? experimentalDotKey(ph.attacking_team !== homeName, ph.tackler_position) : null;
+    if (ph.kind === "wide_attempt") {
+      // A real wide/multi-pass phase (see `_credit_phase_continue`'s own
+      // `passes >= 4` classification) - nudge the ball further out toward
+      // the touchline than the carrier's own dot to suggest it was swung
+      // wide before being carried in, not just handed off on the spot.
+      const widen = ph.side === "left" ? -10 : ph.side === "right" ? 10 : 0;
+      ballAt = {x: ballAt.x, y: clamp(ballAt.y + widen, 2, 98)};
+    } else if (ph.kind === "turnover" && tacklerKey && snap[tacklerKey]) {
+      ballAt = snap[tacklerKey];
+    } else if (carrierKey && snap[carrierKey]) {
+      ballAt = snap[carrierKey];
+    }
+    snap.ball = ballAt;
+    // The defense visibly intervening: pull the real named tackler's dot
+    // a genuine step toward the carrier/ball at the moment of contact -
+    // on an ordinary tackle it's a partial close-in (contact, but the
+    // attack keeps the ball); on a turnover phase the defender fully
+    // arrives at the ball (they won it).
+    if (tacklerKey && snap[tacklerKey] && carrierKey && snap[carrierKey]) {
+      const tk = snap[tacklerKey];
+      const ck = snap[carrierKey];
+      const pull = ph.kind === "turnover" ? 1 : 0.55;
+      snap[tacklerKey] = {x: tk.x + (ck.x - tk.x) * pull, y: tk.y + (ck.y - tk.y) * pull};
+    }
+    frames.push({positions: snap, duration: ph.kind === "turnover" ? 360 : 300});
+  }
+  return frames;
+}
+
+// Builds the ordered `{positions, duration_ms}[]` keyframe list for one
+// revealed event - `positions` is a full dot-key -> {x,y} map (plus
+// "ball"), same shape `state.targets` already expects, so each keyframe is
+// just assigned straight into it as the sequence plays.
+function experimentalBuildFrames(kind, e, state) {
+  const {homeName, awayName, homeLineup, awayLineup} = state;
+  const ballFinal = ballPosition(e.zone, e.side);
+  const finalPositions = computeExperimentalPlayerPositions(e, homeName, awayName, homeLineup, awayLineup);
+  const finalMap = experimentalMapFromPositions(finalPositions);
+  finalMap.ball = ballFinal;
+
+  if (kind === "scrum") {
+    const turnover = /win the scrum against the head|win it against the head/.test(e.text || "");
+    // `e.team` is always whoever the engine actually credited this event
+    // to - the attacking side on a clean win, the DEFENDING side on a
+    // steal against the head (see `_resolve_scrum`'s own two `_event(...)`
+    // call sites) - so it's already the real winner either way. The
+    // put-in side (who actually fed it) is the other team only when a
+    // steal happened.
+    const winnerIsHome = e.team === homeName;
+    const putInIsHome = turnover ? !winnerIsHome : winnerIsHome;
+    const approach = experimentalMapFromPositions(
+      computeExperimentalPlayerPositions(e, homeName, awayName, homeLineup, awayLineup, {shapeScale: 0.25}));
+    approach.ball = approach[experimentalDotKey(putInIsHome, "Scrum-half")] || ballFinal;
+    const engage = experimentalMapFromPositions(
+      computeExperimentalPlayerPositions(e, homeName, awayName, homeLineup, awayLineup, {shapeScale: 1}));
+    const scrumHalfKey = experimentalDotKey(putInIsHome, "Scrum-half");
+    // The scrum-half still holds the ball at engagement - it hasn't been
+    // fed into the tunnel yet, so the ball stays at their own dot, not
+    // already parked in the middle of the pack.
+    engage.ball = engage[scrumHalfKey] || ballFinal;
+    const feed = Object.assign({}, engage);
+    feed.ball = ballFinal; // the real "feed in" moment - ball enters the tunnel
+    const push = Object.assign({}, engage);
+    const pushShift = (winnerIsHome ? 1 : -1) * SCRUM_PUSH_MAGNITUDE;
+    for (const posName of SCRUM_PACK_POSITIONS) {
+      for (const isHomeFlag of [true, false]) {
+        const key = experimentalDotKey(isHomeFlag, posName);
+        if (push[key]) push[key] = {x: clamp(push[key].x + pushShift, 3, 147), y: push[key].y};
+      }
+    }
+    push.ball = {x: clamp(ballFinal.x + pushShift, 3, 147), y: ballFinal.y};
+    return [
+      {positions: approach, duration: 380},
+      {positions: engage, duration: 380},
+      {positions: feed, duration: 300},
+      {positions: push, duration: 420},
+      {positions: finalMap, duration: 380},
+    ];
+  }
+
+  if (kind === "lineout") {
+    const approach = experimentalMapFromPositions(
+      computeExperimentalPlayerPositions(e, homeName, awayName, homeLineup, awayLineup, {shapeScale: 0.3}));
+    approach.ball = ballFinal;
+    const set = experimentalMapFromPositions(
+      computeExperimentalPlayerPositions(e, homeName, awayName, homeLineup, awayLineup, {shapeScale: 1}));
+    set.ball = ballFinal;
+    const jumperName = experimentalFindJumperName(e.text);
+    let jumperKey = null;
+    let jumperPosition = "Lock (4)";
+    let jumperIsHome = e.team === homeName;
+    if (jumperName) {
+      const hit = finalPositions.find(p => p.name === jumperName);
+      if (hit) {
+        jumperKey = experimentalDotKey(hit.isHome, hit.position);
+        jumperPosition = hit.position;
+        jumperIsHome = hit.isHome;
+      }
+    }
+    if (!jumperKey) {
+      jumperKey = experimentalDotKey(jumperIsHome, jumperPosition);
+    }
+    const leap = Object.assign({}, set);
+    const nudge = jumperIsHome ? -1.5 : 1.5;
+    if (leap[jumperKey]) {
+      leap[jumperKey] = {x: leap[jumperKey].x, y: leap[jumperKey].y + nudge};
+    }
+    // The lift: the two forwards bound either side of the jumper in the
+    // real line close in and nudge toward the jumper's own leap, so the
+    // "lifting" action reads as two players acting together, not one dot
+    // moving alone.
+    for (const lifterName of (LINEOUT_LIFT_NEIGHBORS[jumperPosition] || [])) {
+      const lifterKey = experimentalDotKey(jumperIsHome, lifterName);
+      const base = set[lifterKey];
+      if (base && leap[jumperKey]) {
+        leap[lifterKey] = {
+          x: base.x,
+          y: base.y + (leap[jumperKey].y - base.y) * 0.3 + nudge * 0.3,
+        };
+      }
+    }
+    return [
+      {positions: approach, duration: 420},
+      {positions: set, duration: 420},
+      {positions: leap, duration: 280},
+      {positions: finalMap, duration: 480},
+    ];
+  }
+
+  if (kind === "penalty") {
+    const cluster = experimentalMapFromPositions(
+      computeExperimentalPlayerPositions(e, homeName, awayName, homeLineup, awayLineup, {retreatScale: 0}));
+    cluster.ball = ballFinal;
+    const retreating = experimentalMapFromPositions(
+      computeExperimentalPlayerPositions(e, homeName, awayName, homeLineup, awayLineup, {retreatScale: 0.6}));
+    retreating.ball = ballFinal;
+    return [
+      {positions: cluster, duration: 380},
+      {positions: retreating, duration: 460},
+      {positions: finalMap, duration: 520},
+    ];
+  }
+
+  if (kind === "kick") {
+    // A conversion/penalty-goal attempt - the kicking team settles into the
+    // same static "waiting on the kick" shape `computeExperimentalPlayerPositions`
+    // already gives a `kickAttemptInfo` event (see that function), and the
+    // ball itself genuinely travels the real kick trajectory
+    // (`kickTrajectory`) to the real decided outcome - through the posts on
+    // a success, wide on a miss - never an invented new roll.
+    const info = kickAttemptInfo(e);
+    const traj = kickTrajectory(e, info);
+    const setup = Object.assign({}, finalMap);
+    setup.ball = traj.kick;
+    // Two flight waypoints (rise, then descend), not one - a single
+    // midpoint still reads as a near-instant hop once the generic per-
+    // frame lerp chases it; a real kick visibly rises then falls.
+    const rise = Object.assign({}, finalMap);
+    rise.ball = {
+      x: traj.kick.x + (traj.end.x - traj.kick.x) * 0.35,
+      y: traj.kick.y + (traj.end.y - traj.kick.y) * 0.35 - 7,
+    };
+    const fall = Object.assign({}, finalMap);
+    fall.ball = {
+      x: traj.kick.x + (traj.end.x - traj.kick.x) * 0.72,
+      y: traj.kick.y + (traj.end.y - traj.kick.y) * 0.72 - 4,
+    };
+    const rest = Object.assign({}, finalMap);
+    rest.ball = traj.end;
+    return [
+      {positions: setup, duration: 380},
+      {positions: rise, duration: 260},
+      {positions: fall, duration: 260},
+      {positions: rest, duration: 420},
+    ];
+  }
+
+  if (kind === "try") {
+    const heroName = experimentalFindHeroName(e.text);
+    const hero = heroName ? finalPositions.find(p => p.name === heroName) : null;
+    if (!hero) return [{positions: finalMap, duration: EXPERIMENTAL_EVENT_INTERVAL_MS}];
+    const heroKey = experimentalDotKey(hero.isHome, hero.position);
+    const backXSign = hero.isHome ? -1 : 1;
+    // `ballFinal` (from `ballPosition(e.zone, e.side)`) is NOT reliably the
+    // real try-line - `e.zone` is one of only 5 coarse buckets
+    // (home_tryline/home_22/midfield/away_22/away_tryline), and a real try
+    // can genuinely be credited while the drive's last recorded zone is
+    // still e.g. "away_22" (a break/counterattack try doesn't necessarily
+    // advance the zone bucket all the way to the tryline bucket before the
+    // engine scores it) - this was the actual root cause of some tries
+    // visibly stopping short of the endzone, confirmed by tracing real
+    // seeded matches. A try's real scoring line is simply whichever try
+    // line the SCORER's own team attacks - always `away_tryline` for a
+    // home scorer, `home_tryline` for an away scorer - independent of
+    // which zone bucket the engine happened to log for this drive. Pushed
+    // a further few units past that line into the real in-goal area (drawn
+    // by `pitchFrameSvg`, see `ZONE_X.home_tryline`/`away_tryline`) so the
+    // grounding keyframe visibly lands INSIDE the endzone, not merely on
+    // its boundary line - doesn't need to be centered in it, just inside,
+    // same bar `kickTrajectory`'s own central kicking target already
+    // reliably clears every time.
+    const inGoalDepth = 4;
+    const tryLineX = hero.isHome
+      ? clamp(ZONE_X.away_tryline + inGoalDepth, 2, 148)
+      : clamp(ZONE_X.home_tryline - inGoalDepth, 2, 148);
+    // The real build-up: every phase the engine actually simulated this
+    // drive through (passing/breaking/turnovers-that-didn't-happen),
+    // keeping all 30 players moving plausibly - not just the scorer's own
+    // dot hopping between 2 fixed points while everyone else stands still.
+    const buildup = (e.phases && e.phases.length) ? experimentalPhaseFrames(e, state) : [];
+    // `finalMap` alone would leave the other 29 dots frozen at the exact
+    // same spot across momentum/breaking/grounding (they only depend on
+    // `e.zone`, which doesn't change) - the original "only the
+    // ball-carrier moves" complaint. Shift the WHOLE scoring team back by
+    // the same amount the hero is (support runners arriving from a bit
+    // further back a moment earlier) and the defense back by a smaller
+    // fraction (chasing, not perfectly in sync) - a stylized but genuinely
+    // moving 30-player approximation, not just the hero's own dot.
+    function experimentalTrySupportShift(xOffset) {
+      const out = Object.assign({}, finalMap);
+      for (const key of Object.keys(finalMap)) {
+        if (key === "ball" || key === heroKey) continue;
+        const isHomeKey = key.startsWith("h|");
+        const factor = isHomeKey === hero.isHome ? 1 : 0.6;
+        out[key] = {x: clamp(finalMap[key].x + xOffset * factor, 3, 147), y: finalMap[key].y};
+      }
+      return out;
+    }
+    const momentum = experimentalTrySupportShift(backXSign * 14);
+    momentum[heroKey] = {x: clamp(tryLineX + backXSign * 14, 3, 147), y: hero.y};
+    momentum.ball = momentum[heroKey];
+    const breaking = experimentalTrySupportShift(backXSign * 6);
+    breaking[heroKey] = {x: clamp(tryLineX + backXSign * 6, 3, 147), y: hero.y};
+    breaking.ball = breaking[heroKey];
+    const grounding = Object.assign({}, finalMap);
+    grounding[heroKey] = {x: tryLineX, y: hero.y};
+    grounding.ball = {x: tryLineX, y: hero.y};
+    return [
+      ...buildup,
+      {positions: momentum, duration: 420},
+      {positions: breaking, duration: 420},
+      {positions: grounding, duration: 460},
+      {positions: grounding, duration: 400},
+    ];
+  }
+
+  // Generic/open-play drive, now grounded in the engine's own REAL
+  // per-phase data (`CommentaryEvent.phases` - see its docstring in
+  // `commentary.py`): rather than one flat hop to the drive's final
+  // outcome, build one real keyframe per phase the engine actually
+  // simulated - a real carrier, a real tackler, the real zone/side that
+  // phase advanced to (`_resolve_phase`'s own `_advance_zone`/
+  // `_advance_side` calls). This is what makes passing/defense-breaking/
+  // turnovers visible between named set-piece/try moments, not invented
+  // motion - every position below is the SAME `computeExperimentalPlayerPositions`
+  // formation heuristic already used everywhere else on this screen, just
+  // evaluated against each phase's own real zone/side/attacking-team
+  // instead of only the drive's last one.
+  if (e.phases && e.phases.length) {
+    const frames = experimentalPhaseFrames(e, state);
+    frames.push({positions: finalMap, duration: 420});
+    return frames;
+  }
+
+  return [{positions: finalMap, duration: EXPERIMENTAL_EVENT_INTERVAL_MS}];
+}
+
+function experimentalScheduleSequence(state, frames) {
+  for (const t of state.sequenceTimers || []) clearTimeout(t);
+  state.sequenceTimers = [];
+  let cumulative = 0;
+  for (const frame of frames) {
+    const timer = setTimeout(() => {
+      state.targets = Object.assign({}, state.targets, frame.positions);
+    }, cumulative);
+    state.sequenceTimers.push(timer);
+    cumulative += frame.duration;
+  }
+}
+
+function experimentalApplyEvent(state, e) {
+  if (!e.zone || !e.side) return;
+  const kind = experimentalSequenceKind(e);
+  const frames = experimentalBuildFrames(kind, e, state);
+  experimentalScheduleSequence(state, frames);
+  const textEl = document.getElementById("experimental-3d-event-text");
+  if (textEl) textEl.textContent = `${e.minute}' - ${e.text || ""}`;
+}
+
+// Instant, non-sequenced placement - only used to seed the very first
+// revealed event before the match "starts" (nothing to animate from yet).
+function experimentalSnapToEvent(state, e) {
+  if (!e.zone || !e.side) return;
+  const positions = computeExperimentalPlayerPositions(e, state.homeName, state.awayName, state.homeLineup, state.awayLineup);
+  state.targets = experimentalMapFromPositions(positions);
+  state.targets.ball = ballPosition(e.zone, e.side);
+  const textEl = document.getElementById("experimental-3d-event-text");
+  if (textEl) textEl.textContent = `${e.minute}' - ${e.text || ""}`;
+}
+
+function experimentalPaint(state, dotsGroup, colors) {
+  if (!state.speedFactors) state.speedFactors = {};
+  const now = (typeof performance !== "undefined" ? performance.now() : Date.now());
+  for (const key of Object.keys(state.targets)) {
+    const tgt = state.targets[key];
+    const cur = state.current[key] || (state.current[key] = {x: tgt.x, y: tgt.y});
+    const factor = key === "ball"
+      ? EXPERIMENTAL_LERP_FACTOR
+      : (state.speedFactors[key] || (state.speedFactors[key] = experimentalDotSpeedFactor(key)));
+    cur.x += (tgt.x - cur.x) * factor;
+    cur.y += (tgt.y - cur.y) * factor;
+  }
+  if (!dotsGroup) return;
+  const playersHtml = state.dots.map(d => {
+    const key = experimentalDotKey(d.isHome, d.position);
+    const pos = state.current[key];
+    if (!pos) return "";
+    // A small, slow, per-player idle wobble (distinct phase/amplitude per
+    // dot, derived the same deterministic way as the speed factor) so a
+    // player not currently chasing a new target still reads as a standing,
+    // breathing athlete rather than a frozen marker - kept tiny on purpose,
+    // this is flavor, not movement data.
+    const wobbleSeed = experimentalDotSpeedFactor(key + "|wobble");
+    const wx = Math.sin(now / 900 + wobbleSeed * 40) * 0.12;
+    const wy = Math.cos(now / 1100 + wobbleSeed * 40) * 0.12;
+    return playerDotMarkup({name: d.name, position: d.position, isHome: d.isHome, x: pos.x + wx, y: pos.y + wy}, colors);
+  }).join("");
+  const ballPos = state.current.ball;
+  // `extraMarkup` is a small, static (non-animated) decoration tied to the
+  // CURRENT event - today only the dashed kick-trajectory line (see
+  // `pitchApplyEvent`/`pitchSnapToEvent` below, used by the main app's
+  // shared live-match pitch). The experimental screen never sets this
+  // field, so it's always `undefined` there and this is a true no-op for
+  // that screen - same single paint function, no behavior change for it.
+  dotsGroup.innerHTML = playersHtml + (ballPos ? ballDotMarkup(ballPos) : "") + (state.extraMarkup || "");
+}
+
+function renderExperimentalMatch(data) {
+  stopExperimentalAnimation();
+  const area = document.getElementById("experimental-3d-area");
+  const colors = resolveTeamColors(data.home_name, data.away_name);
+  area.innerHTML = `
+    <p><strong>${data.scoreline}</strong></p>
+    <p class="muted" id="experimental-3d-event-text"></p>
+    ${pitchSvgHtml("experimental-3d-pitch")}`;
+  const dotsGroup = document.getElementById("experimental-3d-pitch-dots");
+
+  const state = {
+    homeName: data.home_name, awayName: data.away_name,
+    homeLineup: data.home_lineup, awayLineup: data.away_lineup,
+    dots: [
+      ...data.home_lineup.map(slot => ({isHome: true, position: slot.position, name: slot.name})),
+      ...data.away_lineup.map(slot => ({isHome: false, position: slot.position, name: slot.name})),
+    ],
+    events: (data.events || []).filter(e => e.zone && e.side),
+    cursor: 0,
+    current: {}, targets: {},
+    eventTimer: null, rafId: null, sequenceTimers: [],
+  };
+  experimentalAnimState = state;
+
+  if (state.events.length) {
+    experimentalSnapToEvent(state, state.events[0]);
+    for (const key of Object.keys(state.targets)) {
+      state.current[key] = {x: state.targets[key].x, y: state.targets[key].y};
+    }
+    state.cursor = 1;
+  }
+
+  state.eventTimer = setInterval(() => {
+    if (state.cursor >= state.events.length) {
+      clearInterval(state.eventTimer);
+      return;
+    }
+    experimentalApplyEvent(state, state.events[state.cursor]);
+    state.cursor++;
+  }, EXPERIMENTAL_EVENT_INTERVAL_MS);
+
+  const loop = () => {
+    experimentalPaint(state, dotsGroup, colors);
+    state.rafId = requestAnimationFrame(loop);
+  };
+  loop();
+}
+
+async function startExperimentalMatch() {
+  const area = document.getElementById("experimental-3d-area");
+  document.getElementById("experimental-3d-restart-btn").textContent = "Restart test match";
+  area.innerHTML = `<p class="muted">Running the test match...</p>`;
+  try {
+    const data = await api("/api/experimental/legends_vs_dreamteam", {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({}),
+    });
+    renderExperimentalMatch(data);
+  } catch (e) {
+    showError(area, "Error: " + (e.message || e));
+  }
+}
+
+async function startExperimentalLiveMatch() {
+  const box = document.getElementById("experimental-3d-live-area");
+  document.getElementById("experimental-3d-live-report").innerHTML = "";
+  box.innerHTML = `<p class="muted">Starting the live-controlled match...</p>`;
+  try {
+    const state = await api("/api/experimental/legends_vs_dreamteam/live/start", {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({}),
+    });
+    renderLiveMatchState(state, null, "experimental-3d-live-area", undefined, "experimental-3d-live-report", true);
+  } catch (e) {
+    showError(box, "Error: " + (e.message || e));
+  }
+}
+
+async function enterExperimental3dMode() {
+  navTo("screen-experimental-3d", "Animation test", () => showScreen("screen-experimental-3d"));
+  const restartBtn = document.getElementById("experimental-3d-restart-btn");
+  restartBtn.textContent = "Start test match";
+  restartBtn.onclick = startExperimentalMatch;
+  document.getElementById("experimental-3d-live-restart-btn").onclick = startExperimentalLiveMatch;
+  document.getElementById("experimental-3d-area").innerHTML =
+    `<p class="muted">Click "Start test match" above to run the dot-animation test.</p>`;
 }
 
 boot();

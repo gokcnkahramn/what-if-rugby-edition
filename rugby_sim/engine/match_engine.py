@@ -90,7 +90,7 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from ..models.team import Team, Lineup, SquadSlot
 from ..models.position import Position, BACKS, FORWARDS, CATEGORY_POSITION_GROUPS, POSITION_PROFILES
@@ -207,6 +207,37 @@ MAX_SUBSTITUTIONS = 8
 # chance the way the old single-roll model structurally had to.
 MAX_PHASES_PER_DRIVE = 6
 PHASE_TRY_RAMP: Dict[int, float] = {1: 0.3, 2: 0.7}
+
+# -- Try-probability edge sensitivity (calibration chapter 3) --------------
+# How strongly the attack/defense `edge` (roughly [-1, 1]) moves a single
+# phase's base try probability, before the zone multiplier/phase ramp above
+# are applied. Extracted into `_try_probability` (and these named constants)
+# specifically so this curve can be cleanly monkeypatched/A-B tested against
+# this project's real 90-match calibration set (`scripts/calibrate_ratings_broad.py`)
+# instead of only ever being guessed at inline.
+#
+# A steeper, logistic-inspired coefficient (0.16, informed by real external
+# research - ELOR, Thuillier 2019: real rugby Test outcomes roughly fit a
+# standard Elo-logistic rating-gap curve once home advantage is backed out)
+# was A/B tested against this baseline (0.10) on the full 90-match/15-seed
+# broad calibration, same methodology both numbers below come from: baseline
+# 42/90 (46.7%) modal-winner accuracy, strong-call vs. close-call confidence
+# gap +12.4pp, margin MAE 14.5, draw rate 1.78%; steeper (0.16) 48/90 (53.3%)
+# accuracy, confidence gap -2.7pp (strong calls 52.1%, close calls 54.8%),
+# margin MAE 14.2, draw rate 1.56%. A genuine, honestly-reported TRADE-OFF,
+# not a clean win: the steeper curve raised overall accuracy and lowered
+# margin error, but REVERSED the confidence-gap signal (strong calls went
+# from meaningfully more trustworthy than close calls to slightly LESS
+# trustworthy) - the exact diagnostic this whole calibration investigation
+# exists to fix. Since that confidence-correctness relationship was the
+# specific problem under investigation, trading it away for a different
+# metric's improvement was not adopted; 0.10/0.11 stay the real, measured
+# baseline. See README.md's "Calibration and rating sanity checks" section
+# for the full writeup.
+TRY_EDGE_BASE = 0.11
+TRY_EDGE_COEFFICIENT = 0.10
+TRY_EDGE_MIN = 0.02
+TRY_EDGE_MAX = 0.45
 
 # -- Set-piece origin (Phase 5 of the match-engine-depth arc) --------------
 # Every drive used to run the SAME scrum-penalty/lineout-turnover check,
@@ -447,12 +478,32 @@ TACTIC_CHOICES: Dict[str, Dict[str, float]] = {
 KICK_STYLE_CHOICES = ("grubber", "chip", "cross_field", "box_kick")
 KICK_STYLE_BOOST = 1.6
 
+# A manager's "favor this player" choice - one named starter per team who
+# should get the ball more often. Same single chokepoint every other
+# ball-carrier pick already goes through (`_pick_try_scorer`, reused for
+# both an actual try-scoring pick AND every "continue" phase's carrier -
+# see that method's own docstring), nudged with one bounded, additive
+# weight bump - comparable in magnitude to the existing +25 backs bonus
+# and +20 side-matching-wing bonus already in that same formula, so a
+# favored player gets the ball noticeably more without it becoming a
+# guarantee (their own `attack` rating/position fit still matters - a
+# manager can't force a poor option to always happen, same principle
+# `KICK_STYLE_BOOST`'s own comment states for kick-type preference).
+FAVORED_PLAYER_WEIGHT_BOOST = 35
+
 # The real choices a decision-team manager can make for a just-awarded
 # penalty (see `MatchEngine.resolve_pending_decision`). "posts" is only
 # ever a valid choice when `_pending_penalty["can_go_for_posts"]` is True
 # (own-22/own-tryline penalties stay realism-gated, see
 # `_apply_penalty_decision`) - webapp.py validates against this list.
-PENALTY_CHOICES = ("posts", "touch", "quick_tap")
+# "scrum" (take a scrum instead of the kick) is real, current World Rugby
+# law (20.3/20.4 - confirmed live via worldrugby.org's own law-change
+# pages: this option was removed from FREE KICKS on 1 July 2024, but stays
+# available for an actual PENALTY) - always offered, not zone-gated like
+# "posts", since a real team can elect a scrum from anywhere a penalty is
+# awarded (most commonly used for a scrum-dominant pack to go for a
+# territorial/pushover advantage rather than 3 cheap points).
+PENALTY_CHOICES = ("posts", "touch", "quick_tap", "scrum")
 
 # -- Per-match player form ("günün formu") ---------------------------------
 # A real FIFA/PES-style concept this engine had no equivalent of at all:
@@ -669,9 +720,15 @@ class PlayerMatchStats:
         tries/kicks split), with carrying/tackling/turnover involvement
         contributing a smaller, genuine amount - so a non-scoring prop who
         put in a heavy shift can still post a real, non-zero number,
-        instead of "performance" meaning only "did you score"."""
+        instead of "performance" meaning only "did you score". Goal-kicking
+        points (conversions/penalties/drop goals) are weighted deliberately
+        lower than a try - being the one designated kicker who routinely
+        slots routine shots shouldn't alone outweigh a real game-breaking
+        act or a heavy tackling/carrying shift (this was previously
+        inflating whichever player held the kicking job, almost always the
+        fly-half, regardless of their actual game impact that day)."""
         return (
-            self.tries * 10 + self.conversions * 3 + self.penalty_goals * 5 + self.drop_goals * 5
+            self.tries * 10 + self.conversions * 1 + self.penalty_goals * 2 + self.drop_goals * 3
             + self.carries * 0.5 + self.metres_gained * 0.2 + self.defenders_beaten * 1.0
             + self.tackles_made * 1.0 - self.tackles_missed * 0.5 + self.turnovers_won * 2.0
         )
@@ -683,9 +740,11 @@ class PlayerMatchStats:
     @property
     def pom_score(self) -> float:
         """Heuristic Player-of-the-Match score - points scored, weighted
-        slightly in favour of tries over the boot. Not an official award,
+        heavily in favour of tries over the boot (routine kicking shouldn't
+        alone make someone Player of the Match - see `performance_score`'s
+        own docstring for why this was re-tuned). Not an official award,
         just a read of what already happened in the match."""
-        return self.tries * 6 + self.conversions * 2 + self.penalty_goals * 3 + self.drop_goals * 3
+        return self.tries * 8 + self.conversions * 1 + self.penalty_goals * 2 + self.drop_goals * 3
 
 
 @dataclass
@@ -803,7 +862,8 @@ class MatchEngine:
                  home_advantage: bool = False, decide_winner: bool = False,
                  tactics: Optional[Dict[str, Dict[str, str]]] = None,
                  decision_teams: Optional[Iterable[str]] = None,
-                 team_legacy_rating: Optional[Dict[str, float]] = None):
+                 team_legacy_rating: Optional[Dict[str, float]] = None,
+                 favored_players: Optional[Dict[str, str]] = None):
         """`tactics`, if given, lets a manager pick a real tactical stance
         for one or both sides instead of leaving it purely attribute-
         derived - keyed by team NAME, each a dict with up to 3 keys
@@ -857,9 +917,19 @@ class MatchEngine:
         to False: every existing caller that doesn't explicitly opt in (a
         single friendly, draft mode, a round-robin/pool-stage fixture) is
         completely unaffected and can still end in a genuine draw exactly
-        as before this flag existed."""
+        as before this flag existed.
+
+        `favored_players`, if given, maps team NAME -> one real player name
+        on that team's own starting squad who should get the ball more
+        often (see `FAVORED_PLAYER_WEIGHT_BOOST`/`_pick_try_scorer`). A
+        team not listed, or a name that doesn't match anyone on that
+        team's own active squad, is a no-op - the exact pre-existing
+        weighted pick, unchanged. This is purely an additive nudge to one
+        existing formula, never a guarantee a named player scores/carries
+        every time."""
         self.home = home
         self.away = away
+        self._favored_players: Dict[str, str] = dict(favored_players or {})
         self.home_advantage = home_advantage
         self.team_legacy_rating = team_legacy_rating
         self.decide_winner = decide_winner
@@ -891,6 +961,7 @@ class MatchEngine:
         # regardless of which position actually left the field.
         self._sent_off_positions: Dict[str, List[Position]] = {home.name: [], away.name: []}
         self._active: Dict[str, Dict[Position, SquadSlot]] = {}
+        self._match_kicker: Dict[str, Player] = {}  # one designated kicker per team, picked once at start() - see `_best_kicker`
         self._bench: Dict[str, List] = {}
         self._subs_used: Dict[str, int] = {home.name: 0, away.name: 0}
         self._player_stats: Dict[tuple, PlayerMatchStats] = {}  # keyed by (team_name, id(player))
@@ -1074,6 +1145,9 @@ class MatchEngine:
                 self._stamina[id(p)] = self._initial_condition.get(id(p), 100.0)
                 self._player_form[id(p)] = self._roll_form_level()
 
+        for team in (self.home, self.away):
+            self._match_kicker[team.name] = self._pick_match_kicker(team)
+
         self.result = MatchResult(
             home=self.home, away=self.away,
             home_advantage_for=self.home.name if self.home_advantage else None,
@@ -1084,6 +1158,13 @@ class MatchEngine:
         self._territory_ticks = {self.home.name: 0, self.away.name: 0}
         self._zone = Zone.MIDFIELD
         self._side = Side.MIDDLE
+        # Real, already-simulated per-phase detail for the CURRENT drive -
+        # see `CommentaryEvent.phases`'s own comment. Reset at the top of
+        # every `_resolve_drive` call, appended to by `_resolve_phase` on
+        # each "continue"/breakdown-turnover phase, and attached to
+        # whichever event `_event()` builds next (the drive's decisive
+        # outcome) - pure observability, no new rolls.
+        self._drive_phases: List[Dict[str, Any]] = []
         self._started = True
 
     def _advance_one_drive(self) -> None:
@@ -1261,6 +1342,7 @@ class MatchEngine:
         `Side.MIDDLE` nobody gets this bump, so the distribution matches
         exactly what it was before `Side` existed."""
         side_bonus_position = {Side.LEFT: Position.LEFT_WING, Side.RIGHT: Position.RIGHT_WING}.get(self._side)
+        favored_name = self._favored_players.get(team.name)
         slots = list(self._active[team.name].values())
         weights = []
         for slot in slots:
@@ -1268,6 +1350,8 @@ class MatchEngine:
             weight = attack + (25 if slot.position in BACKS else 0)
             if slot.position == side_bonus_position:
                 weight += 20
+            if favored_name is not None and slot.player.name == favored_name:
+                weight += FAVORED_PLAYER_WEIGHT_BOOST
             weights.append(max(weight, 1))
         return self.rng.choices(slots, weights=weights, k=1)[0].player
 
@@ -1790,6 +1874,7 @@ class MatchEngine:
         individual ruck/tackle/carry exchanges - for the open-play part of
         the drive. See `MAX_PHASES_PER_DRIVE`'s comment for why this
         replaced the old "one roll decides the whole drive" model."""
+        self._drive_phases = []
         stats_a = result.stats[attacking.name]
         stats_a.possessions += 1
 
@@ -1958,6 +2043,17 @@ class MatchEngine:
         # claimed real rugby law.
         result.events.append(self._event(minute, attacking, f"{attacking.name} work through the phases but {defending.name}'s defense holds firm.", result))
 
+    def _try_probability(self, edge: float, phase_num: int) -> float:
+        """Base per-phase try probability from the attack/defense `edge`,
+        before `ZONE_TRY_MULTIPLIER` is applied - a single, named,
+        monkeypatchable method (see `TRY_EDGE_*` constants' own comment)
+        rather than an inline formula, so a candidate steeper/shallower
+        rating-gap sensitivity can be A/B tested against this project's real
+        calibration set instead of only ever being guessed at."""
+        return self._clamp(
+            TRY_EDGE_BASE + edge * TRY_EDGE_COEFFICIENT, TRY_EDGE_MIN, TRY_EDGE_MAX
+        ) * PHASE_TRY_RAMP.get(phase_num, 1.0)
+
     def _resolve_phase(
         self, attacking: Team, defending: Team, phase_num: int, minute: int, result: MatchResult,
         *, edge: float, handling_rating: float,
@@ -2008,7 +2104,7 @@ class MatchEngine:
         period_factor = self._period_caution_factor(minute)
         individual_break_factor = backs_heavy_factor * pressure_factor * period_factor
 
-        p_try = self._clamp(0.11 + edge * 0.10, 0.02, 0.45) * PHASE_TRY_RAMP.get(phase_num, 1.0)
+        p_try = self._try_probability(edge, phase_num)
 
         # Zone: advance/hold/retreat the ball one step along the pitch
         # (reusing the attack/tackling edge already computed for this
@@ -2266,6 +2362,18 @@ class MatchEngine:
             ))
             self._credit_defensive_phase_win(defending, missed=True)
             self._record_defensive_intervention(result, defending, zone_rel)
+            self._drive_phases.append({
+                "phase_num": phase_num,
+                "kind": "turnover",
+                "zone": self._zone.value,
+                "side": self._side.value,
+                "attacking_team": attacking.name,
+                "carrier": None,
+                "carrier_position": None,
+                "tackler": jackal_flanker.name if jackal_flanker is not None else None,
+                "tackler_position": self._position_of(defending, jackal_flanker),
+                "metres": 0,
+            })
             return "turnover"
         if take(p_pen_conceded_by_atk):
             slice_position = (roll - (cumulative - p_pen_conceded_by_atk)) / p_pen_conceded_by_atk
@@ -2371,8 +2479,23 @@ class MatchEngine:
         # meaningful event" convention the event log already followed
         # before phases existed) - but a real, phase-by-phase stats
         # byproduct: the attack carried it up, the defense made the
-        # tackle, the attack won the ruck and keeps the ball.
-        self._credit_phase_continue(attacking, defending, result, edge)
+        # tackle, the attack won the ruck and keeps the ball. Also recorded
+        # as a real per-phase sub-event (see `CommentaryEvent.phases`) so a
+        # frontend can show the real pass/carry/tackle, not just the
+        # drive's eventual outcome.
+        phase_info = self._credit_phase_continue(attacking, defending, result, edge)
+        self._drive_phases.append({
+            "phase_num": phase_num,
+            "kind": phase_info["kind"],
+            "zone": self._zone.value,
+            "side": self._side.value,
+            "attacking_team": attacking.name,
+            "carrier": phase_info["carrier"],
+            "carrier_position": phase_info["carrier_position"],
+            "tackler": phase_info["tackler"],
+            "tackler_position": phase_info["tackler_position"],
+            "metres": phase_info["metres"],
+        })
         return "continue"
 
     def _apply_phase_involvement_stamina(self, player: Player) -> None:
@@ -2385,11 +2508,14 @@ class MatchEngine:
         current = self._stamina.get(key, 100.0)
         self._stamina[key] = max(STAMINA_FLOOR, current - PHASE_INVOLVEMENT_STAMINA_COST)
 
-    def _credit_phase_continue(self, attacking: Team, defending: Team, result: MatchResult, edge: float) -> None:
+    def _credit_phase_continue(self, attacking: Team, defending: Team, result: MatchResult, edge: float) -> Dict[str, Any]:
         """Stats credited on a "continue" phase only - see `TeamMatchStats`'
         own comment on these fields for why nothing is credited on a
         scoring/turnover/error phase instead (those already have their own,
-        longer-standing stat fields)."""
+        longer-standing stat fields). Returns a plain dict of exactly the
+        real values just credited (carrier/tackler identity, metres, a
+        `kind` tag) - pure observability for `CommentaryEvent.phases`, not
+        a new computation."""
         stats_a = result.stats[attacking.name]
         stats_d = result.stats[defending.name]
         carrier = self._pick_try_scorer(attacking)
@@ -2398,7 +2524,8 @@ class MatchEngine:
         stats_a.metres_gained += metres
         stats_a.rucks_won += 1
         shape = self._attack_shape_tendency(attacking)  # [-1, 1], +1 = fully backs-heavy
-        stats_a.passes += round(self._clamp(PASSES_PER_PHASE_BASE + shape * PASSES_PER_PHASE_SHAPE_SWING, 1, 6))
+        passes = round(self._clamp(PASSES_PER_PHASE_BASE + shape * PASSES_PER_PHASE_SHAPE_SWING, 1, 6))
+        stats_a.passes += passes
         self._credit(attacking, carrier, carries=1, metres_gained=metres)
         self._apply_phase_involvement_stamina(carrier)
 
@@ -2407,7 +2534,8 @@ class MatchEngine:
         # documented-threshold convention this file already uses elsewhere
         # (e.g. the concussion severity re-roll) rather than a separate
         # invented roll.
-        if metres >= DEFENDERS_BEATEN_METRES_THRESHOLD:
+        beat_defender = metres >= DEFENDERS_BEATEN_METRES_THRESHOLD
+        if beat_defender:
             stats_a.defenders_beaten += 1
             self._credit(attacking, carrier, defenders_beaten=1)
 
@@ -2416,6 +2544,28 @@ class MatchEngine:
         if tackler is not None:
             self._credit(defending, tackler, tackles_made=1)
             self._apply_phase_involvement_stamina(tackler)
+
+        # `kind`: a real, already-decided classification of this exact
+        # phase, reusing values already computed above (no new signal) -
+        # `passes >= 4` (a real wide, multi-pass-chain phase, per the same
+        # `shape`-derived pass count credited to `stats_a.passes`) tags it
+        # "wide_attempt" for the frontend's animation, "break_attempt" when
+        # this carry genuinely beat a defender (the same threshold already
+        # used for `defenders_beaten`), else a plain "carry".
+        if beat_defender:
+            kind = "break_attempt"
+        elif passes >= 4:
+            kind = "wide_attempt"
+        else:
+            kind = "carry"
+        return {
+            "kind": kind,
+            "carrier": carrier.name,
+            "carrier_position": self._position_of(attacking, carrier),
+            "tackler": tackler.name if tackler is not None else None,
+            "tackler_position": self._position_of(defending, tackler),
+            "metres": metres,
+        }
 
     def _record_defensive_intervention(self, result: MatchResult, defending: Team, zone_rel: str) -> None:
         """See `MatchResult.defensive_zone_interventions`'s own comment -
@@ -2445,6 +2595,17 @@ class MatchEngine:
     def _pick_defender(self, team: Team) -> Optional[Player]:
         slots = list(self._active[team.name].values())
         return self.rng.choice(slots).player if slots else None
+
+    def _position_of(self, team: Team, player: Optional[Player]) -> Optional[str]:
+        """Real position lookup for `CommentaryEvent.phases`'s per-phase
+        carrier/tackler records - a plain read of `self._active`'s own
+        slot mapping, no new state."""
+        if player is None:
+            return None
+        for position, slot in self._active[team.name].items():
+            if slot.player is player:
+                return position.value
+        return None
 
     _SCRUM_POSITIONS = (Position.LOOSEHEAD_PROP, Position.HOOKER, Position.TIGHTHEAD_PROP)
 
@@ -2694,12 +2855,41 @@ class MatchEngine:
         for how well that already-chosen individual performs today."""
         return self._clamp(raw_value + self._form_level(player) * PLAYER_FORM_RATING_DELTA, 1, 100)
 
-    def _best_kicker(self, team: Team):
-        best_slot = max(
-            self._active[team.name].values(),
-            key=lambda slot: slot.player.attributes.goal_kicking,
-        )
-        return best_slot.player
+    def _pick_match_kicker(self, team: Team) -> Player:
+        """Picks this match's designated goal-kicker for `team` - weighted
+        toward the highest `goal_kicking` candidates (squared, so a clear
+        gap still almost always goes to the best option) rather than
+        strictly deterministic. Real squads sometimes carry a genuine
+        second kicking option (e.g. a fullback alongside the fly-half) -
+        this lets that realistic variation show up instead of mechanically
+        funnelling every conversion/penalty/drop-goal of every match onto
+        the exact same single position, which was inflating that one
+        player's Player-of-the-Match/performance-score standing purely for
+        holding the kicking job, not for any distinguishing in-game act.
+        Candidates are scoped to the real kicking-eligible position group
+        (scrum-half/fly-half/fullback) - a prop never takes kicks, no
+        matter how the random weighting lands."""
+        kicking_group = CATEGORY_POSITION_GROUPS.get("kicking", set())
+        eligible = [
+            slot for slot in self._active[team.name].values()
+            if slot.position in kicking_group
+        ] or list(self._active[team.name].values())
+        slots = sorted(eligible, key=lambda slot: slot.player.attributes.goal_kicking, reverse=True)
+        candidates = slots[:3]
+        weights = [max(slot.player.attributes.goal_kicking, 1.0) ** 2 for slot in candidates]
+        return self.rng.choices(candidates, weights=weights, k=1)[0].player
+
+    def _best_kicker(self, team: Team) -> Player:
+        """Returns this match's designated kicker (picked once by
+        `_pick_match_kicker` at `start()` and reused all match for
+        consistency), re-picking only if that player is no longer on the
+        field (substituted/injured/sent off)."""
+        cached = self._match_kicker.get(team.name)
+        if cached is not None and any(slot.player is cached for slot in self._active[team.name].values()):
+            return cached
+        chosen = self._pick_match_kicker(team)
+        self._match_kicker[team.name] = chosen
+        return chosen
 
     def _kick_success_probability(self, goal_kicking: float) -> float:
         """Converts a goal-kicking attribute (1-100) into a single
@@ -2851,7 +3041,7 @@ class MatchEngine:
         """Resolves what happens with an already-awarded penalty - either
         the AI's own auto-pick (`choice=None`, the exact pre-existing
         behavior) or a decision-team manager's explicit choice
-        (`"posts"`/`"touch"`/`"quick_tap"`, see `TACTIC_CHOICES`'s sibling
+        (`"posts"`/`"touch"`/`"quick_tap"`/`"scrum"`, see `TACTIC_CHOICES`'s sibling
         constant `PENALTY_CHOICES` and `resolve_pending_decision`)."""
         kicker = self._best_kicker(attacking)
         if choice == "quick_tap":
@@ -2859,6 +3049,41 @@ class MatchEngine:
                 minute, attacking,
                 f"{attacking.name} take a quick tap penalty and keep the ball alive instead of kicking.", result,
             ))
+            return
+        if choice == "scrum":
+            # Real World Rugby law 20.3/20.4 - a team can elect a scrum
+            # instead of a kick (see `PENALTY_CHOICES`'s own comment). No
+            # points here (same "ball stays alive, no score" shape as
+            # quick_tap/touch) - the attacking team gets their own put-in,
+            # resolved with the exact same scrum-edge formula/stat/event
+            # conventions `_resolve_scrum` already uses for every other
+            # scrum (own put-in only, see that method's own comment on why
+            # only the attacking side's `scrums_contested` increments).
+            defending = self.away if attacking is self.home else self.home
+            scrum_atk = self._team_sub_rating(attacking, "scrum")
+            scrum_def = self._team_sub_rating(defending, "scrum")
+            result.stats[attacking.name].scrums_contested += 1
+            scrum_edge = (scrum_atk - scrum_def) / 100
+            p_scrum_turnover = self._clamp(0.01 - scrum_edge * 0.02, 0.002, 0.05)
+            if self.rng.random() < p_scrum_turnover:
+                result.stats[defending.name].scrums_won += 1
+                result.stats[defending.name].turnovers_won += 1
+                result.stats[attacking.name].turnovers_conceded += 1
+                loser = self._weakest_scrum_player(attacking)
+                winner = self._strongest_scrum_player(defending)
+                loser_text = f" - {loser.name} outscrummaged" if loser else ""
+                winner_text = f" by {winner.name}" if winner else ""
+                result.events.append(self._event(
+                    minute, defending,
+                    f"{attacking.name} opt for a scrum instead of the kick, but {defending.name} win it against the "
+                    f"head{winner_text}{loser_text}.", result,
+                ))
+            else:
+                result.stats[attacking.name].scrums_won += 1
+                result.events.append(self._event(
+                    minute, attacking,
+                    f"{attacking.name} opt for a scrum instead of the kick - a clean, dominant put-in.", result,
+                ))
             return
         # Zone-gated now (closes `MATCH_ENGINE_MODEL.md` item 3's previously
         # open "deep territory heuristics omitted for simplicity" gap, same
@@ -2905,7 +3130,7 @@ class MatchEngine:
 
     def resolve_pending_decision(self, choice: str) -> None:
         """Applies a decision-team manager's choice for the currently
-        pending penalty (`"posts"`/`"touch"`/`"quick_tap"` - see
+        pending penalty (`"posts"`/`"touch"`/`"quick_tap"`/`"scrum"` - see
         `_pending_penalty`/`_apply_penalty_decision`), then finishes this
         drive's remaining bookkeeping (injury/tactical-sub roll, the
         knockout-tiebreak check) exactly as an auto-decided drive already
@@ -2938,6 +3163,7 @@ class MatchEngine:
             away_attack_shape=self._attack_shape_tendency(self.away),
             away_defensive_style=self._defensive_style(self.away),
             away_kick_tendency=self._kick_tendency(self.away),
+            phases=list(self._drive_phases),
         )
 
     @staticmethod
