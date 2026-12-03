@@ -21,6 +21,7 @@ import pandas as pd
 
 from ...models.attributes import Attributes
 from ...models.player import Player
+from ...models.position import Position
 from .attribute_mapping import (
     DEFAULT_UNION_STRENGTH,
     UNION_STRENGTH,
@@ -373,7 +374,32 @@ def build_union_pool(short_code: str, season: str = DEFAULT_SEASON, _allow_fallb
             p.era = era
         pool.extend(extra)
 
-    return pool
+    # Real bug, found from direct user feedback ("lock 5 oynayan pek
+    # göremedim" - barely saw anyone at Lock (5)): `position_mapping.py`'s
+    # own `RAW_POSITION_MAP` (confirmed - see its own module docstring)
+    # has NO raw label that ever maps to `LOCK_2` at all - every real lock
+    # becomes `LOCK_1`, meaning Lock (5) had ZERO real candidates for ANY
+    # current-season (rugbydata-derived) union pool, not just a thin one.
+    # Deliberately narrower than `wikipedia_squad.with_twin_position_duplicates`
+    # (which duplicates all 5 twin pairs - safe there because THAT raw
+    # source template never distinguishes loosehead/tighthead,
+    # left/right wing, etc. either): THIS pipeline's own raw labels
+    # (confirmed above) DO sometimes correctly distinguish those other
+    # pairs (`"tighthead_prop"`, `"left_wing"`/`"right_wing"`,
+    # `"inside_centre"`/`"outside_centre"`, `"blindside_flanker"`/
+    # `"openside_flanker"` are all real, specific raw values here) - duplicating
+    # those too would manufacture false position-uncertainty for a player
+    # whose real side was already confidently known. Locks are the one
+    # pair genuinely always ambiguous here, so only that pair gets
+    # duplicated.
+    lock_duplicates = [
+        Player(
+            name=p.name, nation=p.nation, natural_position=Position.LOCK_2,
+            attributes=p.attributes, era=p.era, notes=p.notes, data_source=p.data_source, caps=p.caps,
+        )
+        for p in pool if p.natural_position == Position.LOCK_1
+    ]
+    return pool + lock_duplicates
 
 
 def _collect_raw_entries_multi_season(

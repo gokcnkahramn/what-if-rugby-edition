@@ -5,6 +5,13 @@
 
 let POSITIONS = [];
 let UNIONS = [];
+// Barbarians/Lions/Pacific Islanders are real invitational sides (see
+// `pool_builder.NON_RANKED_CODES`), never a real union with a real annual
+// calendar - Season mode's `SeasonPlan` has no real tournament blocks to
+// resolve for any of them, so they're excluded from that one mode's own
+// nation picker (every other mode - Friendly/Draft/Tournament/Custom - can
+// still use them normally).
+const SEASON_INELIGIBLE_CODES = new Set(["BAR", "LIO", "PAC"]);
 let LOGOS = {};         // code -> "/logos/CODE.png"
 let NAME_TO_CODE = {};  // real nation name (incl. historical aliases) -> code
 let TEAM_COLORS = {};   // code -> real primary jersey hex color (data/sources/team_colors.py)
@@ -671,14 +678,33 @@ function navReset() {
   });
 }
 
-async function enterFriendlyMode() {
-  navTo("screen-friendly", "Friendly match", () => showScreen("screen-friendly"));
-  randomizeBackground();
-  if (friendlyInitialized) return;
-  friendlyInitialized = true;
+// Unlike Tournament/Season mode (which deliberately keep an in-progress
+// run alive across navigation - an explicit "Restart" button there, per
+// the user's own request - Friendly mode has no such button and is
+// expected to reset itself plainly every time it's (re-)entered, same as
+// Draft mode and Classic Matches already do. Rebuilds both TeamBuilders
+// and wipes any previous report/live-match/Monte-Carlo content; called
+// from `navTo`'s `onShow`, which (unlike the rest of this function's
+// body) fires on EVERY entry, not just the first.
+function resetFriendlyScreen() {
   homeBuilder = new TeamBuilder("home", {allowDreamTeam: true});
   awayBuilder = new TeamBuilder("away", {allowDreamTeam: true});
   updateRunButton();
+  document.getElementById("report").innerHTML = "";
+  document.getElementById("live-match-area").innerHTML = "";
+  document.getElementById("mc-report").innerHTML = "";
+  const setupEl = document.getElementById("friendly-setup");
+  if (setupEl) setupEl.classList.remove("hidden");
+}
+
+async function enterFriendlyMode() {
+  navTo("screen-friendly", "Friendly match", () => {
+    showScreen("screen-friendly");
+    resetFriendlyScreen();
+  });
+  randomizeBackground();
+  if (friendlyInitialized) return;
+  friendlyInitialized = true;
 
   document.getElementById("mc-run").onclick = async () => {
     const status = document.getElementById("mc-status");
@@ -762,21 +788,43 @@ const HISTORICAL_COMPETITION_API_PATHS = {
 };
 
 function tacticsPickerHtml(prefix, label) {
+  // Label-above-select cards in a responsive grid (same `auto-fill`
+  // convention every other grid in this project already uses), not inline
+  // label+select pairs crammed into one flex row - the user's own reported
+  // "estetikten yoksun" complaint: the old layout looked fine at full
+  // width but turned into an ugly cramped stack once the Team management
+  // column narrowed to half the screen.
   const axis = (id, title, options) => `
-    <label class="muted">${title}:
+    <label class="tactics-axis">
+      <span class="muted">${title}</span>
       <select id="${prefix}-${id}">
         <option value="">Auto (squad decides)</option>
         ${options.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}
       </select>
     </label>`;
   return `
-    <fieldset style="border:1px solid var(--border); border-radius:8px; padding:8px 12px; display:flex; gap:14px; flex-wrap:wrap; align-items:center;">
-      <legend class="muted">${label} tactics</legend>
-      ${axis("attack-shape", "Attack", [["forward_heavy", "Forward-heavy"], ["balanced", "Balanced"], ["backs_heavy", "Backs-heavy"]])}
-      ${axis("defensive-style", "Defense", [["blitz", "Blitz"], ["balanced", "Balanced"], ["drift", "Drift"]])}
-      ${axis("kick-tendency", "Playing style", [["kick_heavy", "Kick-heavy"], ["balanced", "Balanced"], ["ball_in_hand", "Ball-in-hand"]])}
-      ${axis("kick-style", "Preferred kick type", [["grubber", "Grubber"], ["chip", "Chip"], ["cross_field", "Cross-field"], ["box_kick", "Box kick"]])}
-    </fieldset>`;
+    <div class="tactics-panel">
+      <h5>${label} tactics</h5>
+      <div class="tactics-grid">
+        ${axis("attack-shape", "Attack", [["forward_heavy", "Forward-heavy"], ["balanced", "Balanced"], ["backs_heavy", "Backs-heavy"]])}
+        ${axis("defensive-style", "Defense", [["blitz", "Blitz"], ["balanced", "Balanced"], ["drift", "Drift"]])}
+        ${axis("kick-tendency", "Playing style", [["kick_heavy", "Kick-heavy"], ["balanced", "Balanced"], ["ball_in_hand", "Ball-in-hand"]])}
+        ${axis("kick-style", "Preferred kick type", [["grubber", "Grubber"], ["chip", "Chip"], ["cross_field", "Cross-field"], ["box_kick", "Box kick"]])}
+      </div>
+    </div>`;
+}
+
+// A side the current user doesn't control (an AI/auto-drafted opponent in
+// Tournament/Season mode) used to leave this whole grid column blank when
+// the other side showed a full tactics card - a visibly lopsided, "the two
+// sides don't look symmetric" layout (the user's own reported feedback).
+// Same card shape as `.tactics-panel`, just a short, honest explanation
+// instead of controls - keeps both columns the same visual weight.
+function aiControlledPanelHtml(name) {
+  return `<div class="tactics-panel">
+    <h5>${name} tactics</h5>
+    <p class="muted" style="margin:0">AI-controlled - plays its own gameplan, derived live from this squad's real attributes (not editable here).</p>
+  </div>`;
 }
 
 function readTactics(prefix) {
@@ -813,6 +861,7 @@ async function boot() {
   updateClassicMatchCount(); // fire-and-forget, a label nicety, never blocks boot
 
   navReset();
+  applyNiceGridColumns(document.getElementById("mode-select-cards"), 5);
   document.getElementById("mode-friendly").onclick = enterFriendlyMode;
   document.getElementById("mode-tournament").onclick = enterTournamentMode;
   document.getElementById("mode-draft").onclick = enterDraftMode;
@@ -992,7 +1041,7 @@ function monteCarloReportHtml(data, homeName, awayName) {
   `;
 }
 
-function liveStatsTableHtml(stats) {
+function liveStatsTableHtml(stats, skipHeading) {
   const entries = Object.entries(stats || {});
   if (!entries.length) return "";
   const pct = v => (v === null || v === undefined) ? "-" : `${v}%`;
@@ -1007,7 +1056,7 @@ function liveStatsTableHtml(stats) {
     <td>${s.kicking_accuracy !== null && s.kicking_accuracy !== undefined ? pct(s.kicking_accuracy) : "-"}</td>
     <td>${s.yellow_cards}/${s.red_cards}</td></tr>`).join("");
   return `
-    <h4>Live stats</h4>
+    ${skipHeading ? "" : "<h4>Live stats</h4>"}
     <table class="stats">
       <tr><th>Team</th><th>Tries</th><th>Pens</th><th>DGs</th>
       <th>Poss</th><th>Territory</th><th>Carries</th><th>Metres</th>
@@ -1182,23 +1231,72 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
   // `MatchEngine.update_tactics` applying live. Only shown for a side the
   // caller actually lets this user control (same `homeSubsAllowed`/
   // `awaySubsAllowed` gate substitutions already use).
-  const tacticsPanelHtml = [
-    homeSubsAllowed ? {side: "home", name: state.home.name} : null,
-    awaySubsAllowed ? {side: "away", name: state.away.name} : null,
-  ].filter(Boolean).map(({side, name}) => `
-    <div class="mc-stat-block">
-      <h5>${name}</h5>
-      ${tacticsPickerHtml(`${playbackId}-tac-${side}`, name)}
-      <div class="row">
-        <button class="live-apply-tactics-btn" data-side="${side}">Apply</button>
-        <span class="muted" id="${playbackId}-tac-${side}-status"></span>
-      </div>
-    </div>`).join("");
+  // Team management (tactics + substitutions): both teams side by side,
+  // names aligned in one header row - a single clickable/expandable
+  // section instead of an always-visible "Tactics" block followed
+  // separately by an always-visible lineup/bench row, so neither pushes
+  // the live pitch/events out of view until the user actually wants it
+  // (same collapsible convention "Live stats"/"Monte Carlo preview"
+  // already use, now applied consistently to every secondary panel here).
+  const teamManagementHtml = `
+    <div class="team-mgmt-cols team-mgmt-names">
+      <div><h4>${logoImgHtml(state.home.name, 32)}${state.home.name}</h4></div>
+      <div><h4>${logoImgHtml(state.away.name, 32)}${state.away.name}</h4></div>
+    </div>
+    <div class="team-mgmt-cols">
+      <div>${homeSubsAllowed ? `
+        ${tacticsPickerHtml(`${playbackId}-tac-home`, state.home.name)}
+        <div class="row">
+          <button class="live-apply-tactics-btn" data-side="home">Apply tactics</button>
+          <span class="muted" id="${playbackId}-tac-home-status"></span>
+        </div>` : aiControlledPanelHtml(state.home.name)}</div>
+      <div>${awaySubsAllowed ? `
+        ${tacticsPickerHtml(`${playbackId}-tac-away`, state.away.name)}
+        <div class="row">
+          <button class="live-apply-tactics-btn" data-side="away">Apply tactics</button>
+          <span class="muted" id="${playbackId}-tac-away-status"></span>
+        </div>` : aiControlledPanelHtml(state.away.name)}</div>
+    </div>
+    <div class="row">
+      ${sortToggleHtml("live-bench-sort")}
+    </div>
+    <div id="live-sub-picker"></div>
+    <div class="team-mgmt-cols">
+      <div>${liveLineupTable("home", state.home.lineup, state.home.bench, homeSubsAllowed)}</div>
+      <div>${liveLineupTable("away", state.away.lineup, state.away.bench, awaySubsAllowed)}</div>
+    </div>`;
 
+  // FM style: the 3 clickable tabs (Live stats / Team management / Monte
+  // Carlo preview) sit right under the playback controls, BEFORE the
+  // pitch+event-log row - previously they were the very last thing in the
+  // box, after the (potentially long, scrolling) event log, so reaching
+  // them meant scrolling past the whole match first (user-reported: "altta
+  // kalıyor ve insanın pek kullanası gelmiyor"). Only Monte Carlo
+  // preview's own expanded body is allowed to run long/scroll on its own -
+  // the tab ROW itself is always immediately reachable now.
   box.innerHTML = `
     <h3>Live match - paused at ${state.minute}'</h3>
     <div id="scoreline">${state.scoreline}</div>
     ${playbackControlsHtml(playbackId, false)}
+    ${tabGroupHtml(`${playbackId}-tabs`, [
+      {id: "stats", label: "Live stats", bodyHtml: liveStatsTableHtml(state.stats, true)},
+      {id: "teammgmt", label: "Team management", bodyHtml: teamManagementHtml},
+      ...(allowMonteCarloPreview === false ? [] : [{
+        id: "mc", label: "Monte Carlo preview",
+        bodyHtml: `<div class="row">
+          <button id="live-mc-preview">How might this match end? (can take a few seconds)</button>
+          <span class="muted" id="live-mc-status"></span>
+        </div>
+        <div id="live-mc-report"></div>`,
+      }]),
+    ])}
+    <div id="${playbackId}-penalty-slot"></div>
+    <div class="row" ${state.pending_penalty ? 'style="display:none"' : ""}>
+      <button id="live-continue">Resume play</button>
+      <button id="live-auto-to-sub">Skip to next substitution point</button>
+      <button id="live-skip-to-end">Skip to end of match</button>
+      <span class="muted" id="live-status"></span>
+    </div>
     <div class="live-main-row">
       <div class="live-pitch-col">
         ${zoneBarHtml(`${playbackId}-zonebar`)}
@@ -1207,33 +1305,7 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
       <div class="live-events-col">
         <div id="${playbackId}-events" class="events"></div>
       </div>
-    </div>
-    <div id="${playbackId}-penalty-slot"></div>
-    <h4>Live stats</h4>
-    ${liveStatsTableHtml(state.stats)}
-    <h4>Tactics</h4>
-    ${tacticsPanelHtml || ""}
-    <div class="row" ${state.pending_penalty ? 'style="display:none"' : ""}>
-      <button id="live-continue">Resume play</button>
-      <button id="live-auto-to-sub">Skip to next substitution point</button>
-      <button id="live-skip-to-end">Skip to end of match</button>
-      ${sortToggleHtml("live-bench-sort")}
-      <span class="muted" id="live-status"></span>
-    </div>
-    <div id="live-sub-picker"></div>
-    <div class="row">
-      <div style="flex:1"><h4>${state.home.name}</h4>${liveLineupTable("home", state.home.lineup, state.home.bench, homeSubsAllowed)}</div>
-      <div style="flex:1"><h4>${state.away.name}</h4>${liveLineupTable("away", state.away.lineup, state.away.bench, awaySubsAllowed)}</div>
-    </div>
-    ${allowMonteCarloPreview === false ? "" : collapsibleHtml(
-      `${playbackId}-mc`, "Monte Carlo preview",
-      `<div class="row">
-        <button id="live-mc-preview">How might this match end?</button>
-        <span class="muted" id="live-mc-status"></span>
-      </div>
-      <div id="live-mc-report"></div>`,
-      false,
-    )}`;
+    </div>`;
 
   const eventsEl = document.getElementById(`${playbackId}-events`);
   const scorelineEl = document.getElementById("scoreline");
@@ -1271,7 +1343,7 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
   });
   wirePlaybackControls(playbackId, reveal);
   liveRevealProgress[boxKey].shown = state.events.length;
-  wireCollapsibles(box);
+  wireTabGroups(box);
 
   box.querySelectorAll(".live-apply-tactics-btn").forEach(btn => {
     btn.onclick = async () => {
@@ -2043,6 +2115,43 @@ function ballDotMarkup(ball) {
   </g>`;
 }
 
+// Team of the Tournament/Season (`report.team_of_tournament`/
+// `state.team_of_season`) - a real, if stylized, "team sheet" shape on the
+// SAME pitch coordinate system every other diagram here uses, NOT a
+// simulated in-play moment (no zone/side/tactics to derive one from - this
+// is an all-star XV assembled from up to 15 different real teams, not one
+// team's own live match), so it gets its own simple, fixed layout instead
+// of reusing `computePlayerPositions`'s event-driven formation logic. Each
+// player's marker is their OWN real team's crest (the user's own request:
+// use team logos as the point marker), not a generic colored dot - since a
+// different slot can come from a different real team entirely.
+const TEAM_SHEET_FORMATION = {
+  "Loosehead Prop": {x: 18, y: 38}, "Hooker": {x: 18, y: 50}, "Tighthead Prop": {x: 18, y: 62},
+  "Lock (4)": {x: 28, y: 42}, "Lock (5)": {x: 28, y: 58},
+  "Blindside Flanker": {x: 36, y: 30}, "Openside Flanker": {x: 36, y: 70}, "Number 8": {x: 40, y: 50},
+  "Scrum-half": {x: 54, y: 50}, "Fly-half": {x: 66, y: 50},
+  "Left Wing": {x: 90, y: 12}, "Inside Centre": {x: 76, y: 38}, "Outside Centre": {x: 82, y: 62}, "Right Wing": {x: 90, y: 88},
+  "Fullback": {x: 100, y: 50},
+};
+
+function teamOfTournamentPitchHtml(rows, idPrefix) {
+  const markers = (rows || []).map(row => {
+    const pos = TEAM_SHEET_FORMATION[row.position] || {x: 50, y: 50};
+    const code = logoCodeFor(row.team);
+    const logoSrc = code ? LOGOS[code] : null;
+    const marker = logoSrc
+      ? `<image href="${logoSrc}" x="${pos.x - 4.5}" y="${pos.y - 4.5}" width="9" height="9" preserveAspectRatio="xMidYMid meet"/>`
+      : `<circle cx="${pos.x}" cy="${pos.y}" r="3.2" class="pitch-dot-home" />`;
+    return `<g class="team-of-tournament-marker">${marker}
+      <text x="${pos.x}" y="${pos.y + 8.5}">${row.name}</text></g>`;
+  }).join("");
+  return `
+    <svg class="pitch-svg" id="${idPrefix}-svg" viewBox="0 0 150 100">
+      ${pitchFrameSvg()}
+      ${markers}
+    </svg>`;
+}
+
 function pitchSvgHtml(id) {
   return `<svg class="pitch-svg" id="${id}" viewBox="0 0 150 100">
     ${pitchFrameSvg()}
@@ -2224,6 +2333,28 @@ function wirePlaybackControls(idPrefix, reveal) {
 // anything new. A genuinely fresh, never-before-seen report (a plain
 // "Run match" with no live toggle, or a tournament match clicked open from
 // "Results so far") still animates from 0 by default.
+// FM style: once a report is actually showing, the team-building panels
+// above it are done being useful and just push the result down the page
+// (the exact "sonuçlar alttan gitmemiş" scroll complaint) - collapse them
+// and offer a one-click way back. Keyed by the report box's own id so this
+// stays a no-op for any `renderReport` caller with no matching setup block
+// (e.g. a tournament fixture's in-place report, which already hides its
+// own setup via `setSetupSectionsVisible`).
+const REPORT_SETUP_IDS = {report: "friendly-setup", "draft-report": "draft-setup"};
+function collapseReportSetup(targetId) {
+  const setupId = REPORT_SETUP_IDS[targetId || "report"];
+  if (!setupId) return "";
+  const setupEl = document.getElementById(setupId);
+  if (!setupEl) return "";
+  setupEl.classList.add("hidden");
+  const btnId = `${setupId}-restore`;
+  setTimeout(() => {
+    const btn = document.getElementById(btnId);
+    if (btn) btn.onclick = () => { setupEl.classList.remove("hidden"); btn.closest(".row").remove(); };
+  }, 0);
+  return `<div class="row"><button id="${btnId}">Change teams / new match</button></div>`;
+}
+
 function renderReport(data, targetId, startRevealed) {
   const box = document.getElementById(targetId || "report");
   const statRows = Object.entries(data.stats).map(([name, s]) => `
@@ -2365,11 +2496,42 @@ function renderReport(data, targetId, startRevealed) {
   // substitution" happening to land there), so watching the commentary
   // unfold still has suspense instead of giving the result away instantly.
   const spoilersId = `${playbackId}-spoilers`;
+  // FM-style: box score stays always-visible (it's the headline result),
+  // everything deeper (scorers/advanced stats/performers/injuries/cards)
+  // sits behind one tab row - same split `renderTournamentReport` uses.
+  const reportTabs = [];
+  if (scorerRows) {
+    reportTabs.push({id: `${playbackId}-tab-scorers`, label: "Top scorers", bodyHtml: `<table class="stats">
+      <tr><th>Player</th><th>Team</th><th>Pts</th><th>Tries</th><th>Conv</th><th>Pens</th></tr>
+      ${scorerRows}
+    </table>`});
+  }
+  reportTabs.push({id: `${playbackId}-tab-advanced`, label: "Advanced stats", bodyHtml: `<table class="stats">
+    <tr><th>Team</th><th>Possession</th><th>Defenders beaten</th><th>Turnovers conceded</th><th>Rucks lost</th>
+    <th>Scrum success</th><th>Lineout success</th><th>Kicking accuracy</th><th>Kicking metres</th>
+    <th>Try conversion</th><th>Red zone efficiency</th></tr>
+    ${advancedStatRows}
+  </table>`});
+  if (performerRows) {
+    reportTabs.push({id: `${playbackId}-tab-performers`, label: "Top performers", bodyHtml: `<table class="stats">
+      <tr><th>Player</th><th>Team</th><th>Score</th><th>Tries</th><th>Carries</th><th>Metres</th><th>Tackles made/missed</th><th>Turnovers won</th></tr>
+      ${performerRows}
+    </table>`});
+  }
+  if (injuryHtml) reportTabs.push({id: `${playbackId}-tab-injuries`, label: "Injuries", bodyHtml: injuryHtml});
+  if (cardHtml) reportTabs.push({id: `${playbackId}-tab-cards`, label: "Cards", bodyHtml: cardHtml});
+  // The playback-speed/skip-to-end controls are useful but shouldn't be
+  // the first thing on screen for a fresh reveal (user: "Playback speed...
+  // kısımlarının gözükmemesi lazım") - tucked behind a closed-by-default
+  // <details> disclosure instead of a permanently-visible row, same
+  // "don't show it unless asked for" spirit as this session's tab groups.
   const liveHtml = `
-    ${playbackControlsHtml(playbackId)}
-    <div class="row muted" id="${playbackId}-skip-status"></div>
+    <details class="playback-controls-disclosure">
+      <summary class="muted">Playback controls</summary>
+      ${playbackControlsHtml(playbackId)}
+      <div class="row muted" id="${playbackId}-skip-status"></div>
+    </details>
     ${zoneBarHtml(`${playbackId}-zonebar`)}
-    <div id="${playbackId}-events" class="events"></div>
     <div id="${spoilersId}" class="${startRevealed ? "" : "hidden"}">
       <div id="scoreline">${data.scoreline}</div>
       ${shootoutLine}
@@ -2381,28 +2543,16 @@ function renderReport(data, targetId, startRevealed) {
         <th>Pens conceded</th><th>Cards Y/R</th><th>Territory</th><th>Injuries</th><th>Subs</th><th>Carries</th><th>Metres</th><th>Passes</th><th>Tackles made/missed</th><th>Rucks won</th><th>Scrums won</th><th>Lineouts won</th></tr>
         ${statRows}
       </table>
-      ${scorerRows ? `<h3>Top scorers</h3><table class="stats">
-        <tr><th>Player</th><th>Team</th><th>Pts</th><th>Tries</th><th>Conv</th><th>Pens</th></tr>
-        ${scorerRows}
-      </table>` : ""}
-      <h3>Advanced stats</h3>
-      <table class="stats">
-        <tr><th>Team</th><th>Possession</th><th>Defenders beaten</th><th>Turnovers conceded</th><th>Rucks lost</th>
-        <th>Scrum success</th><th>Lineout success</th><th>Kicking accuracy</th><th>Kicking metres</th>
-        <th>Try conversion</th><th>Red zone efficiency</th></tr>
-        ${advancedStatRows}
-      </table>
-      ${performerRows ? `<h3>Top performers (match performance score)</h3><table class="stats">
-        <tr><th>Player</th><th>Team</th><th>Score</th><th>Tries</th><th>Carries</th><th>Metres</th><th>Tackles made/missed</th><th>Turnovers won</th></tr>
-        ${performerRows}
-      </table>` : ""}
-      ${injuryHtml}
-    </div>`;
-  const snapshotBtnId = `${targetId || "report"}-snapshot-btn`;
-  box.innerHTML = liveHtml + snapshotButtonHtml(snapshotBtnId);
-  document.getElementById(snapshotBtnId).onclick = () => {
-    downloadHtmlSnapshot(data.scoreline, reportHtml, data.scoreline);
-  };
+      ${tabGroupHtml(`${playbackId}-tabs`, reportTabs)}
+    </div>
+    <div id="${playbackId}-events" class="events"></div>`;
+  // The downloadable HTML snapshot button is deliberately not rendered
+  // (user: "o butonu kaldıralım... belki daha işe yaracak bir şey
+  // olacağını düşünürsek ekleyebiliriz") - the underlying mechanism
+  // (`downloadHtmlSnapshot`/`reportHtml`) stays intact and unused for now,
+  // so it can be re-surfaced later without rebuilding it.
+  box.innerHTML = collapseReportSetup(targetId) + liveHtml;
+  wireTabGroups(box);
   const eventsEl = document.getElementById(`${playbackId}-events`);
   const reveal = startPacedReveal(playbackId, eventsEl, data.events, startRevealed ? data.events.length : 0, undefined, () => {
     const spoilers = document.getElementById(spoilersId);
@@ -2462,6 +2612,7 @@ function renderTournamentTypePicker() {
       <span class="card-title">${c.title}</span>
       <span class="card-desc">${c.desc}</span>
     </button>`).join("");
+  applyNiceGridColumns(cardsBox, TOURNAMENT_TYPE_CARDS.length);
   cardsBox.querySelectorAll("[data-ttype]").forEach(btn => {
     btn.onclick = () => {
       const chosen = TOURNAMENT_TYPE_CARDS.find(c => c.ttype === btn.dataset.ttype);
@@ -2476,7 +2627,10 @@ function renderTournamentTypePicker() {
 function renderTournamentTypeScreen(ttype) {
   const container = document.getElementById("tournament-section");
   container.innerHTML = `
-    <div class="row"><button id="tournament-back-to-types">&laquo; Choose a different tournament type</button></div>
+    <div class="row">
+      <button id="tournament-back-to-types">&laquo; Choose a different tournament type</button>
+      <button id="tournament-restart-btn" type="button">Restart tournament</button>
+    </div>
     <div id="tournament-config"></div>
     <div id="tournament-teams"></div>
     <div id="tournament-run-area"></div>
@@ -2486,6 +2640,12 @@ function renderTournamentTypeScreen(ttype) {
     navStack[navStack.length - 1].onShow();
     renderBreadcrumb();
   };
+  // Restart, reachable from WITHIN an in-progress or finished tournament
+  // screen, not just by navigating all the way back out first (user's own
+  // request). Reuses `renderTournamentConfig`'s own fresh-start reset
+  // exactly - the same clearing/un-hiding logic the "choose a type" flow
+  // already relies on, applied to the SAME type instead of a different one.
+  document.getElementById("tournament-restart-btn").onclick = () => renderTournamentConfig(ttype);
   renderTournamentConfig(ttype);
 }
 
@@ -2506,6 +2666,7 @@ function renderTournamentConfig(ttype) {
   const cfg = document.getElementById("tournament-config");
   document.getElementById("tournament-teams").innerHTML = "";
   document.getElementById("tournament-run-area").innerHTML = "";
+  document.getElementById("tournament-run-area").classList.remove("hidden");
   document.getElementById("tournament-report").innerHTML = "";
   setSetupSectionsVisible(true);
 
@@ -2524,6 +2685,7 @@ function renderTournamentConfig(ttype) {
       <button class="card" data-key="${key}"${competitionLogoCardStyle(key)}>
         <span class="card-title">${(tournamentOptions.real_key_names || {})[key] || key}</span>
       </button>`).join("");
+    applyNiceGridColumns(cardsBox, tournamentOptions.real_keys.length);
     cardsBox.querySelectorAll("[data-key]").forEach(btn => {
       btn.onclick = async () => {
         const key = btn.dataset.key;
@@ -2542,8 +2704,7 @@ function renderTournamentConfig(ttype) {
       };
     });
   } else if (ttype === "wc2027") {
-    cfg.innerHTML = `<p class="muted">24 teams, 6 real pools (see README). Pick which team(s)
-      you want to draft yourself - the rest auto-draft their own real 2026 pool's best XV.</p>
+    cfg.innerHTML = `
       <div class="row">
         <label class="muted">Fixture order:
           <select id="t-wc-mode"><option value="specific">Specific (drawn order)</option><option value="random">Random</option></select>
@@ -2551,7 +2712,13 @@ function renderTournamentConfig(ttype) {
       </div>`;
     const wc = tournamentOptions.world_cup_2027;
     const entries = wc.teams.map(name => ({name, code: wc.code_by_nation[name]}));
-    buildTournamentTeamPanels(entries);
+    buildTournamentTeamPanels(entries, {pools: wc.pools});
+    // Moved below the team panels (used to sit above them, pushing the
+    // more important "which team is yours?"/fixture-order controls
+    // further down the screen - the user's own reported feedback).
+    document.getElementById("tournament-teams").insertAdjacentHTML("beforeend",
+      `<p class="muted">24 teams, 6 real pools (see README). Pick which team(s)
+      you want to draft yourself - the rest auto-draft their own real 2026 pool's best XV.</p>`);
     renderTournamentRunArea({type: "world_cup_2027"});
   } else if (ttype === "historical") {
     cfg.innerHTML = `
@@ -2579,7 +2746,7 @@ function renderTournamentConfig(ttype) {
         setStatus(status, `${teamNames.length} teams - pools: ` +
           Object.entries(res.pools).map(([p, ts]) => `${p}: ${ts.join(", ")}`).join(" | "));
         const entries = teamNames.map(name => ({name, fixedPool: res.squads[name]}));
-        buildTournamentTeamPanels(entries);
+        buildTournamentTeamPanels(entries, {pools: res.pools});
         renderTournamentRunArea({type: "historical_world_cup", year: parseInt(year, 10)});
       } catch (e) {
         showError(status, "Error: " + e.message);
@@ -2791,6 +2958,18 @@ function renderSquadPicker(row, entry) {
 // EVERY team and runs the tournament straight through once they're all
 // ready - matching "sadece gör" use, not a 6-24-team clicking chore.
 window.__tournamentPreselectedMyTeam = undefined;
+// Tri-state, read by `renderTournamentRunArea` so it never shows the old
+// full "Which team is mine?"/"Play my matches" controls AT THE SAME TIME
+// as this pre-step is still waiting to be answered (the bug the user
+// actually reported - the old bottom controls were still rendered during
+// that single synchronous render right after `buildTournamentTeamPanels`,
+// before "Continue" had even been clicked once):
+// "none" - no pre-step for this entry set (Custom Tournament's own
+//          separate setup flow) - old full UI applies, unchanged.
+// "pending" - pre-step is showing, not answered yet - no run controls at
+//             all yet, just a placeholder.
+// "answered" - pre-step resolved - the simplified one-button UI.
+window.__tournamentPreStepMode = "none";
 
 function buildTournamentTeamPanels(entries, opts) {
   opts = opts || {};
@@ -2800,10 +2979,12 @@ function buildTournamentTeamPanels(entries, opts) {
 
   const hasPresetModes = entries.some(e => e.forceMode);
   if (hasPresetModes || entries.length === 0) {
+    window.__tournamentPreStepMode = "none";
     area.innerHTML = `<div id="tournament-panels"></div>`;
     renderTeamPanelsForEntries(entries, null, /*fullyAuto*/ false, opts);
     return;
   }
+  window.__tournamentPreStepMode = "pending";
 
   area.innerHTML = `
     <div class="row" id="tournament-myteam-row">
@@ -2827,15 +3008,74 @@ function buildTournamentTeamPanels(entries, opts) {
     const preRow = document.getElementById("tournament-myteam-row");
     if (preRow) preRow.remove();
     window.__tournamentPreselectedMyTeam = myTeam;
+    window.__tournamentPreStepMode = "answered";
+    // The run-area (seed/Run button) was first rendered before this
+    // choice was known, as the old-style full UI - rebuild it now as the
+    // simplified one-button version (see `renderTournamentRunArea`'s own
+    // `preStepRan` check).
+    if (window.__tournamentRunParams) renderTournamentRunArea(window.__tournamentRunParams);
     renderTeamPanelsForEntries(entries, myTeam, !myTeam, opts);
   };
+}
+
+// FM style, grid consistency: with N selectable panels, a plain
+// browser-computed `auto-fill` wrap can strand a lone item on its own row
+// (e.g. 5 teams at a width that fits 4 columns -> "4 then 1 alone").
+// Picks a column count that either divides N evenly, or - when it
+// doesn't - leaves the fullest possible last row (maximizing N mod cols
+// among 3/4/5, a real-rugby-sane range: a World Cup pool is 4, Six
+// Nations is a flat 6 -> 3x2, etc.). Applied as a CSS custom property so
+// it only takes effect at a desktop-ish breakpoint (see style.css) -
+// never forces a fixed column count that would overflow a phone screen.
+function niceColumnCount(n) {
+  if (n <= 1) return 1;
+  if (n <= 5) return n;
+  for (const c of [4, 3, 5]) {
+    if (n % c === 0) return c;
+  }
+  let best = 4, bestRem = -1;
+  for (const c of [3, 4, 5]) {
+    const rem = n % c;
+    if (rem > bestRem) { bestRem = rem; best = c; }
+  }
+  return best;
+}
+function applyNiceGridColumns(el, n) {
+  if (el) el.style.setProperty("--grid-cols", String(niceColumnCount(n)));
 }
 
 async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
   opts = opts || {};
   const panelsDiv = document.getElementById("tournament-panels");
-  panelsDiv.innerHTML = "";
   const autoPromises = [];
+
+  // Real pool/group structure (e.g. the 2027 World Cup's 6 pools of 4, or
+  // a historical World Cup's real draw) - group the panels to match
+  // instead of one flat grid spanning every team indiscriminately (the
+  // user's own reported feedback: "A B C D grubu olacak şekilde... satır
+  // satır onlara dikkat ederek").
+  const poolEntries = opts.pools ? Object.entries(opts.pools) : null;
+  let rowTargetFor = () => panelsDiv;
+  if (poolEntries && poolEntries.length > 1) {
+    panelsDiv.innerHTML = poolEntries.map(([label, names]) => {
+      const gridId = "pool-grid-" + label.replace(/[^A-Za-z0-9]/g, "_");
+      return `<div class="pool-group"><h4>Pool ${label}</h4><div class="pool-grid" id="${gridId}"></div></div>`;
+    }).join("");
+    const teamToPool = {};
+    for (const [label, names] of poolEntries) {
+      for (const name of names) teamToPool[name] = label;
+      const gridEl = document.getElementById("pool-grid-" + label.replace(/[^A-Za-z0-9]/g, "_"));
+      applyNiceGridColumns(gridEl, names.length);
+    }
+    rowTargetFor = (name) => {
+      const label = teamToPool[name];
+      const gridEl = label && document.getElementById("pool-grid-" + label.replace(/[^A-Za-z0-9]/g, "_"));
+      return gridEl || panelsDiv;
+    };
+  } else {
+    panelsDiv.innerHTML = "";
+    applyNiceGridColumns(panelsDiv, entries.length);
+  }
 
   for (const entry of entries) {
     if (myTeam !== undefined && myTeam !== null) {
@@ -2848,14 +3088,14 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
     const row = document.createElement("div");
     row.className = "panel";
     row.id = `panel-${rowId}`;
-    panelsDiv.appendChild(row);
+    rowTargetFor(name).appendChild(row);
 
     if (squadModeEnabled) {
       if (entry.fixedPool) {
         // Already a known pool (a historical squad, or the 2027 draw's
         // suggested union) - nothing to pick, just use it as the squad.
         tournamentBuilders[name] = {squadPlayerIds: entry.fixedPool.map(p => p.id), name};
-        row.innerHTML = `${logoImgHtml(name, 24)}<strong>${name}</strong> ` +
+        row.innerHTML = `${logoImgHtml(name, 28)}<strong>${name}</strong> ` +
           `<span class="muted">squad ready (${entry.fixedPool.length} players - fresh XV drafted each match)</span>`;
         updateTournamentRunHint();
       } else {
@@ -2878,7 +3118,7 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
               body: JSON.stringify({name, code: entry.code, season: entry.season}),
             });
         tournamentBuilders[name] = {teamId: res.team_id, name};
-        row.innerHTML = `${logoImgHtml(res.code || name, 24)}<strong>${name}</strong> <span class="muted">auto-drafted${res.code ? " (" + res.code + ")" : ""}${res.problems.length ? " - " + res.problems.join("; ") : " - ready"}</span>`;
+        row.innerHTML = `${logoImgHtml(res.code || name, 28)}<strong>${name}</strong> <span class="muted">auto-drafted${res.code ? " (" + res.code + ")" : ""}${res.problems.length ? " - " + res.problems.join("; ") : " - ready"}</span>`;
         updateTournamentRunHint();
       } catch (e) {
         row.innerHTML = `<strong>${name}</strong> <span class="muted">Error: ${e.message}</span>`;
@@ -2886,6 +3126,11 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
     };
     const startManualDraft = () => {
       row.innerHTML = "";
+      // A manual TeamBuilder (pitch grid, candidate list, etc.) needs far
+      // more room than the compact "ready" status panels the grid layout
+      // (#tournament-panels) is sized for - span the full grid width
+      // instead of being squeezed into one narrow column.
+      row.style.gridColumn = "1 / -1";
       const builderDiv = document.createElement("div");
       builderDiv.id = `panel-${rowId}_builder`;
       row.appendChild(builderDiv);
@@ -2920,7 +3165,8 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
         }
         tournamentBuilders[name] = {teamId: res.team_id, name};
         const label = dreamTeamYear ? ` (World Rugby Dream Team ${dreamTeamYear})` : useLegends ? " (Legends)" : res.code ? " (" + res.code + ")" : "";
-        row.innerHTML = `${logoImgHtml(dreamTeamYear ? "World Rugby" : (res.code || name), 24)}<strong>${name}</strong> <span class="muted">auto-drafted${label}${res.problems.length ? " - " + res.problems.join("; ") : " - ready"}</span>
+        row.style.gridColumn = ""; // back to a compact grid cell now that only a short "ready" line is shown
+        row.innerHTML = `${logoImgHtml(dreamTeamYear ? "World Rugby" : (res.code || name), 28)}<strong>${name}</strong> <span class="muted">auto-drafted${label}${res.problems.length ? " - " + res.problems.join("; ") : " - ready"}</span>
           <button class="redo-pick">Change team/year...</button>`;
         row.querySelector(".redo-pick").onclick = renderAutoPicker;
         updateTournamentRunHint();
@@ -2932,6 +3178,7 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
 
     function renderAutoPicker() {
       tournamentBuilders[name] = {teamId: null, name}; // placeholder so "still need" hints count it until confirmed
+      row.style.gridColumn = "1 / -1"; // several rows of controls - needs the full grid width, not one narrow column
       row.innerHTML = `
         <div class="row">
           <strong>${name}</strong> <span class="muted">(auto-fills with a suggested union - change it here if you want a different one, a specific season, or the Legends roster)</span>
@@ -3011,7 +3258,10 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
     // further clicks needed - this is the whole point of picking no team
     // at all ("turnuvayı direkt simüle etsin").
     await Promise.all(autoPromises);
-    const runBtn = document.getElementById("t-run");
+    // Pre-step ran (this is the only path `fullyAuto` is ever true on), so
+    // the real "Run tournament" action is the combined button, not the
+    // old standalone "t-run" one.
+    const runBtn = document.getElementById("t-run-combined") || document.getElementById("t-run");
     if (runBtn) runBtn.click();
   }
 }
@@ -3071,9 +3321,56 @@ function tournamentRunBody(params) {
 }
 
 function renderTournamentRunArea(params) {
+  // Re-called once the "Which team is yours?" pre-step's own "Continue"
+  // resolves (see `buildTournamentTeamPanels`) - at the time this first
+  // runs (synchronously right after `buildTournamentTeamPanels`, same
+  // call site), the pre-step hasn't been answered yet, so the simplified
+  // one-button UI below can't be shown until then. Stashed here so that
+  // later call knows which params to rebuild with.
+  window.__tournamentRunParams = params;
   const area = document.getElementById("tournament-run-area");
   const teamNames = Object.keys(tournamentBuilders);
-  area.innerHTML = `
+  // The "Which team is yours?" pre-step (`buildTournamentTeamPanels`)
+  // already asked this up front for every mode except Custom Tournament
+  // (which has its own separate "how many will you draft yourself" setup
+  // instead, so it never runs that pre-step) - showing a SECOND "which
+  // team is mine" picker down here was pure redundancy, the user's own
+  // reported feedback. When the pre-step DID run, `t-my-team` is a
+  // hidden, auto-filled field (still read by `tournamentRunBody`'s own
+  // existing logic, nothing else needs to change) instead of a second
+  // visible control, and the two separate "Run tournament"/"Play my
+  // matches" buttons collapse into the one real action the pre-step's own
+  // choice already implies.
+  const mode = window.__tournamentPreStepMode;
+  const wideSplitHtml = `
+    <div class="wide-split">
+      <div class="wide-split-main">
+        <div id="tournament-stage-banner"></div>
+        <div id="tournament-live-area"></div>
+      </div>
+      <div class="wide-split-side" id="tournament-progress"></div>
+    </div>`;
+
+  if (mode === "pending") {
+    // Pre-step is showing above, not answered yet - no run controls at
+    // all until it is (this is the exact fix for the bug report: the old
+    // full controls used to render here too, at the very same time as
+    // the pre-step, before "Continue" was ever clicked).
+    area.innerHTML = `
+      <div class="row"><span class="muted">Pick your team above (or "none"), then Continue.</span></div>
+      ${wideSplitHtml}`;
+    return;
+  }
+
+  area.innerHTML = mode === "answered" ? `
+    <div class="row">
+      <label class="muted">Seed (optional): <input type="number" id="t-seed" style="width:90px"></label>
+      <button id="t-run-combined">${window.__tournamentPreselectedMyTeam ? "Start tournament" : "Run tournament"}</button>
+      <select id="t-my-team" style="display:none"></select>
+      <span class="muted" id="t-run-hint"></span>
+      <span class="muted" id="t-run-status"></span>
+    </div>
+    ${wideSplitHtml}` : `
     <div class="row">
       <label class="muted">Seed (optional): <input type="number" id="t-seed" style="width:90px"></label>
       <button id="t-run">Run tournament</button>
@@ -3087,12 +3384,10 @@ function renderTournamentRunArea(params) {
       <span class="muted" id="t-run-hint"></span>
       <span class="muted" id="t-run-status"></span>
     </div>
-    <div id="tournament-stage-banner"></div>
-    <div id="tournament-live-area"></div>
-    <div id="tournament-progress"></div>`;
+    ${wideSplitHtml}`;
   updateTournamentRunHint();
 
-  document.getElementById("t-run").onclick = async () => {
+  const runPlain = async () => {
     const status = document.getElementById("t-run-status");
     document.getElementById("tournament-live-area").innerHTML = "";
     let body;
@@ -3107,6 +3402,8 @@ function renderTournamentRunArea(params) {
       const report = await api("/api/tournament/run", {
         method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
       });
+      setSetupSectionsVisible(false);
+      document.getElementById("tournament-run-area").classList.add("hidden");
       renderTournamentReport(report);
       setStatus(status, "");
     } catch (e) {
@@ -3114,7 +3411,7 @@ function renderTournamentRunArea(params) {
     }
   };
 
-  document.getElementById("t-run-interactive").onclick = async () => {
+  const runInteractive = async () => {
     const status = document.getElementById("t-run-status");
     document.getElementById("tournament-report").innerHTML = "";
     let body;
@@ -3137,6 +3434,24 @@ function renderTournamentRunArea(params) {
       showError(status, "Error: " + e.message);
     }
   };
+
+  if (mode === "answered") {
+    // Directly sets the one value this hidden field actually needs,
+    // rather than `updateMyTeamSelect()`'s own team-name-validated
+    // rebuild (which depends on `tournamentBuilders` already being
+    // populated - not yet true the moment this runs, right as "Continue"
+    // is clicked, before `renderTeamPanelsForEntries` has registered
+    // anyone).
+    const hiddenSel = document.getElementById("t-my-team");
+    if (window.__tournamentPreselectedMyTeam) {
+      hiddenSel.innerHTML = `<option value="${window.__tournamentPreselectedMyTeam}" selected>${window.__tournamentPreselectedMyTeam}</option>`;
+    }
+    document.getElementById("t-run-combined").onclick = window.__tournamentPreselectedMyTeam ? runInteractive : runPlain;
+    return;
+  }
+
+  document.getElementById("t-run").onclick = runPlain;
+  document.getElementById("t-run-interactive").onclick = runInteractive;
 }
 
 // Drives an interactive tournament session forward: shows the live-match
@@ -3165,6 +3480,41 @@ function wireCollapsibles(box) {
       const nowOpen = body.classList.toggle("hidden") === false;
       if (chevron) chevron.textContent = nowOpen ? "▾" : "▸";
     };
+  });
+}
+
+// FM-style tab switching (the user's own reported feedback: a stack of
+// independently-opening collapsibles that could ALL be open at once was
+// the wrong metaphor for these groups - a button bar where exactly one
+// section shows at a time, replacing whichever was showing before, same
+// as clicking a top-of-screen button in a Football Manager-style UI). A
+// single `groupId` lets several tab groups coexist on the same screen
+// without clashing. No tab is shown until one is clicked - same "closed
+// by default" convention the collapsibles it replaces already used, so
+// nothing bulky appears unasked for.
+function tabGroupHtml(groupId, tabs) {
+  const buttons = tabs.map((t, i) => `<button class="tab-btn" data-tabgroup="${groupId}" data-tab="${t.id}">${t.label}</button>`).join("");
+  const bodies = tabs.map(t => `<div class="tab-body hidden" data-tabgroup="${groupId}" data-tab-body="${t.id}">${t.bodyHtml}</div>`).join("");
+  return `<div class="tab-row">${buttons}</div><div class="tab-content">${bodies}</div>`;
+}
+
+function wireTabGroups(container) {
+  const groupIds = new Set();
+  container.querySelectorAll("[data-tabgroup]").forEach(el => groupIds.add(el.dataset.tabgroup));
+  groupIds.forEach(groupId => {
+    const buttons = container.querySelectorAll(`.tab-btn[data-tabgroup="${groupId}"]`);
+    const bodies = container.querySelectorAll(`.tab-body[data-tabgroup="${groupId}"]`);
+    buttons.forEach(btn => {
+      btn.onclick = () => {
+        const alreadyActive = btn.classList.contains("active");
+        buttons.forEach(b => b.classList.remove("active"));
+        bodies.forEach(b => b.classList.add("hidden"));
+        if (!alreadyActive) {
+          btn.classList.add("active");
+          bodies.forEach(b => { if (b.dataset.tabBody === btn.dataset.tab) b.classList.remove("hidden"); });
+        }
+      };
+    });
   });
 }
 
@@ -3265,38 +3615,40 @@ function renderTournamentProgress(resultsSoFar, progress, injuryReport, cardRepo
   if (progress && progress.stage) {
     html += `<h4>Current stage: ${progress.stage}</h4>`;
   }
+  const tabs = [];
   if (progress && progress.standings) {
-    html += collapsibleHtml("standings", "Current standings", standingsTable(progress.standings), true);
+    tabs.push({id: "standings", label: "Standings", bodyHtml: standingsTable(progress.standings)});
   }
   if (progress && progress.pools) {
     const poolsHtml = Object.entries(progress.pools).map(([name, rows]) =>
       `<p class="muted">${name}:</p>${standingsTable(rows)}`).join("");
-    html += collapsibleHtml("pools", "Current pool standings", poolsHtml, true);
+    tabs.push({id: "pools", label: "Pool standings", bodyHtml: poolsHtml});
   }
   if (progress && progress.bracket && progress.bracket.length) {
     const bracketHtml = progress.bracket.map(rnd => `
       <p class="muted">${rnd.stage}:</p>
       ${rnd.matches.map(m => `<div>${m.home} ${matchLink(m)} ${m.away}</div>`).join("")}
     `).join("");
-    html += collapsibleHtml("bracket", "Knockout bracket so far", bracketHtml, true);
+    tabs.push({id: "bracket", label: "Knockout bracket", bodyHtml: bracketHtml});
   }
   if (resultsSoFar && resultsSoFar.length) {
     const rows = resultsSoFar.map(m => `<tr><td>${m.home}</td><td>${matchLink(m)}</td><td>${m.away}</td></tr>`).join("");
     const resultsHtml = `<table class="stats"><tr><th>Home</th><th>Score</th><th>Away</th></tr>${rows}</table>`;
-    html += collapsibleHtml("results", `Results so far (${resultsSoFar.length})`, resultsHtml, false);
+    tabs.push({id: "results", label: `Results so far (${resultsSoFar.length})`, bodyHtml: resultsHtml});
   }
   if (injuryReport && injuryReport.length) {
-    html += collapsibleHtml("injuries", `Injury report (${injuryReport.length})`, injuryReportTable(injuryReport), false);
+    tabs.push({id: "injuries", label: `Injury report (${injuryReport.length})`, bodyHtml: injuryReportTable(injuryReport)});
   }
   if (cardReport && cardReport.length) {
-    html += collapsibleHtml("cards", `Card report (${cardReport.length})`, cardReportTable(cardReport), false);
+    tabs.push({id: "cards", label: `Card report (${cardReport.length})`, bodyHtml: cardReportTable(cardReport)});
   }
   if (teamForm && teamForm.length) {
-    html += collapsibleHtml("form", "Team form / rankings", teamFormTable(teamForm, isHistoricalNeutral), false);
+    tabs.push({id: "form", label: "Team form", bodyHtml: teamFormTable(teamForm, isHistoricalNeutral)});
   }
+  html += tabGroupHtml("tournament-sidebar", tabs);
   html += `<div id="tournament-match-detail-live"></div>`;
   box.innerHTML = html;
-  wireCollapsibles(box);
+  wireTabGroups(box);
   box.querySelectorAll(".match-link").forEach(btn => {
     btn.onclick = () => showMatchDetail(btn.dataset.matchId, "tournament-match-detail-live");
   });
@@ -3325,7 +3677,16 @@ function handleTournamentSessionState(state, status, myTeam) {
     if (banner) banner.innerHTML = "";
     setStatus(status, "");
     liveArea.innerHTML = "";
-    setSetupSectionsVisible(true);
+    // FM style: keep the setup/draft panels and the (now-empty) run-area
+    // collapsed once the tournament is actually done - re-showing them here
+    // was the exact bug report ("sonuçlar alttan gitmemiş"): the result
+    // would render into #tournament-report, but a big, now-pointless wall
+    // of team-draft panels stayed visible above it, pushing it down the
+    // page. Restored only when the user picks a tournament type again
+    // (`renderTournamentConfig`).
+    setSetupSectionsVisible(false);
+    const runArea = document.getElementById("tournament-run-area");
+    if (runArea) runArea.classList.add("hidden");
     renderTournamentReport(state.report);
     return;
   }
@@ -3346,10 +3707,15 @@ function handleTournamentSessionState(state, status, myTeam) {
     // the single-friendly-match screen's hidden "#report" div, leaving this
     // area with nothing in it but the "Continue tournament" button). Don't
     // auto-advance; wait for the user to say they're done looking at it.
+    // Inserted at the TOP of the finished report, not appended after it -
+    // the report's own events list can run long, and this action button
+    // shouldn't need a scroll past all of it to be reached (user feedback:
+    // "Continue season kısımları altta kalıyor onları üste almak lazım",
+    // the identical issue for this tournament-mode sibling button).
     const row = document.createElement("div");
     row.className = "row";
     row.innerHTML = `<button id="t-continue-after-my-match">Continue tournament</button>`;
-    liveArea.appendChild(row);
+    liveArea.insertBefore(row, liveArea.firstChild);
     document.getElementById("t-continue-after-my-match").onclick = async () => {
       setStatus(status, "continuing tournament...");
       try {
@@ -3418,7 +3784,7 @@ function renderTournamentReport(report) {
   const box = document.getElementById("tournament-report");
   let html = `<h3>${report.name}</h3><div id="tournament-match-detail"></div>`;
   if (report.champion) {
-    html += `<p><strong>Champion: ${logoImgHtml(report.champion, 22)}${report.champion}</strong></p>`;
+    html += `<div class="champion-banner">${logoImgHtml(report.champion, 48)}<span>Champion: <strong>${report.champion}</strong></span></div>`;
   }
   if (report.player_of_tournament) {
     const p = report.player_of_tournament;
@@ -3426,49 +3792,57 @@ function renderTournamentReport(report) {
       `(${p.team}, ${p.position || ""}) - avg performance ${p.average_performance} over ${p.matches_started} starts` +
       (p.played_late_stage ? " (played in the semi-final/final)" : "") + `</p>`;
   }
+  // FM-style: every deeper section lives behind one tab row instead of a
+  // stack of independently-expanding collapsibles - only the champion/
+  // player-of-tournament banner above stays always-visible, same split as
+  // the in-progress sidebar (renderTournamentProgress) already uses.
+  const finalTabs = [];
   if (report.pools) {
     const poolsHtml = Object.entries(report.pools).map(([poolName, rows]) =>
       `<h4>${poolName}</h4>${standingsTable(rows)}`).join("");
-    html += collapsibleHtml("final-pools", "Final pool standings", poolsHtml, false);
+    finalTabs.push({id: "final-pools", label: "Final pool standings", bodyHtml: poolsHtml});
   }
   if (report.standings) {
-    html += collapsibleHtml("final-standings", "Final standings", standingsTable(report.standings), true);
+    finalTabs.push({id: "final-standings", label: "Final standings", bodyHtml: standingsTable(report.standings)});
   }
   if (report.bracket && report.bracket.length) {
     const bracketHtml = report.bracket.map(rnd =>
       `<h4>${rnd.stage}</h4>` + rnd.matches.map(m => `<div>${matchLink(m)}</div>`).join("")).join("");
-    html += collapsibleHtml("final-bracket", "Knockout bracket", bracketHtml, false);
+    finalTabs.push({id: "final-bracket", label: "Knockout bracket", bodyHtml: bracketHtml});
   }
   if (report.team_stats && report.team_stats.length) {
-    html += collapsibleHtml("final-team-stats", "Team tournament stats", teamTournamentStatsTable(report.team_stats), false);
+    finalTabs.push({id: "final-team-stats", label: "Team tournament stats", bodyHtml: teamTournamentStatsTable(report.team_stats)});
   }
   if (report.top_scorers && report.top_scorers.length) {
-    html += collapsibleHtml("final-top-scorers", "Tournament top scorers", playerTournamentStatsTable(report.top_scorers, false), false);
+    finalTabs.push({id: "final-top-scorers", label: "Tournament top scorers", bodyHtml: playerTournamentStatsTable(report.top_scorers, false)});
   }
   if (report.team_of_tournament && report.team_of_tournament.length) {
     const totHtml = `<p class="muted">Best average performance per starting slot across every match played -
       quality at the position they started in, plus a bonus for whatever they personally scored
       that match (see README: this is a heuristic, the engine doesn't track per-player
-      tackles/metres).</p>${playerTournamentStatsTable(report.team_of_tournament, true)}`;
-    html += collapsibleHtml("final-team-of-tournament", "Team of the Tournament", totHtml, false);
+      tackles/metres).</p>
+      ${teamOfTournamentPitchHtml(report.team_of_tournament, "final-tot")}
+      ${playerTournamentStatsTable(report.team_of_tournament, true)}`;
+    finalTabs.push({id: "final-team-of-tournament", label: "Team of the Tournament", bodyHtml: totHtml});
   }
   const resultsHtml = report.results.map(r => `<div>${matchLink(r)}</div>`).join("");
-  html += collapsibleHtml("final-all-results", "All results (click any match for the full simulation)", resultsHtml, false);
+  finalTabs.push({id: "final-all-results", label: "All results", bodyHtml: resultsHtml});
   if (report.injury_report && report.injury_report.length) {
-    html += collapsibleHtml("final-injuries", `Injury report (${report.injury_report.length})`, injuryReportTable(report.injury_report), false);
+    finalTabs.push({id: "final-injuries", label: `Injury report (${report.injury_report.length})`, bodyHtml: injuryReportTable(report.injury_report)});
   }
   if (report.card_report && report.card_report.length) {
-    html += collapsibleHtml("final-cards", `Card report (${report.card_report.length})`, cardReportTable(report.card_report), false);
+    finalTabs.push({id: "final-cards", label: `Card report (${report.card_report.length})`, bodyHtml: cardReportTable(report.card_report)});
   }
   if (report.team_form && report.team_form.length) {
-    html += collapsibleHtml("final-form", "Team form / rankings", teamFormTable(report.team_form, report.rankings_are_historical_neutral), false);
+    finalTabs.push({id: "final-form", label: "Team form / rankings", bodyHtml: teamFormTable(report.team_form, report.rankings_are_historical_neutral)});
   }
-  const snapshotHtml = html; // captured before the match-detail div fills in and before the button itself
-  box.innerHTML = html + snapshotButtonHtml("tournament-snapshot-btn");
-  wireCollapsibles(box);
-  document.getElementById("tournament-snapshot-btn").onclick = () => {
-    downloadHtmlSnapshot(report.name, snapshotHtml, report.name);
-  };
+  html += tabGroupHtml("final-report", finalTabs);
+  // The downloadable HTML snapshot button is deliberately not rendered
+  // here either (same "remove the button, keep the mechanism" decision as
+  // `renderReport`'s single-match report) - `downloadHtmlSnapshot` stays
+  // callable for a future re-add.
+  box.innerHTML = html;
+  wireTabGroups(box);
 
   box.querySelectorAll(".match-link").forEach(btn => {
     const originalText = btn.textContent;
@@ -3543,15 +3917,21 @@ function renderDraftPoolScreen() {
   const unionArea = document.getElementById("draft-union-area");
   const unionListBox = document.getElementById("draft-union-list");
   unionArea.innerHTML = `
+    <span id="draft-union-logo">${logoImgHtml(null, 28)}</span>
     <select id="draft-union-code">${UNIONS.map(u => `<option value="${u.code}">${u.code} - ${u.name}</option>`).join("")}</select>
     ${seasonSelectHtml("draft-union-season")}
     <button id="draft-union-random" type="button">Random</button>
     <button id="draft-union-add">Add this union's pool</button>`;
   const unionCodeSel = document.getElementById("draft-union-code");
   const unionSeasonSel = document.getElementById("draft-union-season");
+  const unionLogo = document.getElementById("draft-union-logo");
+  const updateUnionLogo = () => { unionLogo.innerHTML = logoImgHtml(unionCodeSel.value, 28); };
+  unionCodeSel.onchange = updateUnionLogo;
+  updateUnionLogo();
   document.getElementById("draft-union-random").onclick = () => {
     unionCodeSel.selectedIndex = Math.floor(Math.random() * unionCodeSel.options.length);
     unionSeasonSel.selectedIndex = Math.floor(Math.random() * unionSeasonSel.options.length);
+    updateUnionLogo();
   };
   const chosenUnionSquads = []; // [{code, season}]
   const chosenHistorical = []; // [{competition, year, team}]
@@ -3560,8 +3940,8 @@ function renderDraftPoolScreen() {
     setStatus(status, `${chosenUnionSquads.length} union+season pick(s) + ${chosenHistorical.length} historical squad(s) selected so far.`);
   };
   const renderUnionList = () => {
-    unionListBox.textContent = chosenUnionSquads.length
-      ? "Added: " + chosenUnionSquads.map(u => `${u.code} ${u.season}`).join(", ")
+    unionListBox.innerHTML = chosenUnionSquads.length
+      ? "Added: " + chosenUnionSquads.map(u => `${logoImgHtml(u.code, 16)}${u.code} ${u.season}`).join(", ")
       : "";
   };
   document.getElementById("draft-union-add").onclick = () => {
@@ -3917,9 +4297,40 @@ async function enterSeasonMode() {
   seasonInitialized = true;
 
   const nationSel = document.getElementById("season-nation-select");
-  nationSel.innerHTML = UNIONS.map(u => `<option value="${u.code}">${u.code} - ${u.name}</option>`).join("");
+  const nationLogo = document.getElementById("season-nation-logo");
+  // Barbarians/Lions/Pacific Islanders are real invitational sides, not
+  // real unions with a real annual calendar - `SeasonPlan` has no real
+  // tournament blocks to resolve for them at all (they were already
+  // non-functional here, just confusingly still listed - the user's own
+  // reported feedback).
+  const seasonEligibleUnions = UNIONS.filter(u => !SEASON_INELIGIBLE_CODES.has(u.code));
+  nationSel.innerHTML = seasonEligibleUnions.map(u => `<option value="${u.code}">${u.code} - ${u.name}</option>`).join("");
+  const updateNationLogo = () => { nationLogo.innerHTML = logoImgHtml(nationSel.value, 24); };
+  nationSel.onchange = updateNationLogo;
+  updateNationLogo();
   document.getElementById("season-random-nation-btn").onclick = () => {
-    nationSel.value = UNIONS[Math.floor(Math.random() * UNIONS.length)].code;
+    nationSel.value = seasonEligibleUnions[Math.floor(Math.random() * seasonEligibleUnions.length)].code;
+    updateNationLogo();
+  };
+  // Restart, reachable from within an in-progress or finished season, not
+  // just by navigating away and back (user's own request - Tournament
+  // mode/Season mode specifically, no other mode needs this). Re-shows the
+  // union/year picker and wipes every downstream area, same clearing this
+  // screen's own "Find this union's real blocks" button already does on a
+  // fresh plan, plus un-hiding the setup sections that step hides once a
+  // squad is drafted.
+  document.getElementById("season-restart-btn").onclick = () => {
+    seasonSessionId = null;
+    seasonNation = null;
+    seasonBuilder = null;
+    for (const id of ["season-blocks-area", "season-uncapped-pool", "season-draft-area", "season-live-area", "season-report", "season-progress"]) {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = "";
+    }
+    document.getElementById("season-setup-area").style.display = "";
+    document.getElementById("season-blocks-area").style.display = "";
+    document.getElementById("season-uncapped-pool").style.display = "";
+    setStatus(document.getElementById("season-start-status"), "");
   };
 
   document.getElementById("season-plan-btn").onclick = async () => {
@@ -3945,23 +4356,44 @@ async function enterSeasonMode() {
       // stays capped-only for backward compatibility (see webapp.py).
       const widest = await api(`/api/season/widest_pool?nation=${nationCode}&year=${year}`);
       setStatus(status, `${data.blocks.length} real tournament block(s) found for ${nationCode} ${year} - draft your squad below, then start the season.`);
-      renderSeasonBlocksList(data);
+      renderSeasonBlocksList(data, nationCode, seasonNation);
       renderSeasonUncappedPool(data, widest);
       renderSeasonDraftArea(widest, nationCode, year);
+      // Once the union/year choice has produced a real squad to draft,
+      // the earlier setup step (union/year picker) and the block-list/
+      // uncapped-pool previews are no longer what the user needs to look
+      // at - only "your squad" (the user's own reported feedback: show
+      // ONLY the squad-draft area from here on, not every earlier step's
+      // leftovers).
+      document.getElementById("season-setup-area").style.display = "none";
+      document.getElementById("season-blocks-area").style.display = "none";
+      document.getElementById("season-uncapped-pool").style.display = "none";
     } catch (e) {
       showError(status, `Could not plan season: ${e.message || e}`);
     }
   };
 }
 
-function renderSeasonBlocksList(data) {
+function renderSeasonBlocksList(data, nationCode, nationName) {
   const area = document.getElementById("season-blocks-area");
-  const rows = data.blocks.map((b, i) => {
+  // Real bug fix (user-reported): the season itself simulates EVERY real
+  // tournament that year (so the shared rankings move for every union,
+  // not just this one - see season.py's own docstring), but the list
+  // shown to the user must only be the blocks THIS nation actually plays
+  // in - showing e.g. "Six Nations 2026" for Argentina (which never has a
+  // real fixture there) made it look like Argentina was playing in a
+  // competition it has nothing to do with.
+  const myBlocks = data.blocks.filter(b => b.team_names.includes(nationName));
+  const rows = myBlocks.map(b => {
+    const i = data.blocks.indexOf(b);
     const marker = i < data.current_block_index ? "done" : (i === data.current_block_index ? "next" : "");
-    return `<li>${b.display_name}${marker ? ` (${marker})` : ""}</li>`;
+    return `<li>${logoImgHtml(nationCode, 16)}${b.display_name}${marker ? ` (${marker})` : ""}</li>`;
   }).join("");
-  area.innerHTML = `<p class="muted">These blocks play automatically, one after another - your own
-    matches pause for you to play live, every other fixture auto-sims in the background.</p><ol>${rows}</ol>`;
+  area.innerHTML = `<p class="muted">These are the real blocks ${nationName} actually plays in this
+    year - they run automatically, one after another, pausing only for ${nationName}'s own
+    matches (every other real competition that year, and every other nation's fixtures within
+    these blocks, still auto-sims in the background so rankings/form stay realistic for
+    everyone).</p><ol>${rows || `<li class="muted">No real fixtures found for ${nationName} this year.</li>`}</ol>`;
 }
 
 function uncappedPoolTable(players) {
@@ -3994,7 +4426,7 @@ function renderSeasonUncappedPool(data, widest) {
 function renderSeasonDraftArea(planData, nationCode, year) {
   const area = document.getElementById("season-draft-area");
   area.innerHTML = `
-    <h3>Draft ${seasonNation}'s matchday-23 (${planData.pool.length} players available)</h3>
+    <h3>${logoImgHtml(nationCode, 26)}Draft ${seasonNation}'s matchday-23 (${planData.pool.length} players available)</h3>
     <p class="muted">Pick all 15 starters, then optionally up to 8 bench players - this whole
       squad becomes the pool a fresh best-fit XV is auto-drafted from before every one of
       ${seasonNation}'s matches this season (same "squad, not one fixed XV" mode Tournament
@@ -4080,35 +4512,77 @@ function handleSeasonSessionState(state) {
   const status = document.getElementById("season-start-status");
 
   let html = "";
-  if (state.team_form && state.team_form.length) {
-    html += collapsibleHtml("season-form", "Team form / rankings (whole season so far)", teamFormTable(state.team_form), true);
-  }
-  if (state.injury_report && state.injury_report.length) {
-    html += collapsibleHtml("season-injuries", `Injury report (${state.injury_report.length})`, injuryReportTable(state.injury_report), false);
-  }
-  if (state.card_report && state.card_report.length) {
-    html += collapsibleHtml("season-cards", `Card report (${state.card_report.length})`, cardReportTable(state.card_report), false);
-  }
   if (state.progress && state.progress.stage) {
     html += `<h4>Current block stage: ${state.progress.stage}</h4>`;
   }
+  const tabs = [];
+  if (state.team_form && state.team_form.length) {
+    tabs.push({id: "form", label: "Team form", bodyHtml: teamFormTable(state.team_form)});
+  }
   if (state.progress && state.progress.standings) {
-    html += collapsibleHtml("season-standings", "Current block standings", standingsTable(state.progress.standings), true);
+    tabs.push({id: "standings", label: "Standings", bodyHtml: standingsTable(state.progress.standings)});
   }
   if (state.progress && state.progress.pools) {
     const poolsHtml = Object.entries(state.progress.pools).map(([name, rows]) =>
       `<p class="muted">${name}:</p>${standingsTable(rows)}`).join("");
-    html += collapsibleHtml("season-pools", "Current block pool standings", poolsHtml, true);
+    tabs.push({id: "pools", label: "Pool standings", bodyHtml: poolsHtml});
   }
   if (state.results_so_far && state.results_so_far.length) {
     const rows = state.results_so_far.map(m => `<tr><td>${m.home}</td><td>${matchLink(m)}</td><td>${m.away}</td></tr>`).join("");
-    html += collapsibleHtml("season-results", `Results so far (${state.results_so_far.length})`,
-      `<table class="stats"><tr><th>Home</th><th>Score</th><th>Away</th></tr>${rows}</table>`, false);
+    tabs.push({
+      id: "results", label: `Results so far (${state.results_so_far.length})`,
+      bodyHtml: `<table class="stats"><tr><th>Home</th><th>Score</th><th>Away</th></tr>${rows}</table>`,
+    });
   }
+  if (state.injury_report && state.injury_report.length) {
+    tabs.push({id: "injuries", label: `Injury report (${state.injury_report.length})`, bodyHtml: injuryReportTable(state.injury_report)});
+  }
+  if (state.card_report && state.card_report.length) {
+    tabs.push({id: "cards", label: `Card report (${state.card_report.length})`, bodyHtml: cardReportTable(state.card_report)});
+  }
+  // Real user-requested feature: revisit any already-finished block's own
+  // full report (standings/stats/Team of the Tournament/etc.) while the
+  // season keeps going, not just whatever's currently in progress.
+  if (state.block_history && state.block_history.length) {
+    const rows = state.block_history.map(b =>
+      `<button class="season-block-link" data-season-id="${state.session_id}" data-block-index="${b.index}">${b.display_name}</button>`
+    ).join(" ");
+    tabs.push({
+      id: "past-blocks", label: `Past tournaments (${state.block_history.length})`,
+      bodyHtml: `<div class="row">${rows}</div><div id="season-block-report-detail"></div>`,
+    });
+  }
+  html += tabGroupHtml("season-sidebar", tabs);
   progressBox.innerHTML = html;
-  wireCollapsibles(progressBox);
+  wireTabGroups(progressBox);
   progressBox.querySelectorAll(".match-link").forEach(btn => {
     btn.onclick = () => showMatchDetail(btn.dataset.matchId, "season-progress");
+  });
+  progressBox.querySelectorAll(".season-block-link").forEach(btn => {
+    btn.onclick = async () => {
+      const detail = document.getElementById("season-block-report-detail");
+      detail.innerHTML = `<p class="muted">Loading...</p>`;
+      try {
+        const report = await api(`/api/season/${btn.dataset.seasonId}/block/${btn.dataset.blockIndex}`);
+        // Deliberately NOT `renderTournamentReport` here - that function
+        // targets a fixed, global "tournament-report" element id (shared
+        // with Tournament mode's own screen), which would silently write
+        // into the wrong (possibly hidden) element if both happen to
+        // exist in the DOM at once. A smaller, self-contained summary
+        // instead, reusing the same generic table/pitch helpers.
+        let html = `<h3>${report.name}</h3>`;
+        if (report.champion) {
+          html += `<div class="champion-banner">${logoImgHtml(report.champion, 40)}<span>Champion: <strong>${report.champion}</strong></span></div>`;
+        }
+        if (report.standings) html += standingsTable(report.standings);
+        if (report.team_of_tournament && report.team_of_tournament.length) {
+          html += `<h4>Team of the Tournament</h4>${teamOfTournamentPitchHtml(report.team_of_tournament, `season-block-${btn.dataset.blockIndex}`)}`;
+        }
+        detail.innerHTML = html;
+      } catch (e) {
+        detail.innerHTML = `<p class="muted">Could not load this block's report: ${e.message || e}</p>`;
+      }
+    };
   });
 
   if (state.status === "error") {
@@ -4133,9 +4607,9 @@ function handleSeasonSessionState(state) {
         `(${p.team}, ${p.position || ""}) - avg performance ${p.average_performance} over ${p.matches_started} starts</p>`;
     }
     if (state.team_of_season && state.team_of_season.length) {
-      awardsHtml += collapsibleHtml(
-        "season-team-of-season", "Team of the Season", playerTournamentStatsTable(state.team_of_season, true), true,
-      );
+      const totHtml = teamOfTournamentPitchHtml(state.team_of_season, "season-tos")
+        + playerTournamentStatsTable(state.team_of_season, true);
+      awardsHtml += collapsibleHtml("season-team-of-season", "Team of the Season", totHtml, true);
     }
     if (awardsHtml) {
       const awardsBox = document.createElement("div");
@@ -4150,10 +4624,13 @@ function handleSeasonSessionState(state) {
   const mySide = seasonNation === state.home ? "home" : seasonNation === state.away ? "away" : null;
   setStatus(status, `Your match: ${state.home} v ${state.away} - play it out below.`);
   renderLiveMatchState(state.live_match, (finishedState) => {
+    // Same fix as Tournament mode's "Continue tournament" button - insert
+    // at the top of the finished report, not after its (potentially long)
+    // event list (user: "Continue season kısımları altta kalıyor").
     const row = document.createElement("div");
     row.className = "row";
     row.innerHTML = `<button id="season-continue-btn">Continue season</button>`;
-    liveArea.appendChild(row);
+    liveArea.insertBefore(row, liveArea.firstChild);
     document.getElementById("season-continue-btn").onclick = async () => {
       setStatus(status, "continuing season...");
       try {
@@ -4207,7 +4684,14 @@ async function updateClassicMatchCount() {
 }
 
 async function enterClassicMatchesMode() {
-  navTo("screen-classic-matches", "Classic Matches", () => showScreen("screen-classic-matches"));
+  // Re-entering the list (menu, or the "Classic Matches" breadcrumb) always
+  // restores the list view - even if a specific match's own breadcrumb
+  // level is currently showing (see `startClassicMatch`'s own `navTo`).
+  navTo("screen-classic-matches", "Classic Matches", () => {
+    showScreen("screen-classic-matches");
+    setClassicMatchListVisible(true);
+    document.getElementById("classic-match-detail").innerHTML = "";
+  });
   randomizeBackground();
   if (classicInitialized) return;
   classicInitialized = true;
@@ -4266,7 +4750,7 @@ function classicMatchRowHtml(match, starCap) {
   return `
     <div class="card classic-match-card"${classicLogoCardStyle(match)}>
       <div class="row">
-        <button class="classic-match-btn" data-id="${match.id}">${match.display_name}
+        <button class="classic-match-btn" data-id="${match.id}" data-name="${match.display_name}">${match.display_name}
           (${match.home_name} v ${match.away_name})</button>
         <span class="muted">${starsHtml(match.best_stars, starCap)}</span>
       </div>
@@ -4284,17 +4768,41 @@ async function loadClassicMatchesList() {
   const order = ["rwc", "six_nations", "rugby_championship"];
   listBox.innerHTML = order.filter(t => data.tournaments[t]).map(tournament => {
     const matches = data.tournaments[tournament];
-    const body = matches.map(m => classicMatchRowHtml(m, starCap)).join("");
+    // A responsive grid (same `auto-fill`/`minmax` convention `.card-grid`/
+    // `#tournament-panels` already use), not one full-width card per
+    // match stacked vertically - dozens of matches (Six Nations/Rugby
+    // Championship combine both tiers) used to need a long scroll to see
+    // even inside one already-expanded tournament section.
+    const body = `<div class="classic-match-grid">${matches.map(m => classicMatchRowHtml(m, starCap)).join("")}</div>`;
     return collapsibleHtml(`classic-${tournament}`, TOURNAMENT_LABEL[tournament] || tournament, body, false);
   }).join("");
   wireCollapsibles(listBox);
   listBox.querySelectorAll(".classic-match-btn").forEach(btn => {
-    btn.onclick = () => startClassicMatch(btn.dataset.id);
+    btn.onclick = () => startClassicMatch(btn.dataset.id, btn.dataset.name);
   });
 }
 
-async function startClassicMatch(matchId) {
+function setClassicMatchListVisible(visible) {
+  // Once a specific match is actually picked, showing the full list of
+  // every other Classic Match (and the mode/reset-progress controls)
+  // alongside it was pure clutter - the user's own reported feedback.
+  ["classic-matches-list", "classic-match-list-controls"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = visible ? "" : "none";
+  });
+}
+
+async function startClassicMatch(matchId, displayName) {
   classicCurrentMatchId = matchId;
+  // A real breadcrumb level ("Classic Matches / <match name>"), not just
+  // hiding the list in place - the user's own reported feedback: picking a
+  // match should feel like navigating to its own page, the same way every
+  // other mode's own sub-screens already do, with a real "back" via the
+  // breadcrumb trail instead of an ad-hoc "Back to list" button.
+  navTo(`classic-match-${matchId}`, displayName || "Match", () => {
+    showScreen("screen-classic-matches");
+    setClassicMatchListVisible(false);
+  });
   const detailBox = document.getElementById("classic-match-detail");
   detailBox.innerHTML = `<p class="muted">Resolving real player pools (first time for a given
     match/season may hit the network)...</p>`;
@@ -4307,12 +4815,19 @@ async function startClassicMatch(matchId) {
 }
 
 function classicAutoLineupHtml(auto) {
-  const rows = auto.lineup.map(s => `<tr><td>${s.position}</td><td>${s.name}</td></tr>`).join("");
-  const bench = auto.bench.length ? `<p class="muted">Bench: ${auto.bench.join(", ")}</p>` : "";
+  // Same visual language as the real, interactive `TeamBuilder` panel
+  // right next to it (an <h2> title, a `table.stats`-styled lineup, the
+  // exact "Bench (by natural-position rating): ..." phrasing TeamBuilder's
+  // own finish screen already uses) - this side is never draftable (the
+  // opponent always auto-drafts in Classic Matches), but it should still
+  // look like the same kind of panel, not a visually unrelated plain
+  // table bolted on next to it (the user's own reported feedback).
+  const rows = auto.lineup.map(s => `<tr><td>${s.position}</td><td>${logoImgHtml(auto.code || auto.name, 16)}${s.name}</td></tr>`).join("");
+  const benchText = auto.bench.length ? auto.bench.join(", ") : "(none left)";
   return `
-    <h4>${auto.name} (auto-drafted from their real pool)</h4>
-    <table class="classic-auto-lineup"><tbody>${rows}</tbody></table>
-    ${bench}`;
+    <h2>${logoImgHtml(auto.code || auto.name, 22)}${auto.name} <span class="muted" style="font-size:0.7rem">(auto-drafted)</span></h2>
+    <table class="stats"><tr><th>Position</th><th>Player</th></tr>${rows}</table>
+    <p class="muted">Bench (by natural-position rating): ${benchText}</p>`;
 }
 
 // Real venue/weather line for a Classic Match's draft screen - `weather`
@@ -4341,9 +4856,9 @@ function renderClassicMatchDraft(startRes) {
     ${classicVenueWeatherHtml(weather)}
     <p class="muted">Base objectives: ${match.base_objectives.join(" / ")}</p>
     <p class="muted">Bonus objectives: ${match.bonus_objectives.join(" / ")}</p>
-    <div class="row">
-      <div style="flex:1" id="panel-classic_focus"></div>
-      <div style="flex:1" id="panel-classic_auto">${classicAutoLineupHtml(auto)}</div>
+    <div class="team-mgmt-cols">
+      <div class="panel" id="panel-classic_focus"></div>
+      <div class="panel" id="panel-classic_auto">${classicAutoLineupHtml(auto)}</div>
     </div>
     <div class="row">
       <button id="classic-kickoff-btn">Kick off</button>

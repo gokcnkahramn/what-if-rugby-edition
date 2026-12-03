@@ -2069,6 +2069,16 @@ def _season_state_json(session_id: str, session: SeasonSession) -> dict:
         "injury_report": injury_report, "card_report": card_report, "team_form": team_form,
         "progress": session.progress,
         "status": session.status,
+        # Real user-requested feature: revisit any ALREADY-FINISHED block's
+        # own full report (standings/stats/Team of the Tournament/etc.)
+        # while the season keeps going, not just the latest one - the data
+        # was already being kept (`session.block_reports`, one entry per
+        # finished block), just never exposed past the single "latest"
+        # slot. See `/api/season/<id>/block/<index>` for the full report.
+        "block_history": [
+            {"index": i, "display_name": session.blocks[i].display_name}
+            for i in range(len(session.block_reports))
+        ],
     }
     if session.status == "paused":
         live = _LIVE_MATCHES[session.live_session_id]
@@ -2089,6 +2099,20 @@ def _season_state_json(session_id: str, session: SeasonSession) -> dict:
             session.current_block_report, availability=session.availability, rankings=session.rankings,
         )
     return base
+
+
+@app.get("/api/season/<session_id>/block/<int:index>")
+def api_season_block_report(session_id: str, index: int):
+    """Full report (standings/stats/Team of the Tournament/etc.) for ANY
+    already-finished block in this season, by its position in
+    `session.blocks` - not just the latest one. See `block_history` on the
+    main season state for the list of valid indices/display names."""
+    session = _SEASON_SESSIONS.get(session_id)
+    if session is None:
+        return jsonify({"error": f"unknown season session {session_id}"}), 404
+    if index < 0 or index >= len(session.block_reports):
+        return jsonify({"error": f"block {index} hasn't been played yet (or doesn't exist)"}), 404
+    return jsonify(_report_json(session.block_reports[index], availability=session.availability, rankings=session.rankings))
 
 
 @app.get("/api/season/widest_pool")

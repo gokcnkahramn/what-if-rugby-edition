@@ -10,7 +10,9 @@ A player/stat that never showed up across all N runs simply doesn't appear
 in its distribution, rather than being padded with a fabricated 0%% entry.
 """
 
+import os
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import fields as dc_fields
 from typing import Dict, List, Optional
 
@@ -18,12 +20,32 @@ from ..engine import MatchEngine
 from ..engine.match_engine import MatchResult, TeamMatchStats
 from ..models import Team
 
-# A match run here is cheap (same cost as any other single `MatchEngine.run()`
-# call this project already makes routinely), but this endpoint runs N of
-# them synchronously inside one HTTP request - bounded so a request can't
-# ask for an unreasonable number and block the server for a long time.
+# A single `MatchEngine.run()` call stopped being "cheap" somewhere through
+# this project's own match-engine-depth arc (the phase loop, per-phase
+# individual-decision checks, the full match-stats bookkeeping, etc. all add
+# real per-drive work) - confirmed live: 100 sequential runs of two real
+# drafted XVs took ~27s on a real dev machine, long enough that a user
+# clicking "How might this match end?" reasonably concluded the feature was
+# just broken (the user's own reported bug), not merely slow. Since every
+# run is fully independent (a fresh seed, no shared state), this is
+# genuinely parallelizable - real multi-core speedup via a process pool,
+# not a reduced sample size pretending to be the same statistical answer.
 MAX_MONTE_CARLO_RUNS = 300
 DEFAULT_MONTE_CARLO_RUNS = 100
+
+_EXECUTOR: Optional[ProcessPoolExecutor] = None
+
+
+def _get_executor() -> ProcessPoolExecutor:
+    global _EXECUTOR
+    if _EXECUTOR is None:
+        _EXECUTOR = ProcessPoolExecutor(max_workers=min(8, os.cpu_count() or 4))
+    return _EXECUTOR
+
+
+def _run_one_match(args) -> MatchResult:
+    home, away, seed, tactics, weather = args
+    return MatchEngine(home, away, seed=seed, tactics=tactics, weather=weather).run()
 
 # A stat's own real distinct values across all N runs, if there are few
 # enough of them, are shown one by one (e.g. "2 tries: 41%%") - the most
@@ -45,11 +67,15 @@ def run_monte_carlo_matches(
     is "how does this exact matchup/gameplan play out across many random
     outcomes," not a tactics sweep."""
     n = max(1, min(n, MAX_MONTE_CARLO_RUNS))
-    results = []
-    for i in range(n):
-        engine = MatchEngine(home, away, seed=seed_start + i, tactics=tactics, weather=weather)
-        results.append(engine.run())
-    return results
+    tasks = [(home, away, seed_start + i, tactics, weather) for i in range(n)]
+    try:
+        return list(_get_executor().map(_run_one_match, tasks))
+    except Exception:
+        # Pooling failed for some reason specific to this environment (a
+        # picklability issue, a sandboxed process-spawn restriction, etc.) -
+        # fall back to the honest, slower sequential path rather than
+        # silently losing the whole feature.
+        return [_run_one_match(t) for t in tasks]
 
 
 def _fmt_num(v: float) -> str:

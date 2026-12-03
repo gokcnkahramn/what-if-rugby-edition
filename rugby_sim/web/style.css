@@ -225,6 +225,10 @@ select, input[type=text], input[type=number] {
   font-size: 1.7px; text-anchor: middle; fill: #0a0f0d; font-weight: 700;
   pointer-events: none;
 }
+.team-of-tournament-marker text {
+  font-size: 2.3px; text-anchor: middle; fill: var(--text);
+  paint-order: stroke; stroke: var(--bg); stroke-width: 0.5px;
+}
 .pitch-ball ellipse { fill: #ffffff; stroke: #0a0f0d; stroke-width: 0.35; }
 .pitch-ball-seam { stroke: #0a0f0d; stroke-width: 0.22; fill: none; }
 .sort-toggle { font-size: 0.8rem; }
@@ -237,9 +241,55 @@ table.stats th, table.stats td { border: 1px solid var(--border); padding: 6px 8
 
 .muted { color: var(--muted); font-size: 0.8rem; }
 
+/* ===== App shell (Football Manager / Championship Manager style): every
+   screen's content is centered with a sane max-width instead of sprawling
+   edge-to-edge on a wide monitor, same treatment on mobile and desktop -
+   just a narrower effective width on a phone since the viewport itself is
+   narrower. Applies to the three containers every screen is actually built
+   from (header, breadcrumb bar, the active .screen) - no HTML restructure
+   needed, every existing render*() function's innerHTML target already
+   lives inside one of these. ===== */
+header, .breadcrumb, .screen {
+  max-width: 1320px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
 /* ===== Screens / navigation (mode-select -> friendly|tournament -> ...) ===== */
 .screen { padding: 0 24px 40px; }
 .hidden { display: none !important; }
+
+/* A real in-progress tournament/season screen's live match (or current-
+   block config) sits next to its own standings/results/team-form/injury-
+   card reports on a wide screen, instead of the reports being pushed far
+   below the fold under a growing live match view - the user's own
+   reported complaint. Same side-by-side-with-sticky-sidebar convention
+   `.live-main-row` already uses for the pitch diagram vs. the event log,
+   just one level up (this whole in-progress area vs. its own sidebar of
+   secondary info). Stacks vertically below the tablet breakpoint, same as
+   every other side-by-side layout in this file. */
+.wide-split { display: flex; gap: 16px; align-items: flex-start; }
+.wide-split-main { flex: 2 1 480px; min-width: 0; }
+.wide-split-side {
+  flex: 1 1 320px; min-width: 260px; max-width: 420px;
+  position: sticky; top: 8px;
+  max-height: calc(100vh - 16px); overflow-y: auto;
+}
+/* Each secondary panel (Team form, Injury report, Card report, ...) opens
+   with its OWN bounded scroll area instead of stretching the whole sticky
+   sidebar to fit a 20+ row table - the user's own reported complaint
+   ("hala scroll'lü", still needing to scroll). Opening one no longer
+   pushes the sidebar's own scroll position around; it just scrolls inside
+   its own small window. */
+.wide-split-side .collapsible-body table.stats {
+  max-height: 260px;
+  overflow-y: auto;
+  display: block;
+}
+@media (max-width: 900px) {
+  .wide-split { flex-direction: column; }
+  .wide-split-side { position: static; max-height: none; width: 100%; max-width: none; }
+}
 
 .breadcrumb {
   padding: 10px 24px;
@@ -314,6 +364,59 @@ table.stats th, table.stats td { border: 1px solid var(--border); padding: 6px 8
   margin-bottom: 10px;
 }
 .classic-match-card > * { position: relative; z-index: 1; }
+.classic-match-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px;
+}
+.classic-match-grid .classic-match-card { margin-bottom: 0; height: 100%; }
+
+/* Tournament/Season team-setup panels (one per team: "Auto-draft/Draft
+   yourself" choice, or an "X auto-drafted (CODE) - ready" status line once
+   resolved) - a flat one-per-row stack wasted a huge amount of vertical
+   height for a 24-team competition (the user's own reported feedback: it
+   should be possible to fit these side by side). A responsive grid, same
+   `auto-fill`/`minmax` pattern `.card-grid` already uses, lets short
+   "ready" panels pack several to a row on a wide screen while a panel
+   still mid-draft (manual TeamBuilder open) gets its own full-width row
+   automatically once its content no longer fits the column width. */
+#tournament-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+/* Real pool/group structure (2027 World Cup's 6 pools of 4, a historical
+   World Cup's real draw) - one labeled sub-grid per pool instead of one
+   flat grid spanning every team (see `renderTeamPanelsForEntries`). */
+.pool-group {
+  /* #tournament-panels is itself a grid container - without this, each
+     pool-group becomes a narrow GRID ITEM sitting side by side with the
+     others (6 squeezed columns, one real team card visible per pool)
+     instead of a full-width row stacking one pool above the next. */
+  grid-column: 1 / -1;
+  margin-bottom: 16px;
+}
+.pool-group h4 { margin: 0 0 8px; }
+.pool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+/* `--grid-cols` (set in JS via `applyNiceGridColumns`, a column count
+   chosen to avoid a lone stranded item on the last row - see
+   `niceColumnCount`) only overrides the plain `auto-fill` default at a
+   desktop-ish width; under it, every panel grid falls back to its normal
+   auto-fill/minmax wrapping so a fixed column count can never force
+   horizontal overflow on a phone screen. */
+@media (min-width: 900px) {
+  #tournament-panels, .pool-grid, .card-grid {
+    grid-template-columns: repeat(var(--grid-cols, auto-fill), minmax(200px, 1fr));
+  }
+}
 
 .collapsible-header {
   display: flex;
@@ -330,6 +433,80 @@ table.stats th, table.stats td { border: 1px solid var(--border); padding: 6px 8
 .collapsible-body { padding: 10px 2px; }
 .collapsible-body.hidden { display: none !important; }
 .chevron { color: var(--muted); font-size: 0.8rem; }
+
+/* FM-style tab switching (`tabGroupHtml`/`wireTabGroups`) - a row of
+   buttons, one content area, exactly one tab's body visible at a time. */
+.tab-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.tab-btn.active { background: var(--accent2); border-color: var(--accent); }
+.tab-content { margin-top: 8px; }
+.tab-body.hidden { display: none !important; }
+
+/* Team management (tactics/substitutions) collapsible on the live match
+   screen - both teams' columns (names, tactics, lineup tables) forced to
+   two EQUAL-width columns via grid (not flexbox's `flex:1`, which lets
+   one side's own wider content - e.g. a lineup row's "Substitute.../Swap
+   positions..." buttons - push the other side out of alignment, the
+   user's own reported "kadro bilgileri simetrik durmuyor" bug). Each
+   column gets its own independent horizontal scrollbar if its content
+   (a wide lineup table) still doesn't fit, rather than growing unevenly. */
+.team-mgmt-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.team-mgmt-cols > div { min-width: 0; overflow-x: auto; }
+.team-mgmt-names h4 { margin: 0 0 6px; text-align: center; }
+
+/* The finished-report headline moment - a bigger crest than this app's
+   usual small inline logos, since a champion banner has real unused
+   whitespace to spend on it (user's own request to use logos "daha
+   büyük... kullanılmamış yerlerde"). */
+.champion-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.15rem;
+  margin: 10px 0;
+}
+.champion-banner .logo-img, .champion-banner .logo-ph { margin-right: 0 !important; }
+
+/* Playback speed/skip controls - useful but shouldn't be the first thing
+   on screen (user's own feedback) - closed by default, a small muted
+   toggle rather than a permanent row. */
+.playback-controls-disclosure { margin: 6px 0; }
+.playback-controls-disclosure summary {
+  cursor: pointer;
+  display: inline-block;
+  font-size: 0.85rem;
+}
+.playback-controls-disclosure[open] summary { margin-bottom: 6px; }
+
+/* Pre-match/mid-match tactics picker (`tacticsPickerHtml`) - a bordered
+   card, label-above-select, wrapping into a responsive grid instead of
+   one flex row of inline label+select pairs (which looked fine at full
+   page width but turned into an ugly, cramped vertical stack once
+   squeezed into a half-width Team management column - the user's own
+   reported "estetikten yoksun" complaint). */
+.tactics-panel {
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+.tactics-panel h5 { margin: 0 0 8px; font-size: 0.85rem; color: var(--text); }
+.tactics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+}
+.tactics-axis { display: flex; flex-direction: column; gap: 3px; }
+.tactics-axis .muted { font-size: 0.72rem; }
+.tactics-axis select { width: 100%; }
+@media (max-width: 760px) {
+  .team-mgmt-cols { grid-template-columns: 1fr; }
+}
 
 /* Team form / rankings (12b) - rating change colour cues */
 .positive { color: #3fae5a; }

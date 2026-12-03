@@ -18,7 +18,7 @@
 <div class="breadcrumb" id="breadcrumb"></div>
 
 <div class="screen" id="screen-mode-select">
-  <div class="card-grid">
+  <div class="card-grid" id="mode-select-cards">
     <button class="card" id="mode-friendly">
       <span class="card-title">Friendly match</span>
       <span class="card-desc">Build two teams yourself and run a single "what if" match.</span>
@@ -51,18 +51,20 @@
 
 <div class="screen hidden" id="screen-classic-matches">
   <h2>Classic Matches</h2>
-  <p class="muted">Pick a real, famous (or surprising) match below. You draft freely from the
-    exact real player pool each side actually had that day - never locked to the real historical
-    XV - then play it live and see how you measure up against the real story.</p>
-  <div class="row">
-    <label class="muted">Mode:
-      <select id="classic-mode-select">
-        <option value="3">3-star (3 base objectives only)</option>
-        <option value="5">5-star (3 base + 2 bonus objectives)</option>
-      </select>
-    </label>
-    <span class="muted" id="classic-settings-status"></span>
-    <button id="classic-reset-progress-btn" class="secondary">Reset star progress</button>
+  <div id="classic-match-list-controls">
+    <p class="muted">Pick a real, famous (or surprising) match below. You draft freely from the
+      exact real player pool each side actually had that day - never locked to the real historical
+      XV - then play it live and see how you measure up against the real story.</p>
+    <div class="row">
+      <label class="muted">Mode:
+        <select id="classic-mode-select">
+          <option value="3">3-star (3 base objectives only)</option>
+          <option value="5">5-star (3 base + 2 bonus objectives)</option>
+        </select>
+      </label>
+      <span class="muted" id="classic-settings-status"></span>
+      <button id="classic-reset-progress-btn" class="secondary">Reset star progress</button>
+    </div>
   </div>
   <div id="classic-matches-list"></div>
   <div id="classic-match-detail"></div>
@@ -70,45 +72,63 @@
 
 <div class="screen hidden" id="screen-season">
   <h2>Season mode</h2>
-  <p class="muted">Pick a union and a real calendar year - this union's actual real tournaments
-    that year (whichever of Six Nations / Rugby Championship / Autumn Nations Series / a Rugby
-    World Cup year it really played in) are chained into one season. Draft your own matchday-23
-    for this union from its widest real pool, then play through every block live/pausable for
-    your own matches while every other nation auto-sims unattended - no manual "play next block"
-    needed. Injuries/suspensions/condition and the "Team form / rankings" ratings all carry over
-    between blocks, not reset per tournament.</p>
-  <div class="row">
-    <label class="muted">Union (this is your team): <select id="season-nation-select"></select></label>
-    <button id="season-random-nation-btn" type="button">Random</button>
-    <label class="muted">Year: <input type="number" id="season-year-input" value="2026" style="width:90px"></label>
-    <label class="muted"><input type="checkbox" id="season-include-uncapped"> Include uncapped/eligible players (ENG, FRA, IRE, SCO, WAL, ITA, RSA via Premiership/Top 14/URC clubs; NZL, AUS, FIJ via Super Rugby Pacific clubs)</label>
-    <button id="season-plan-btn">Find this union's real blocks</button>
-    <span class="muted" id="season-start-status"></span>
+  <div class="row"><button id="season-restart-btn" type="button">Restart season</button></div>
+  <div id="season-setup-area">
+    <p class="muted">Pick a union and a real calendar year - this union's actual real tournaments
+      that year (whichever of Six Nations / Rugby Championship / Autumn Nations Series / a Rugby
+      World Cup year it really played in) are chained into one season. Draft your own matchday-23
+      for this union from its widest real pool, then play through every block live/pausable for
+      your own matches while every other nation auto-sims unattended - no manual "play next block"
+      needed. Injuries/suspensions/condition and the "Team form / rankings" ratings all carry over
+      between blocks, not reset per tournament.</p>
+    <div class="row">
+      <label class="muted">Union (this is your team): <span id="season-nation-logo"></span><select id="season-nation-select"></select></label>
+      <button id="season-random-nation-btn" type="button">Random</button>
+      <label class="muted">Year: <input type="number" id="season-year-input" value="2026" style="width:90px"></label>
+      <label class="muted"><input type="checkbox" id="season-include-uncapped"> Include uncapped/eligible players (ENG, FRA, IRE, SCO, WAL, ITA, RSA via Premiership/Top 14/URC clubs; NZL, AUS, FIJ via Super Rugby Pacific clubs)</label>
+      <button id="season-plan-btn">Find this union's real blocks</button>
+      <span class="muted" id="season-start-status"></span>
+    </div>
   </div>
   <div id="season-blocks-area"></div>
   <div id="season-uncapped-pool"></div>
   <div id="season-draft-area"></div>
-  <div id="season-progress"></div>
-  <div id="season-live-area"></div>
-  <div id="season-report"></div>
+  <div class="wide-split">
+    <div class="wide-split-main">
+      <div id="season-live-area"></div>
+      <div id="season-report"></div>
+    </div>
+    <div class="wide-split-side" id="season-progress"></div>
+  </div>
 </div>
 
 <div class="screen hidden" id="screen-draft-pool">
   <h2>Draft mode - build the shared pool</h2>
-  <p class="muted">Add any number of union + season combinations (e.g. "Ireland 2026" AND
-    "Ireland 2025" at once - every real player across both seasons joins the shared pool, no
-    duplicates even if the same person appears in both), optionally include the Legends
-    (Hall of Fame) roster, then start the draft. Both sides will pick from this exact combined pool.</p>
-  <div class="row" id="draft-union-area"></div>
-  <div class="row muted" id="draft-union-list"></div>
-  <div class="row"><label><input type="checkbox" id="draft-include-legends"> Include Legends (Hall of Fame)</label></div>
-  <p class="muted">Mix in one or more real historical squads (World Cup or Six Nations) too - same
-    picker as a normal team's "Historical squad" mode, just adding into the shared draft pool
-    instead of one team's own pool:</p>
-  <div class="row" id="draft-historical-area"></div>
-  <div class="row muted" id="draft-historical-list"></div>
-  <p class="muted">Mix in the real World Rugby Dream Team of the Year too, if you want:</p>
-  <div class="row" id="draft-dream-team-area"></div>
+  <p class="muted">Mix in any combination of sources below - every real player across all of them
+    joins ONE shared pool (no duplicates even if the same person appears twice), then both sides
+    pick from that exact combined pool.</p>
+  <div class="panel">
+    <h3>By union + season</h3>
+    <p class="muted">Add any number of union + season combinations (e.g. "Ireland 2026" AND
+      "Ireland 2025" at once - every real player across both seasons joins the shared pool).</p>
+    <div class="row" id="draft-union-area"></div>
+    <div class="row muted" id="draft-union-list"></div>
+  </div>
+  <div class="panel">
+    <h3>Legends (Hall of Fame)</h3>
+    <div class="row"><label><input type="checkbox" id="draft-include-legends"> Include the full Hall of Fame roster</label></div>
+  </div>
+  <div class="panel">
+    <h3>Historical squads</h3>
+    <p class="muted">Mix in one or more real historical squads (World Cup or Six Nations) - same
+      picker as a normal team's "Historical squad" mode, just adding into the shared draft pool.</p>
+    <div class="row" id="draft-historical-area"></div>
+    <div class="row muted" id="draft-historical-list"></div>
+  </div>
+  <div class="panel">
+    <h3>World Rugby Dream Team</h3>
+    <div class="row" id="draft-dream-team-area"></div>
+  </div>
   <div class="row">
     <span class="muted" id="draft-pool-status">0 players in the shared pool.</span>
   </div>
@@ -142,15 +162,17 @@
   <h2>Draft mode - build your XV</h2>
   <p class="muted">Assign your drafted roster to the starting XV + bench. The AI's final lineup
     was already auto-drafted from its own roster.</p>
-  <div class="teams">
-    <div class="panel" id="panel-draft-human"></div>
-  </div>
-  <div class="match-controls">
-    <label class="muted">Seed (optional): <input type="number" id="draft-match-seed" style="width:90px"></label>
-    <button id="draft-run-match" disabled>Run match</button>
-    <label class="muted"><input type="checkbox" id="draft-live-match-toggle"> Pause mid-match to make substitutions</label>
-    <span id="draft-run-hint" class="muted"></span>
-    <span id="draft-run-status" class="muted"></span>
+  <div id="draft-setup">
+    <div class="teams">
+      <div class="panel" id="panel-draft-human"></div>
+    </div>
+    <div class="match-controls">
+      <label class="muted">Seed (optional): <input type="number" id="draft-match-seed" style="width:90px"></label>
+      <button id="draft-run-match" disabled>Run match</button>
+      <label class="muted"><input type="checkbox" id="draft-live-match-toggle"> Pause mid-match to make substitutions</label>
+      <span id="draft-run-hint" class="muted"></span>
+      <span id="draft-run-status" class="muted"></span>
+    </div>
   </div>
   <div id="draft-live-match-area"></div>
   <div id="draft-report"></div>
@@ -166,17 +188,19 @@
 </div>
 
 <div class="screen hidden" id="screen-friendly">
-  <div class="teams">
-    <div class="panel" id="panel-home"></div>
-    <div class="panel" id="panel-away"></div>
-  </div>
+  <div id="friendly-setup">
+    <div class="teams">
+      <div class="panel" id="panel-home"></div>
+      <div class="panel" id="panel-away"></div>
+    </div>
 
-  <div class="match-controls">
-    <label class="muted">Seed (optional): <input type="number" id="seed" style="width:90px"></label>
-    <button id="run-match" disabled>Run match</button>
-    <label class="muted"><input type="checkbox" id="live-match-toggle"> Pause mid-match to make substitutions</label>
-    <span id="run-hint" class="muted"></span>
-    <span id="run-status" class="muted"></span>
+    <div class="match-controls">
+      <label class="muted">Seed (optional): <input type="number" id="seed" style="width:90px"></label>
+      <button id="run-match" disabled>Run match</button>
+      <label class="muted"><input type="checkbox" id="live-match-toggle"> Pause mid-match to make substitutions</label>
+      <span id="run-hint" class="muted"></span>
+      <span id="run-status" class="muted"></span>
+    </div>
   </div>
 
   <div id="live-match-area"></div>
