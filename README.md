@@ -370,6 +370,83 @@ refactor with its own independent value for any future calibration pass),
 and this result is recorded so a future attempt doesn't have to re-run the
 same experiment from scratch.
 
+### Chapter 4: dampening the extremes instead of steepening them - also reverted
+
+Follow-up research (web search, not memory) into real published rugby-
+prediction work found `samberman-hi/rugby-predictor` (a real project using
+real 1995-2026 Test data, its README directly fetched and quoted) states
+plainly that Elo-style models are **overconfident at the extremes**: "15%
+underdogs actually win about 21% of the time, and 95% favourites win about
+92% of the time." Since Chapter 3's steepening made the confidence-gap
+problem WORSE, the opposite direction - shrinking `_try_probability`'s
+output specifically at its extremes, via its existing `TRY_EDGE_MIN`/
+`TRY_EDGE_MAX` clamp bounds - was tried instead, directly motivated by this
+real, cited finding. Three clamp-bound variants were A/B tested against the
+same 0.10/baseline on the full 90-match/15-seed broad calibration:
+
+| | `TRY_EDGE_MIN`/`MAX` | Accuracy | Strong calls | Close calls | Confidence gap | Margin MAE | Draw rate |
+|---|---|---|---|---|---|---|---|
+| Baseline | 0.02 / 0.45 | 42/90 (46.7%) | 51.9% | 39.5% | **+12.4pp** | 14.5 | 1.78% |
+| Variant A (aggressive) | 0.05 / 0.35 | 38/90 (42.2%) | 35.1% | 47.2% | **-12.1pp** | 15.2 | 2.00% |
+| Variant B (moderate) | 0.03 / 0.40 | 45/90 (50.0%) | 51.1% | 48.9% | **+2.2pp** | 15.7 | 1.04% |
+| Variant C (mild) | 0.025 / 0.43 | 38/90 (42.2%) | 42.9% | 41.5% | **+1.4pp** | 15.6 | 1.85% |
+
+A clear, honest negative result across all three magnitudes: EVERY variant
+weakened the confidence-gap metric relative to baseline - Variant A even
+reversed its sign (the exact same failure mode as Chapter 3's steeper
+curve, just approached from the other direction), and the two milder
+variants (B, C) both shrank the gap to a small fraction of the baseline's
++12.4pp even where overall accuracy or draw rate happened to tick up.
+**Not adopted** on any variant - `TRY_EDGE_MIN`/`TRY_EDGE_MAX` stay at
+0.02/0.45. The broader lesson, worth recording plainly: this particular
+confidence-gap diagnostic, at this calibration set's sample size (90
+fixtures, 15 seeds each), appears to be quite sensitive to almost ANY
+perturbation of the try-probability curve's shape, in either direction -
+steeper (Chapter 3) or shrunk-at-the-extremes (this chapter) both degraded
+it. That's a real, useful finding about this specific metric's fragility
+at the current sample size, not evidence that the curve itself is
+unfixable - a future attempt should treat the confidence-gap number as
+noisy at single-digit-percentage-point granularity rather than chase small
+moves in it without a larger seed count to back them up.
+
+### Chapter 5: a real pre-match ranking-gap signal - investigated, not built
+
+The other follow-up idea from the same research pass (samberman's own top
+signal list leads with "Elo gap" and "World Rugby points," and this
+project already has a REAL, externally-sourced ranking snapshot in
+`rugby_sim/tournament/rankings.py`'s `WR_RANKING_SEED`): feed each
+fixture's real World-Rugby-ranking-points gap into the match engine's
+`edge` calculation as an extra, independent signal on top of the existing
+attribute-derived rating.
+
+Investigated properly before writing any code, and this is where it stops:
+`WR_RANKING_SEED`'s own module docstring is explicit that it is "a
+one-time, clearly-dated starting snapshot... late 2025/early 2026," NOT a
+live or historical feed - its own comments already warn against using it
+for a historical replay, for exactly the reason that matters here. The
+90-match Classic Matches calibration set spans 1995-2026; using today's
+ranking snapshot as a "real" signal for, say, a 1995 Rugby World Cup final
+would be feeding the model a number from 30 years in the future and
+calling it real data - precisely the kind of factual error this project's
+"never invent/misrepresent data" rule exists to prevent, not a technicality
+to wave off. `attribute_mapping.py`'s `UNION_STRENGTH` table has the exact
+same time-anachronism problem (also a single current-day snapshot, no
+historical variant), AND is already baked into every archetype/proxy
+player's rating via `scale_to_union_strength` - layering it in a second
+time as a separate `edge` adjustment would mostly double-count an
+already-used signal, not add a genuinely new one.
+
+**Conclusion: not implemented.** There is no honest, time-correct way to
+test this specific idea against this project's own real 90-match
+calibration set without either (a) misusing a current-day snapshot as if
+it applied to decades-old matches, or (b) restricting the test to the
+handful of genuinely current (2026) fixtures in the catalog, which is far
+too small a sample to measure anything reliably. The real, well-scoped
+follow-up this surfaces for a future pass: a per-season (or per-year)
+historical ranking-points source would need to exist first - which this
+project does not have and has no honest way to fabricate - before this
+idea can be tested without a factual error baked into the test itself.
+
 **On the kicker-diversification/POM-reweighting fix** (`_best_kicker` now
 picks a per-match kicker from a weighted pool of kicking-eligible players
 instead of always the single highest-`goal_kicking` player, and

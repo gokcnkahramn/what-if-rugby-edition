@@ -1197,3 +1197,29 @@ to find out who actually advances.
     that only trades one metric for another" standard. See
     `TRY_EDGE_COEFFICIENT`'s own in-code comment and README.md's
     "Calibration and rating sanity checks" section for the full numbers.
+14. Following up on item 13's finding, a REAL, cited source
+    (`samberman-hi/rugby-predictor`, a rugby-prediction project built on
+    real 1995-2026 Test data) reports Elo-style models are measurably
+    overconfident at the extremes (its own real numbers: "15% underdogs
+    actually win about 21% of the time, and 95% favourites win about 92%
+    of the time"). The opposite experiment from item 13 - shrinking
+    `_try_probability`'s output at the extremes via its `TRY_EDGE_MIN`/
+    `TRY_EDGE_MAX` clamp bounds, rather than steepening its slope - was
+    tried across three magnitudes on the same full 90-match/15-seed broad
+    calibration. Every variant weakened the confidence-gap metric relative
+    to the 0.02/0.45 baseline's +12.4pp (one variant reversed its sign
+    entirely, the same failure mode as item 13's steeper curve, approached
+    from the other direction). Not adopted on any variant -
+    `TRY_EDGE_MIN`/`TRY_EDGE_MAX` stay 0.02/0.45. See README.md's "Chapter
+    4" for the full per-variant numbers. Separately, feeding a real
+    external World-Rugby-ranking-points gap (`rankings.py`'s
+    `WR_RANKING_SEED`) into `edge` as an extra pre-match signal was
+    investigated and NOT built - that seed is explicitly a current-day
+    (late 2025/2026) snapshot, not a historical one, and this project's
+    90-match calibration set spans 1995-2026, so using it for an older
+    fixture would be a real factual error (a 2026 number presented as if
+    it described 1995), not an honest derived signal; `UNION_STRENGTH` has
+    the same anachronism problem and is already baked into archetype/proxy
+    ratings once, so reusing it again would mostly double-count rather
+    than add new signal. See README.md's "Chapter 5" for the full
+    reasoning.
