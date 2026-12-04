@@ -1383,8 +1383,17 @@ def _lineup_json(engine: MatchEngine, team: Team) -> list:
     # match condition are two different numbers, never folded into one on
     # the wire, even though the engine itself multiplies them together
     # internally when computing a team's rating (see `_stamina_factor`).
+    # `live_rating` (new) is the one real, combined "how are they doing
+    # right now" number (`MatchEngine.live_rating_for` - the player's own
+    # static rating run through the exact same form/stamina composition
+    # every in-match probability already uses) - shown for on-field
+    # starters only; a bench player hasn't been tracked in-match the same
+    # way (no real per-match form/stamina to report while unused - see
+    # `_bench_json` below), so it's omitted there rather than shown as a
+    # misleadingly-identical static number.
     return [
         {"position": pos.value, "condition": round(engine.condition_for(slot.player), 1),
+         "live_rating": round(engine.live_rating_for(slot.player, pos), 1),
          **_player_json(slot.player)}
         for pos, slot in engine.active_lineup(team).items()
     ]

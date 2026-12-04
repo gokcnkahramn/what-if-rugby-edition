@@ -188,13 +188,15 @@
   <p class="muted">Assign your drafted roster to the starting XV + bench. The AI's final lineup
     was already auto-drafted from its own roster.</p>
   <div id="draft-setup">
+    <div class="match-controls">
+      <label class="muted"><input type="checkbox" id="draft-watch-only-toggle"> Let it play out automatically (auto-drafts my own XV too - watch only, no manual control for either side)</label>
+    </div>
     <div class="teams">
       <div class="panel" id="panel-draft-human"></div>
     </div>
     <div class="match-controls">
       <label class="muted">Seed (optional): <input type="number" id="draft-match-seed" style="width:90px"></label>
       <button id="draft-run-match" disabled>Run match</button>
-      <label class="muted"><input type="checkbox" id="draft-live-match-toggle"> Pause mid-match to make substitutions</label>
       <span id="draft-run-hint" class="muted"></span>
       <span id="draft-run-status" class="muted"></span>
     </div>
@@ -214,6 +216,12 @@
 
 <div class="screen hidden" id="screen-friendly">
   <div id="friendly-setup">
+    <p class="muted">Pick who controls each side first - a Human side builds its own squad below; an AI side auto-drafts its own best XV from a pool you pick, and manages its own tactics/substitutions/penalty decisions with no further input from you.</p>
+    <div class="match-controls" id="friendly-side-control-row">
+      <label class="muted">Home side: <select id="friendly-home-control"><option value="human">Human</option><option value="ai">AI</option></select></label>
+      <label class="muted">Away side: <select id="friendly-away-control"><option value="human">Human</option><option value="ai">AI</option></select></label>
+    </div>
+
     <div class="teams">
       <div class="panel" id="panel-home"></div>
       <div class="panel" id="panel-away"></div>
@@ -222,7 +230,6 @@
     <div class="match-controls">
       <label class="muted">Seed (optional): <input type="number" id="seed" style="width:90px"></label>
       <button id="run-match" disabled>Run match</button>
-      <label class="muted"><input type="checkbox" id="live-match-toggle"> Pause mid-match to make substitutions</label>
       <span id="run-hint" class="muted"></span>
       <span id="run-status" class="muted"></span>
     </div>

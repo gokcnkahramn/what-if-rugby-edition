@@ -129,6 +129,77 @@ See the module docstrings (`rugby_sim/engine/MATCH_ENGINE_MODEL.md`,
 full, honest details on any feature above - they're written to be the real
 documentation, not just comments.
 
+## How to play: a quick tutorial on every in-match choice
+
+Every choice below is a REAL lever on the simulation (see
+`rugby_sim/engine/MATCH_ENGINE_MODEL.md` for the exact formula behind each
+one) - this section explains what each one actually does and how to think
+about it, in plain language, not just where to click.
+
+- **Pre-match tactics** (attack shape / defensive style / kick tendency /
+  kick style) - pick one of 3 settings per axis, or leave it unset. Left
+  unset, a team's tendency is derived live from its own real lineup
+  attributes (e.g. a pack of big ball-carrying forwards naturally plays
+  forward-heavy) and shifts naturally over the match as you sub players in
+  and out. Picking a setting REPLACES that derived value for the rest of
+  the match - a real coach's gameplan overriding what the squad would
+  "naturally" do, not just a small nudge. There's no single "best" choice:
+  pick to match your own squad's real strengths (a big, mobile pack ->
+  forward-heavy/blitz; a fast, skillful backline -> backs-heavy/drift) or
+  to deliberately counter the opponent's own likely shape. Kick style
+  (grubber/chip/cross-field/box kick) is a softer preference on top -
+  it raises the odds of that one kick TYPE being attempted, it never
+  guarantees it fires, and a kicker with poor skill for that kick still
+  won't suddenly pull it off just because you picked it.
+- **Captain** - required to field a valid lineup (real rugby law), but has
+  **no mechanical effect on the simulation at all** - purely a real-rugby
+  formality this project doesn't pretend otherwise about. Pick whoever you
+  like; it won't change the result.
+- **"Favor this player"** - one named starter per team gets a real, bounded
+  boost to how often they're chosen as ball-carrier/scorer (not a
+  guarantee, not a attribute change) - use it on a player you specifically
+  want to see get more of the ball (your star back, a player you're
+  testing), not necessarily your highest-rated one; it's a steering wheel
+  for the story you want to watch, not a win-more button.
+- **A just-awarded penalty** (posts / touch / quick tap / scrum) - real,
+  zone-gated choices: "posts" isn't even offered pinned in your own 22
+  (too far out to be realistic), so the genuine decision only comes up in
+  kickable range. Think like a real captain: **posts** banks 3 sure points
+  (best when you're close to goal, or a draw/narrow deficit makes 3 points
+  valuable, or your kicker is strong); **touch** gives up the points for a
+  attacking lineout close to the opposition's line (best when you're
+  already well ahead on tries/attack and want field position over a
+  guaranteed-but-small score); **quick tap** keeps the ball alive
+  immediately with no stoppage (best against a tired/disorganized defence,
+  or when you're chasing the game late and need a try, not 3 points);
+  **scrum** trades the kick for a scrum put-in (best when your own pack is
+  dominant and you'd rather force a territorial/pushover advantage or a
+  likely follow-up penalty than bank 3 points).
+- **Substitutions** - stamina/condition decays continuously and really
+  affects outcomes (see "Stamina, injuries, cards" below) - watch a
+  player's live condition (shown next to their name on the live pitch/
+  bench screen) and sub before it drags their effective rating down too
+  far, not only after an injury forces your hand. As a rough guide: a
+  player below ~60% condition is meaningfully weaker than their listed
+  rating; real tactical subs (not injury-forced ones) tend to land in the
+  real 50th-75th-minute window for exactly this reason. The **live rating**
+  shown right alongside condition is the same idea made concrete: it's that
+  player's listed rating already discounted for their current fatigue and
+  today's form, so you don't have to do the mental math yourself - when it's
+  sagging well below their static rating, that's your cue to make the swap.
+- **Injuries and cards** - an injury auto-replaces the player from your
+  bench immediately (no choice needed in the moment), but think ahead:
+  if you have no bench cover left at a position, that team plays a player
+  down there for the rest of the match (a real, meaningful disadvantage) -
+  it's worth checking your bench depth at the positions most likely to
+  need it (front row/midfield tend to take the most forced changes) before
+  a match starts, not just reacting position-by-position as it happens. A
+  yellow card means 10 real minutes a player down - consider your own
+  tactical shape (e.g. leaning more drift/defensive for those 10 minutes)
+  rather than treating it as a no-op; a red card is for the rest of the
+  match, no bench replacement at all - a real, lasting disadvantage, not
+  just a temporary one.
+
 ## Project layout
 
 | Path                                         | What's there                                                            |
@@ -198,6 +269,7 @@ as-measured, never tuned/cherry-picked to look better.
   measured 43/90 (47.8%) - essentially the same overall number, moved by
   real per-competition swings in both directions, not a clean win or
   loss). Breakdown:
+
   - By competition: Rugby Championship 17/32 (53.1%, down from 21/32
     (65.6%) before the home-advantage fix), Six Nations 18/38 (47.4%,
     unchanged), Rugby World Cup 7/20 (35.0%, up from 4/20 (20.0%) before
@@ -334,8 +406,7 @@ without real evidence here.
 ### Chapter 3: extracting and A/B testing the try-probability curve
 
 The follow-up flagged above was done. The rating-gap-to-try-probability
-formula now lives in its own named method, `MatchEngine._try_probability
-(edge, phase_num)`, built from `TRY_EDGE_BASE`/`TRY_EDGE_COEFFICIENT`/
+formula now lives in its own named method, `MatchEngine._try_probability (edge, phase_num)`, built from `TRY_EDGE_BASE`/`TRY_EDGE_COEFFICIENT`/
 `TRY_EDGE_MIN`/`TRY_EDGE_MAX` (near `PHASE_TRY_RAMP` in `match_engine.py`) -
 a pure refactor, verified zero-behavior-change by comparing the old inline
 formula's output against the new method's for a representative grid of
@@ -348,10 +419,10 @@ suggests, not an arbitrary guess) was measured against the real baseline on
 the full 90-match/15-seed broad calibration (`calibrate_ratings_broad.py`,
 same methodology/seeds as every number elsewhere in this section):
 
-| | Accuracy | Strong calls | Close calls | Confidence gap | Margin MAE | Draw rate |
-|---|---|---|---|---|---|---|
-| Baseline (0.10) | 42/90 (46.7%) | 51.9% | 39.5% | **+12.4pp** | 14.5 | 1.78% |
-| Steeper (0.16) | 48/90 (53.3%) | 52.1% | 54.8% | **-2.7pp** | 14.2 | 1.56% |
+|                 | Accuracy      | Strong calls | Close calls | Confidence gap    | Margin MAE | Draw rate |
+| --------------- | ------------- | ------------ | ----------- | ----------------- | ---------- | --------- |
+| Baseline (0.10) | 42/90 (46.7%) | 51.9%        | 39.5%       | **+12.4pp** | 14.5       | 1.78%     |
+| Steeper (0.16)  | 48/90 (53.3%) | 52.1%        | 54.8%       | **-2.7pp**  | 14.2       | 1.56%     |
 
 A genuinely mixed result, reported honestly rather than picked to look
 good either way: the steeper curve measurably raised overall accuracy
@@ -384,12 +455,12 @@ output specifically at its extremes, via its existing `TRY_EDGE_MIN`/
 real, cited finding. Three clamp-bound variants were A/B tested against the
 same 0.10/baseline on the full 90-match/15-seed broad calibration:
 
-| | `TRY_EDGE_MIN`/`MAX` | Accuracy | Strong calls | Close calls | Confidence gap | Margin MAE | Draw rate |
-|---|---|---|---|---|---|---|---|
-| Baseline | 0.02 / 0.45 | 42/90 (46.7%) | 51.9% | 39.5% | **+12.4pp** | 14.5 | 1.78% |
-| Variant A (aggressive) | 0.05 / 0.35 | 38/90 (42.2%) | 35.1% | 47.2% | **-12.1pp** | 15.2 | 2.00% |
-| Variant B (moderate) | 0.03 / 0.40 | 45/90 (50.0%) | 51.1% | 48.9% | **+2.2pp** | 15.7 | 1.04% |
-| Variant C (mild) | 0.025 / 0.43 | 38/90 (42.2%) | 42.9% | 41.5% | **+1.4pp** | 15.6 | 1.85% |
+|                        | `TRY_EDGE_MIN`/`MAX` | Accuracy      | Strong calls | Close calls | Confidence gap    | Margin MAE | Draw rate |
+| ---------------------- | ------------------------ | ------------- | ------------ | ----------- | ----------------- | ---------- | --------- |
+| Baseline               | 0.02 / 0.45              | 42/90 (46.7%) | 51.9%        | 39.5%       | **+12.4pp** | 14.5       | 1.78%     |
+| Variant A (aggressive) | 0.05 / 0.35              | 38/90 (42.2%) | 35.1%        | 47.2%       | **-12.1pp** | 15.2       | 2.00%     |
+| Variant B (moderate)   | 0.03 / 0.40              | 45/90 (50.0%) | 51.1%        | 48.9%       | **+2.2pp**  | 15.7       | 1.04%     |
+| Variant C (mild)       | 0.025 / 0.43             | 38/90 (42.2%) | 42.9%        | 41.5%       | **+1.4pp**  | 15.6       | 1.85%     |
 
 A clear, honest negative result across all three magnitudes: EVERY variant
 weakened the confidence-gap metric relative to baseline - Variant A even

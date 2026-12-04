@@ -612,6 +612,79 @@ class TeamBuilder {
   }
 }
 
+// A Human side gets the full `TeamBuilder` (position-by-position drafting);
+// an AI-controlled side should never have its roster hand-picked by the
+// user at all (the AI "manages everything on its own side," including its
+// own squad, not just in-match tactics/subs/penalty calls) - this is the
+// equivalent for a single Friendly match of Tournament mode's own
+// `renderSquadPicker` (pick a union+season, or Legends, then auto-draft a
+// best XV from it), just resolved immediately via `/api/team/auto`/
+// `/api/team/auto_from_ids` instead of Tournament's per-match-redraft
+// `squadPlayerIds` deferral - a single friendly isn't a multi-match
+// tournament, so there's nothing to defer. Duck-types the same
+// `{teamId, name}` shape `TeamBuilder` exposes, so `homeBuilder`/
+// `awayBuilder` stay interchangeable everywhere else (`run-match`,
+// `mc-run`, `updateRunButton`) regardless of which one produced them.
+class AutoDraftSidePanel {
+  constructor(side, opts) {
+    opts = opts || {};
+    this.side = side;
+    this.title = opts.title || (side === "home" ? "Team A (home)" : "Team B (away)");
+    this.teamId = null;
+    this.name = null;
+    this.el = document.getElementById(`panel-${side}`);
+    this.render();
+  }
+
+  render() {
+    this.el.innerHTML = `
+      <h3>${this.title} <span class="muted">(AI-controlled)</span></h3>
+      <p class="muted" style="margin:4px 0 10px">Auto-drafts its own best XV from a pool you pick - no position-by-position
+        drafting, and it manages its own tactics/substitutions/penalty decisions in the match.</p>
+      <div class="row">
+        <label><input type="checkbox" class="ad-legends"> Legends (Hall of Fame) instead</label>
+      </div>
+      <div class="row ad-union-row">
+        <select class="ad-union">${UNIONS.map(u => `<option value="${u.code}">${u.code} - ${u.name}</option>`).join("")}</select>
+        ${seasonSelectHtml("", "2026").replace('<select id="">', '<select class="ad-season">')}
+      </div>
+      <div class="row">
+        <button class="ad-go">Auto-draft XV</button>
+        <span class="muted ad-status"></span>
+      </div>`;
+    const legendsCb = this.el.querySelector(".ad-legends");
+    const unionRow = this.el.querySelector(".ad-union-row");
+    const unionSel = this.el.querySelector(".ad-union");
+    const seasonSel = this.el.querySelector(".ad-season");
+    const status = this.el.querySelector(".ad-status");
+    legendsCb.onchange = () => { unionRow.style.display = legendsCb.checked ? "none" : ""; };
+    this.el.querySelector(".ad-go").onclick = async () => {
+      setStatus(status, "auto-drafting...");
+      try {
+        let res;
+        if (legendsCb.checked) {
+          const players = await api("/api/legends");
+          res = await api("/api/team/auto_from_ids", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({name: `${this.title} (Legends)`, player_ids: players.map(p => p.id), code: "LEG"}),
+          });
+        } else {
+          res = await api("/api/team/auto", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({name: unionSel.options[unionSel.selectedIndex].text.split(" - ")[1], code: unionSel.value, season: seasonSel.value}),
+          });
+        }
+        this.teamId = res.team_id;
+        this.name = res.name;
+        setStatus(status, res.problems.length ? `Auto-drafted with issues: ${res.problems.join("; ")}` : "Auto-drafted - ready to play.");
+        updateRunButton();
+      } catch (e) {
+        showError(status, "Error: " + e.message);
+      }
+    };
+  }
+}
+
 function updateRunButton() {
   const btn = document.getElementById("run-match");
   const ready = homeBuilder.teamId && awayBuilder.teamId;
@@ -686,10 +759,24 @@ function navReset() {
 // and wipes any previous report/live-match/Monte-Carlo content; called
 // from `navTo`'s `onShow`, which (unlike the rest of this function's
 // body) fires on EVERY entry, not just the first.
-function resetFriendlyScreen() {
-  homeBuilder = new TeamBuilder("home", {allowDreamTeam: true});
-  awayBuilder = new TeamBuilder("away", {allowDreamTeam: true});
+// Renders whichever panel matches the side's current Human/AI choice -
+// called on reset AND whenever a control select changes, so switching a
+// side's mode mid-setup always replaces its panel cleanly rather than
+// leaving a stale half-built `TeamBuilder` fighting an `AutoDraftSidePanel`
+// (or vice versa) for the same DOM node.
+function renderFriendlySidePanel(side) {
+  const control = document.getElementById(`friendly-${side}-control`);
+  const isAi = control && control.value === "ai";
+  const builder = isAi ? new AutoDraftSidePanel(side, {allowDreamTeam: true}) : new TeamBuilder(side, {allowDreamTeam: true});
+  if (side === "home") homeBuilder = builder; else awayBuilder = builder;
   updateRunButton();
+}
+
+function resetFriendlyScreen() {
+  document.getElementById("friendly-home-control").value = "human";
+  document.getElementById("friendly-away-control").value = "human";
+  renderFriendlySidePanel("home");
+  renderFriendlySidePanel("away");
   document.getElementById("report").innerHTML = "";
   document.getElementById("live-match-area").innerHTML = "";
   document.getElementById("mc-report").innerHTML = "";
@@ -705,6 +792,9 @@ async function enterFriendlyMode() {
   randomizeBackground();
   if (friendlyInitialized) return;
   friendlyInitialized = true;
+
+  document.getElementById("friendly-home-control").onchange = () => renderFriendlySidePanel("home");
+  document.getElementById("friendly-away-control").onchange = () => renderFriendlySidePanel("away");
 
   document.getElementById("mc-run").onclick = async () => {
     const status = document.getElementById("mc-status");
@@ -896,25 +986,34 @@ async function boot() {
     const seedRaw = document.getElementById("seed").value;
     const status = document.getElementById("run-status");
     const seed = seedRaw ? parseInt(seedRaw, 10) : null;
-    const isLive = document.getElementById("live-match-toggle").checked;
+    // Who controls each side: "human" (today's default, full manual control -
+    // tactics/substitutions/penalty decisions) or "ai" (fully automatic, same
+    // mechanism Draft/Tournament mode's own AI side already uses - not in
+    // `allowSubsFor`/`decisionTeams`, so it never gets a tactics picker or a
+    // "Substitute..." control, and any pending penalty auto-resolves). If
+    // BOTH sides are AI, `allowSubsFor="none"` matches neither "home" nor
+    // "away" (and isn't null/undefined), so `renderLiveMatchState`'s own
+    // existing `homeSubsAllowed`/`awaySubsAllowed` checks already come out
+    // false for both sides with zero further code changes needed there -
+    // this becomes a pure spectate: live paced reveal, no controls at all.
+    const homeIsAi = document.getElementById("friendly-home-control").value === "ai";
+    const awayIsAi = document.getElementById("friendly-away-control").value === "ai";
+    let allowSubsFor;
+    if (homeIsAi && awayIsAi) allowSubsFor = "none";
+    else if (homeIsAi) allowSubsFor = "away";
+    else if (awayIsAi) allowSubsFor = "home";
+    else allowSubsFor = null;
+    const decisionTeams = [];
+    if (!homeIsAi) decisionTeams.push(homeBuilder.name);
+    if (!awayIsAi) decisionTeams.push(awayBuilder.name);
     setStatus(status, "simulating...");
     try {
-      if (isLive) {
-        document.getElementById("report").innerHTML = "";
-        await startLiveMatch(
-          homeBuilder.teamId, awayBuilder.teamId, seed, "live-match-area", null, undefined, undefined,
-          [homeBuilder.name, awayBuilder.name],
-        );
-        setStatus(status, "");
-      } else {
-        document.getElementById("live-match-area").innerHTML = "";
-        const data = await api("/api/match", {
-          method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({home_team_id: homeBuilder.teamId, away_team_id: awayBuilder.teamId, seed}),
-        });
-        renderReport(data);
-        setStatus(status, "");
-      }
+      document.getElementById("report").innerHTML = "";
+      await startLiveMatch(
+        homeBuilder.teamId, awayBuilder.teamId, seed, "live-match-area", allowSubsFor, undefined, undefined,
+        decisionTeams,
+      );
+      setStatus(status, "");
     } catch (e) {
       showError(status, "Error: " + e.message);
     }
@@ -953,15 +1052,21 @@ let pendingSwap = null;
 // the engine's own live in-match stamina (0-100, see
 // `MatchEngine.condition_for`) and ticks down as the match goes on. Both are
 // shown side by side here so it's clear which is which.
+// `live_rating` (new) is a third, distinct number: the player's own static
+// `natural_fit` run through the engine's real current fatigue/form state
+// (see `MatchEngine.live_rating_for`) - "how are they actually playing right
+// now", not their condition % and not their season-long baseline. Bench
+// players don't get one (see `_bench_json`'s docstring in webapp.py), so the
+// bench text below stays fit/condition only.
 function liveLineupTable(side, lineup, bench, allowSubs) {
   const rows = lineup.map(p => `
-    <tr><td>${p.position}</td><td>${p.name}</td><td>${p.natural_fit.toFixed(1)}</td><td>${p.condition.toFixed(0)}</td>
+    <tr><td>${p.position}</td><td>${p.name}</td><td>${p.natural_fit.toFixed(1)}</td><td>${p.condition.toFixed(0)}</td><td>${p.live_rating.toFixed(1)}</td>
     <td>${allowSubs ? `<button class="live-sub-btn" data-side="${side}" data-pos="${p.position}">Substitute...</button>
       <button class="live-swap-btn" data-side="${side}" data-pos="${p.position}">Swap positions...</button>` : ""}</td></tr>
   `).join("");
   const sortedBench = sortPlayersByRating(bench, liveBenchSortDir, "natural_fit");
   const benchText = sortedBench.map(p => `${p.name} (fit ${p.natural_fit.toFixed(1)}, condition ${p.condition.toFixed(0)})`).join(", ") || "(none left)";
-  return `<table class="stats"><tr><th>Position</th><th>Player</th><th>Fit</th><th>Condition</th><th></th></tr>${rows}</table>
+  return `<table class="stats"><tr><th>Position</th><th>Player</th><th>Fit</th><th>Condition</th><th>Live rating</th><th></th></tr>${rows}</table>
     <p class="muted">Bench (by natural-position rating): ${benchText}</p>`;
 }
 
@@ -1879,13 +1984,46 @@ function kickAttemptInfo(e) {
 // same touchline, a central try an easy, straight-on one. A penalty-goal
 // attempt has no such rule - the kick spot is simply wherever the penalty
 // was actually awarded, same zone/side convention.
-function kickTrajectory(e, info) {
+function kickTrajectory(e, info, homeName) {
   const tryLineX = ZONE_X[e.zone] ?? 75;
-  const atHomeEnd = tryLineX < 75;
-  const postX = atHomeEnd ? ZONE_X.home_tryline : ZONE_X.away_tryline;
-  const inward = atHomeEnd ? 1 : -1;
+  const isHome = e.team === homeName;
+  // Which GOAL a team kicks at must be a pure function of team identity
+  // (home always kicks toward the away try line, away always toward the
+  // home try line - exactly the same source of truth the try-grounding fix
+  // uses, `hero.isHome`) - never re-derived from a threshold on the kick
+  // spot's own x-position. The old `atHomeEnd = tryLineX < 75` thresholding
+  // happened to agree with team identity for a normal attacking-zone kick
+  // (a team naturally only finds itself kicking for goal from deep in the
+  // OPPONENT's territory), but broke in two real, reproducible cases: (1)
+  // ANY midfield kick (`tryLineX === 75` resolves to `away_tryline`
+  // regardless of which team is actually kicking, so an away team's
+  // midfield penalty incorrectly flew toward their OWN attacking end's
+  // mirror), and (2) a rare long-range counterattack try scored while the
+  // zone label was still on the scorer's own side - the try itself grounds
+  // correctly (via the `hero.isHome`-based override, see the try sequence
+  // above) but the immediately-following conversion (same zone, by design -
+  // no zone advance between a try and its conversion) would then aim at the
+  // WRONG end relative to where the try just visually grounded. This was
+  // the user's own reported bug: the same team's 2-point and 3-point
+  // attempts sometimes aimed at different goals within one half.
+  const postX = isHome ? ZONE_X.away_tryline : ZONE_X.home_tryline;
   const spotY = SIDE_Y[e.side] ?? 50;
-  const kickX = clamp(postX + inward * 9, 3, 147);
+  // The kick must start from the exact spot the kicker's own dot is drawn
+  // at this frame - `computeExperimentalPlayerPositions`/
+  // `computePlayerPositions` always place the kicking team's stand-in
+  // kicker at the "Fly-half" slot of `POSTS_KICK_FORMATION` (its smallest
+  // `dx` magnitude - the closest dot to the anchor), anchored on the real
+  // event zone/side (`x0`/`y0`), never on a separately-invented "near the
+  // posts" spot. This used to be computed independently as `postX +/- 9`,
+  // which only coincidentally lined up with the kicker dot when the event
+  // zone happened to already be right next to the try line - for any
+  // other zone (e.g. a kickable penalty in the attacking 22, well short of
+  // the line) the two drifted apart by double digits, so the ball visibly
+  // didn't start at the kicker. Fixed to reuse the exact same anchor/offset
+  // formula instead of a second approximation.
+  const kickerOffset = POSTS_KICK_FORMATION["Fly-half"];
+  const kickX = clamp(tryLineX + kickerOffset.dx * (isHome ? 1 : -1), 3, 147);
+  const kickY = clamp(spotY + kickerOffset.dy, 2, 98);
   let endY;
   if (info.success) {
     endY = 50;
@@ -1896,7 +2034,7 @@ function kickTrajectory(e, info) {
   } else {
     endY = 50 + (GOAL_POST_HALF_WIDTH + 5);
   }
-  return {kick: {x: kickX, y: spotY}, end: {x: postX, y: clamp(endY, 2, 98)}};
+  return {kick: {x: kickX, y: kickY}, end: {x: postX, y: clamp(endY, 2, 98)}};
 }
 
 function kickTrajectoryMarkup(traj, success) {
@@ -2416,7 +2554,7 @@ function updatePitchSvg(eventsEl, events, cursor, lineups) {
   let animTraj = null;
   const kickInfo = kickAttemptInfo(e);
   if (kickInfo) {
-    const traj = kickTrajectory(e, kickInfo);
+    const traj = kickTrajectory(e, kickInfo, lineups.homeName);
     ball = traj.kick; // the ball starts this paint at the real kicker's own spot, not the resting point
     kickHtml = kickTrajectoryMarkup(traj, kickInfo.success);
     animTraj = traj;
@@ -2464,7 +2602,7 @@ function pitchApplyEvent(state, e) {
   experimentalScheduleSequence(state, frames);
   if (kind === "kick") {
     const info = kickAttemptInfo(e);
-    const traj = kickTrajectory(e, info);
+    const traj = kickTrajectory(e, info, state.homeName);
     state.extraMarkup = kickTrajectoryMarkup(traj, info.success);
   } else {
     state.extraMarkup = "";
@@ -2481,7 +2619,7 @@ function pitchSnapToEvent(state, e) {
   state.targets = experimentalMapFromPositions(positions);
   const kickInfo = kickAttemptInfo(e);
   if (kickInfo) {
-    const traj = kickTrajectory(e, kickInfo);
+    const traj = kickTrajectory(e, kickInfo, state.homeName);
     state.targets.ball = traj.end;
     state.extraMarkup = kickTrajectoryMarkup(traj, kickInfo.success);
   } else {
@@ -4552,39 +4690,74 @@ function renderDraftProtect(state) {
   };
 }
 
+// Renders the human's own drafted-pool side as either the full
+// position-by-position `TeamBuilder` (manage it yourself) or a one-click
+// auto-draft (via `/api/team/auto_from_ids`, reusing the exact pool the
+// draft/protect phase already produced - `finalized.human_roster` - so
+// "auto-play" never hand-picks positions on the human's behalf either,
+// same principle as Friendly mode's own `AutoDraftSidePanel`). Called once
+// up front AND whenever the "let it play out automatically" toggle changes,
+// so switching modes always replaces the panel cleanly.
+function renderDraftHumanPanel(humanRoster) {
+  const watchOnly = document.getElementById("draft-watch-only-toggle").checked;
+  const panel = document.getElementById("panel-draft-human");
+  if (!watchOnly) {
+    draftHumanBuilder = new TeamBuilder("draft-human", {title: "Your drafted XV", fixedPool: humanRoster});
+    updateDraftRunButton();
+    return;
+  }
+  draftHumanBuilder = {teamId: null, name: null};
+  panel.innerHTML = `
+    <h3>Your drafted XV <span class="muted">(auto-playing)</span></h3>
+    <p class="muted" style="margin:4px 0 10px">Auto-drafts your own best XV from the roster you already drafted - no
+      position-by-position picking, and it manages its own tactics/substitutions/penalty decisions in the match.</p>
+    <div class="row"><button class="draft-auto-go">Auto-draft my XV</button> <span class="muted draft-auto-status"></span></div>`;
+  const status = panel.querySelector(".draft-auto-status");
+  panel.querySelector(".draft-auto-go").onclick = async () => {
+    setStatus(status, "auto-drafting...");
+    try {
+      const res = await api("/api/team/auto_from_ids", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({name: "Your drafted XV", player_ids: humanRoster.map(p => p.id)}),
+      });
+      draftHumanBuilder.teamId = res.team_id;
+      draftHumanBuilder.name = res.name;
+      setStatus(status, res.problems.length ? `Auto-drafted with issues: ${res.problems.join("; ")}` : "Auto-drafted - ready to play.");
+      updateDraftRunButton();
+    } catch (e) {
+      showError(status, "Error: " + e.message);
+    }
+  };
+}
+
 async function finishDraftIntoBuild(state) {
   const finalized = await api(`/api/draft/${draftSessionId}/finalize_ai`, {method: "POST"});
   draftAiTeamId = finalized.team_id;
   draftAiTeamName = finalized.name;
   navTo("screen-draft-build", "Build your XV", () => showScreen("screen-draft-build"));
-  draftHumanBuilder = new TeamBuilder("draft-human", {
-    title: "Your drafted XV", fixedPool: finalized.human_roster,
-  });
-  updateDraftRunButton();
+  document.getElementById("draft-watch-only-toggle").checked = false;
+  renderDraftHumanPanel(finalized.human_roster);
+  document.getElementById("draft-watch-only-toggle").onchange = () => renderDraftHumanPanel(finalized.human_roster);
   document.getElementById("draft-run-match").onclick = async () => {
     const seedRaw = document.getElementById("draft-match-seed").value;
     const seed = seedRaw ? parseInt(seedRaw, 10) : null;
     const status = document.getElementById("draft-run-status");
-    const isLive = document.getElementById("draft-live-match-toggle").checked;
+    // The opponent is always AI-auto-drafted here already. "Watch only"
+    // additionally marks the human's OWN drafted side as AI-controlled too
+    // (same `allowSubsFor="none"`/empty-`decisionTeams` mechanism Friendly
+    // mode's own both-AI case uses) - a pure spectate of both sides.
+    const watchOnly = document.getElementById("draft-watch-only-toggle").checked;
     setStatus(status, "simulating...");
     try {
-      if (isLive) {
-        document.getElementById("draft-report").innerHTML = "";
-        // Your drafted XV is always `home_team_id` here - only your side
-        // gets a "Substitute..." control, never the AI's auto-drafted one
-        // (same convention as the interactive tournament's own matches).
-        await startLiveMatch(
-          draftHumanBuilder.teamId, draftAiTeamId, seed, "draft-live-match-area", "home", "draft-report", undefined,
-          [draftHumanBuilder.name],
-        );
-      } else {
-        document.getElementById("draft-live-match-area").innerHTML = "";
-        const data = await api("/api/match", {
-          method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({home_team_id: draftHumanBuilder.teamId, away_team_id: draftAiTeamId, seed}),
-        });
-        renderReport(data, "draft-report");
-      }
+      document.getElementById("draft-report").innerHTML = "";
+      // Your drafted XV is always `home_team_id` here - only your side
+      // gets a "Substitute..." control, never the AI's auto-drafted one
+      // (same convention as the interactive tournament's own matches) -
+      // unless "watch only" is checked, in which case neither side does.
+      await startLiveMatch(
+        draftHumanBuilder.teamId, draftAiTeamId, seed, "draft-live-match-area", watchOnly ? "none" : "home", "draft-report", undefined,
+        watchOnly ? [] : [draftHumanBuilder.name],
+      );
       setStatus(status, "");
     } catch (e) {
       showError(status, "Error: " + e.message);
@@ -5652,13 +5825,35 @@ function experimentalBuildFrames(kind, e, state) {
   if (kind === "lineout") {
     const approach = experimentalMapFromPositions(
       computeExperimentalPlayerPositions(e, homeName, awayName, homeLineup, awayLineup, {shapeScale: 0.3}));
-    approach.ball = ballFinal;
     const set = experimentalMapFromPositions(
       computeExperimentalPlayerPositions(e, homeName, awayName, homeLineup, awayLineup, {shapeScale: 1}));
-    set.ball = ballFinal;
+    // The thrower is always the Hooker on `e.team`'s side - `e.team` on a
+    // lineout event is always the team originally awarded the throw-in
+    // (unlike a scrum event, it never flips to the defending/stealing side
+    // on a turnover - `_resolve_lineout` logs the turnover against
+    // `defending` but leaves `e.team` as the attacker). Anchor the ball to
+    // the thrower's own rendered touchline position during the approach/set
+    // phases instead of the generic band-center `ballFinal`, so it visibly
+    // comes in from the sideline rather than floating at the pitch's
+    // generic side-anchor y.
+    const throwerIsHome = e.team === homeName;
+    const throwerKey = experimentalDotKey(throwerIsHome, "Hooker");
+    approach.ball = approach[throwerKey] || ballFinal;
+    set.ball = set[throwerKey] || ballFinal;
     const jumperName = experimentalFindJumperName(e.text);
     let jumperKey = null;
-    let jumperPosition = "Lock (4)";
+    // Default (no real steal-text naming a specific jumper - true for the
+    // large majority of lineouts, which have no commentary line of their
+    // own at all: a clean win or a "kick to the corner" penalty choice):
+    // pick which of the 8 real jump positions goes up, seeded by this
+    // event's own minute/team so it's stable on replay but genuinely
+    // varies lineout to lineout - a stylized presentation choice (this
+    // engine has no real per-lineout jump-target data to draw on), not
+    // always the same hardcoded slot.
+    const DEFAULT_JUMP_POSITIONS = Object.keys(LINEOUT_LIFT_NEIGHBORS);
+    let jumperPosition = DEFAULT_JUMP_POSITIONS[
+      Math.floor(seededRandom01(`lineout-jump|${e.minute}|${e.team}`) * DEFAULT_JUMP_POSITIONS.length)
+    ];
     let jumperIsHome = e.team === homeName;
     if (jumperName) {
       const hit = finalPositions.find(p => p.name === jumperName);
@@ -5672,29 +5867,87 @@ function experimentalBuildFrames(kind, e, state) {
       jumperKey = experimentalDotKey(jumperIsHome, jumperPosition);
     }
     const leap = Object.assign({}, set);
-    const nudge = jumperIsHome ? -1.5 : 1.5;
+    // LINEOUT_LIFT_MAGNITUDE matches SCRUM_PUSH_MAGNITUDE (9) - this
+    // codebase's own established "clearly visible, not a shuffle" distance
+    // (confirmed by the user as reading correctly for the scrum push). The
+    // old 1.5-unit nudge was smaller than the jumper's own rendered dot
+    // radius (3.2) - imperceptible as a lift, just a tiny wobble within the
+    // line's own slot spacing (~1-2 units between adjacent jump positions).
+    const LINEOUT_LIFT_MAGNITUDE = 9;
+    const nudge = (jumperIsHome ? -1 : 1) * LINEOUT_LIFT_MAGNITUDE;
     if (leap[jumperKey]) {
       leap[jumperKey] = {x: leap[jumperKey].x, y: leap[jumperKey].y + nudge};
     }
     // The lift: the two forwards bound either side of the jumper in the
-    // real line close in and nudge toward the jumper's own leap, so the
-    // "lifting" action reads as two players acting together, not one dot
-    // moving alone.
+    // real line close in and drive upward with them, so the "lifting"
+    // action reads as two players acting together, not one dot moving
+    // alone. Moves each lifter by a fraction of the SAME nudge the jumper
+    // got (not an interpolation toward the jumper's own post-lift absolute
+    // position) - the two neighbors sit at a different base y than the
+    // jumper (different slots in the line), so interpolating toward the
+    // jumper's new position could overshoot and move a lifter MORE than
+    // the jumper itself once the nudge got large enough to actually read
+    // as a lift (confirmed via a direct coordinate trace: at the old small
+    // nudge this went unnoticed, but blown up it visibly looked like the
+    // lifters flew higher than the player being lifted). A plain
+    // same-direction fraction of `nudge` is bounded by construction -
+    // always smaller than the jumper's own move, regardless of how far
+    // apart their formation slots start out.
     for (const lifterName of (LINEOUT_LIFT_NEIGHBORS[jumperPosition] || [])) {
       const lifterKey = experimentalDotKey(jumperIsHome, lifterName);
       const base = set[lifterKey];
-      if (base && leap[jumperKey]) {
-        leap[lifterKey] = {
-          x: base.x,
-          y: base.y + (leap[jumperKey].y - base.y) * 0.3 + nudge * 0.3,
-        };
+      if (base) {
+        leap[lifterKey] = {x: base.x, y: base.y + nudge * 0.4};
       }
     }
+    // The ball itself must visibly travel TO the jumper at the peak of the
+    // lift - the user's own reported bug: without this, `leap.ball` stayed
+    // wherever `set.ball` left it (the thrower's own touchline position,
+    // see above), so the ball never looked like it went to the lifted
+    // player at all before the next keyframe snapped it to the generic
+    // post-lineout zone/side position.
+    if (leap[jumperKey]) {
+      leap.ball = leap[jumperKey];
+    }
+    // The defending line contests too, not just the side that ends up
+    // winning the ball - a real lineout is a two-sided lift, both jumpers
+    // going up together, even though only one comes down with it. Mirror
+    // the same lift mechanic for the opposing team's own jumper (picked the
+    // same seeded way, keyed to the defending side so it's a different,
+    // independent slot) at a smaller nudge, since they don't come away with
+    // the catch.
+    const defenderIsHome = !jumperIsHome;
+    const defenderTeam = defenderIsHome ? homeName : awayName;
+    const defendJumperPosition = DEFAULT_JUMP_POSITIONS[
+      Math.floor(seededRandom01(`lineout-defend-jump|${e.minute}|${defenderTeam}`) * DEFAULT_JUMP_POSITIONS.length)
+    ];
+    const defendJumperKey = experimentalDotKey(defenderIsHome, defendJumperPosition);
+    const defendNudge = (defenderIsHome ? -1 : 1) * LINEOUT_LIFT_MAGNITUDE * 0.6;
+    if (leap[defendJumperKey]) {
+      leap[defendJumperKey] = {x: leap[defendJumperKey].x, y: leap[defendJumperKey].y + defendNudge};
+      for (const lifterName of (LINEOUT_LIFT_NEIGHBORS[defendJumperPosition] || [])) {
+        const lifterKey = experimentalDotKey(defenderIsHome, lifterName);
+        const base = set[lifterKey];
+        if (base) {
+          // Same bounded same-direction-fraction approach as the attacking
+          // lift above - never overshoots the defending jumper's own move.
+          leap[lifterKey] = {x: base.x, y: base.y + defendNudge * 0.4};
+        }
+      }
+    }
+    // No trailing `finalMap` keyframe here, unlike every other sequence
+    // kind - the user's own explicit ask: the lineout motion should END the
+    // moment the jumper catches the ball (ball in their hand, per the
+    // `leap.ball` assignment above), then hand straight off to the next
+    // event's own sequence, instead of adding one more frame that would
+    // snap the ball back to `finalMap.ball` (the generic zone/side resting
+    // position set once at the top of this function) - that snap-back was
+    // exactly the "goes to the middle" bug the user reported a second time
+    // after the first fix only corrected the `leap` keyframe itself.
     return [
       {positions: approach, duration: 420},
       {positions: set, duration: 420},
-      {positions: leap, duration: 280},
-      {positions: finalMap, duration: 480},
+      {positions: leap, duration: 420},
     ];
   }
 
@@ -5720,7 +5973,7 @@ function experimentalBuildFrames(kind, e, state) {
     // (`kickTrajectory`) to the real decided outcome - through the posts on
     // a success, wide on a miss - never an invented new roll.
     const info = kickAttemptInfo(e);
-    const traj = kickTrajectory(e, info);
+    const traj = kickTrajectory(e, info, homeName);
     const setup = Object.assign({}, finalMap);
     setup.ball = traj.kick;
     // Two flight waypoints (rise, then descend), not one - a single
@@ -5854,6 +6107,18 @@ function experimentalApplyEvent(state, e) {
   const kind = experimentalSequenceKind(e);
   const frames = experimentalBuildFrames(kind, e, state);
   experimentalScheduleSequence(state, frames);
+  // Same green/red kick-trajectory decoration the main app's shared pitch
+  // already draws (`pitchApplyEvent`) - this screen builds the exact same
+  // kick frames via `experimentalBuildFrames` but, until now, never set
+  // `extraMarkup` itself, so the dashed success/miss line never rendered
+  // here even though `experimentalPaint` has always supported it.
+  if (kind === "kick") {
+    const info = kickAttemptInfo(e);
+    const traj = kickTrajectory(e, info, state.homeName);
+    state.extraMarkup = kickTrajectoryMarkup(traj, info.success);
+  } else {
+    state.extraMarkup = "";
+  }
   const textEl = document.getElementById("experimental-3d-event-text");
   if (textEl) textEl.textContent = `${e.minute}' - ${e.text || ""}`;
 }
@@ -5864,7 +6129,15 @@ function experimentalSnapToEvent(state, e) {
   if (!e.zone || !e.side) return;
   const positions = computeExperimentalPlayerPositions(e, state.homeName, state.awayName, state.homeLineup, state.awayLineup);
   state.targets = experimentalMapFromPositions(positions);
-  state.targets.ball = ballPosition(e.zone, e.side);
+  const kickInfo = kickAttemptInfo(e);
+  if (kickInfo) {
+    const traj = kickTrajectory(e, kickInfo, state.homeName);
+    state.targets.ball = traj.end;
+    state.extraMarkup = kickTrajectoryMarkup(traj, kickInfo.success);
+  } else {
+    state.targets.ball = ballPosition(e.zone, e.side);
+    state.extraMarkup = "";
+  }
   const textEl = document.getElementById("experimental-3d-event-text");
   if (textEl) textEl.textContent = `${e.minute}' - ${e.text || ""}`;
 }

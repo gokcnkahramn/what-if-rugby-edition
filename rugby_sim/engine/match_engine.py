@@ -1049,6 +1049,26 @@ class MatchEngine:
         span = STAMINA_MAX_FACTOR - STAMINA_MIN_FACTOR
         return STAMINA_MIN_FACTOR + span * self._clamp(condition / 100.0, 0.0, 1.0)
 
+    def live_rating_for(self, player: Player, position: Position) -> float:
+        """A player's CURRENT, in-match effective overall rating (1-100) -
+        not a separate/invented number, just their real static
+        `rating_at(position)` run through the exact same two-term
+        composition `_team_sub_rating` already applies to every category
+        (scrum/lineout/aerial/kicking/tackling/attack/handling/discipline/
+        tackle_technique) for every drive this engine resolves:
+        `_form_adjusted(...) * _stamina_factor(...)` - today's day's-form
+        nudge, then today's live fatigue. Exposed here purely so the UI can
+        show "how is this player actually doing right now" using the exact
+        same two live factors that already affect the real simulation,
+        not a third, separate formula invented just for display.
+
+        Deliberately excludes `_active_card_penalty`/`_sent_off_positions`:
+        those model "this team is missing a player at this position
+        category," a team-wide gap, not "this specific on-field player is
+        personally worse" - folding it in here would misattribute a
+        teammate's absence onto this player's own individual number."""
+        return self._form_adjusted(player, player.rating_at(position)) * self._stamina_factor(player)
+
     def _matchup_pressure_factor(self, team: Team, opponent: Team) -> float:
         """Team-level decay multiplier from how much defensive pressure
         `team` is plausibly under this drive: reuses the same `attack` (for

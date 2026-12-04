@@ -723,6 +723,58 @@ seeds produces a measurably higher total conversion+penalty-goal count
 for the home kicker than forcing the poor level (-2) across the same 150
 seeds, with every other attribute held identical.
 
+### Live rating (`live_rating_for`): how a player is doing right now
+
+A single UI-facing number answering "how is this specific on-field player
+actually performing right now", distinct from the two numbers already shown
+next to them: `natural_fit`/`rating_at(position)` (their static, season-long
+baseline - never changes mid-match) and `condition_for(player)` (their raw
+0-100 live stamina percentage - informative on its own, but doesn't say what
+it's actually doing to their effective ability).
+
+Deliberately NOT a new, invented formula - `live_rating_for(player, position)`
+is just `rating_at(position)` run through the exact same two-term
+composition `_team_sub_rating` already applies, internally, to every
+real per-category sub-rating for every drive this engine resolves:
+
+```
+live_rating_for(player, position) = _form_adjusted(player, rating_at(position)) * _stamina_factor(player)
+```
+
+- `_form_adjusted` folds in the player's own per-match "day's form" level
+  (see "Per-match player form" above) - already real, already affecting
+  real outcomes, just not previously surfaced as part of a single readable
+  number.
+- `_stamina_factor` folds in their CURRENT live fatigue (derived from
+  `condition_for`, same `STAMINA_MIN_FACTOR`-`STAMINA_MAX_FACTOR` span used
+  everywhere else stamina discounts a rating).
+
+Deliberately EXCLUDES `_active_card_penalty`/`_sent_off_positions`: that
+penalty (`_team_sub_rating`'s `base *= 0.85`) is applied team-wide, AFTER
+averaging across a whole position group, to model "this team is missing a
+player in this category" - it is not attributable to any one specific
+player's own personal state, so folding it into a single player's live
+rating would misattribute a teammate's absence onto this player's own
+number.
+
+Threaded into the live-match JSON as `"live_rating"` (`webapp.py`'s
+`_lineup_json`), alongside the existing `"condition"` field, for on-field
+starters only - bench players are deliberately left without one
+(`_bench_json` is unchanged): a bench player hasn't been tracked in-match
+the same way while unused (no real per-match fatigue to report yet), so
+showing a number there would misleadingly look identical to their static
+rating rather than honestly reflect "hasn't played". Recomputed fresh every
+time the live state is rebuilt (every checkpoint/continue/substitute call),
+so it updates live exactly like `condition` already does - never computed
+once and frozen.
+
+Verified live: running a seeded match partway (`advance_to`/the live-match
+checkpoint flow) and comparing a specific player's `live_rating_for` against
+their own static `rating_at(position)` shows a real, nonzero drop once
+they've accumulated fatigue (e.g. one real seeded run: a prop's live rating
+read 69.2 against a static 79.8 at 55.8% condition) - not just a field that
+always echoes the static number.
+
 ### Team legacy/cohesion
 
 A user-raised gap: every mechanic in this file so far is either a flat
