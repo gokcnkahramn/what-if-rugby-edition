@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import urllib.request
+import uuid
 from functools import lru_cache
 from pathlib import Path
 from typing import Optional
@@ -42,11 +43,37 @@ def _cache_path(relative: str) -> Path:
     return path
 
 
+def _write_atomic(path: Path, data: bytes) -> None:
+    """Writes `data` to `path` without ever letting a concurrent reader see
+    a partial file. The Flask dev server runs `threaded=True` (see
+    `webapp.py`), and Tournament/Season mode routinely auto-drafts many
+    teams at once (e.g. every club in a league) - several of those
+    requests can race to fetch the SAME under-cached parquet file (a
+    team's match log, a season's combined fixture index) at the same
+    time. The old code did a plain `write_bytes` with no coordination: two
+    threads could both see "not cached yet", both download, and one's
+    write land while another thread's `pd.read_parquet` was reading the
+    same path mid-write - a truncated/corrupt file `pyarrow` can't parse,
+    surfacing in the browser as a raw Flask 500 HTML page (confirmed
+    live: several Top 14 clubs auto-drafting concurrently hit exactly
+    this - "Unexpected token '<'" is `JSON.parse` choking on that HTML).
+    Writing to a same-directory temp file first and `os.replace`-ing it
+    into place is atomic on both POSIX and Windows (same volume), so
+    every reader only ever sees either the old file or the fully-written
+    new one, never a partial one."""
+    tmp_path = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+    tmp_path.write_bytes(data)
+    os.replace(tmp_path, path)
+
+
 def _fetch_parquet(relative_url: str, use_cache: bool = True) -> Optional[pd.DataFrame]:
     """Fetch a parquet file from the dataset, caching the raw bytes locally."""
     cache_file = _cache_path(relative_url)
     if use_cache and cache_file.exists():
-        return pd.read_parquet(cache_file, engine="pyarrow")
+        try:
+            return pd.read_parquet(cache_file, engine="pyarrow")
+        except Exception:
+            pass  # corrupt/partial leftover from a past race - refetch below
 
     url = f"{RAW_BASE}/{relative_url}"
     try:
@@ -56,7 +83,7 @@ def _fetch_parquet(relative_url: str, use_cache: bool = True) -> Optional[pd.Dat
         print(f"[rugby_data_client] could not fetch {url}: {e}")
         return None
 
-    cache_file.write_bytes(data)
+    _write_atomic(cache_file, data)
     return pd.read_parquet(cache_file, engine="pyarrow")
 
 
@@ -92,7 +119,10 @@ def _dataset_file_tree() -> list:
     cache_file = _cache_path("_file_tree.json")
     if cache_file.exists():
         import json
-        return json.loads(cache_file.read_text(encoding="utf-8"))["tree"]
+        try:
+            return json.loads(cache_file.read_text(encoding="utf-8"))["tree"]
+        except Exception:
+            pass  # corrupt/partial leftover from a past race - refetch below
 
     import json
     url = "https://api.github.com/repos/seanyboi/rugbydata/git/trees/main?recursive=1"
@@ -103,7 +133,7 @@ def _dataset_file_tree() -> list:
         print(f"[rugby_data_client] could not list dataset file tree: {e}")
         return []
 
-    cache_file.write_text(json.dumps(data), encoding="utf-8")
+    _write_atomic(cache_file, json.dumps(data).encode("utf-8"))
     return data["tree"]
 
 
@@ -124,7 +154,10 @@ def fetch_season_fixture_index(season: str) -> Optional[pd.DataFrame]:
     and cached as one combined file so repeat calls are instant."""
     combined_cache = _cache_path(f"dates_by_season/{season}.parquet")
     if combined_cache.exists():
-        return pd.read_parquet(combined_cache, engine="pyarrow")
+        try:
+            return pd.read_parquet(combined_cache, engine="pyarrow")
+        except Exception:
+            pass  # corrupt/partial leftover from a past race - rebuild below
 
     relative_paths = list_date_files(season)
     frames = []
@@ -138,7 +171,11 @@ def fetch_season_fixture_index(season: str) -> Optional[pd.DataFrame]:
         return None
 
     combined = pd.concat(frames, ignore_index=True)
-    combined.to_parquet(combined_cache, engine="pyarrow")
+    # Same atomic-write concern as `_fetch_parquet` - several teams/clubs
+    # in the same season can race to build this combined cache at once.
+    tmp_path = combined_cache.with_name(f"{combined_cache.name}.{uuid.uuid4().hex}.tmp")
+    combined.to_parquet(tmp_path, engine="pyarrow")
+    os.replace(tmp_path, combined_cache)
     return combined
 
 

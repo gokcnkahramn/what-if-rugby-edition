@@ -17,6 +17,11 @@ class Player:
     notes: str = ""
     data_source: str = "manual"  # "rugbydata" | "wikipedia" | "manual" (provenance)
     caps: Optional[int] = None  # real international caps, when known (historical/Wikipedia pulls)
+    # Season-mode club transfer window (see `tournament/transfers.py`): both
+    # None for a non-club player (nations have no contracts/salaries).
+    # `contract_years_left`: 0 means free agent, 1-3 means under contract.
+    contract_years_left: Optional[int] = None
+    salary: Optional[float] = None  # club's own league currency, heuristic (see transfers.py)
 
     def rating_at(self, position: Position) -> float:
         """0-100 'fit' rating for playing this player at `position`.

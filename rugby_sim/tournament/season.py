@@ -33,6 +33,7 @@ from ..models.player import Player
 from .availability import TournamentAvailability
 from .rankings import TeamRankingTracker
 from .real_fixtures import TOURNAMENTS, load_real_club_fixtures, load_real_fixtures
+from .transfers import MID_SEASON_WINDOW_MONTH_BY_LEAGUE
 from .tournament import Tournament, TournamentReport
 
 
@@ -266,6 +267,26 @@ class SeasonSession:
     progress: Optional[dict] = None
     current_block_report: Optional[TournamentReport] = None
 
+    # -- club transfer window (Phase 1: summer window) ------------------
+    # `roster_overrides`: team display name -> squad, set by the summer
+    # transfer window BEFORE the season thread starts. `run_season`/
+    # `_run_season_session` check this first for a team, falling back to
+    # the normal fresh `club_squad_for_team`/`squad_for_team` pool fetch -
+    # this is how a transfer actually changes who plays for whom this
+    # season, without touching the block-run/pause-resume machinery at all.
+    roster_overrides: Dict[str, List[Player]] = field(default_factory=dict)
+    # Rendered by the Season sidebar's "Transfers" tab - each entry is a
+    # `transfers.TransferOffer` turned into a plain dict (see webapp.py).
+    transfer_log: List[dict] = field(default_factory=list)
+
+    # -- Phase 2: mid-season "medical joker" window ----------------------
+    # Set by the `mid_season_hook` (see `run_season`) right before it
+    # blocks the background thread - `status` becomes "transfer_window"
+    # while this is non-None, mirroring how "paused" + `pending_result`
+    # works for a live match pause point.
+    pending_transfer_window: Optional[dict] = None
+    pending_joker_signing: Optional[dict] = None  # set by the resolve endpoint, consumed by the hook
+
     @property
     def finished(self) -> bool:
         return self.current_block_index >= len(self.blocks)
@@ -278,6 +299,7 @@ def run_season(
     on_match_played: Callable,
     progress_hook: Callable,
     seed: Optional[int] = None,
+    mid_season_hook_factory: Optional[Callable[[SeasonFixtureBlock, Dict[str, List[Player]]], Optional[Callable[[], None]]]] = None,
 ) -> None:
     """Background-thread entry point (mirrors `webapp._run_tournament_session`
     shape exactly, just looping over every block in `session.blocks`
@@ -313,7 +335,12 @@ def run_season(
             elif block.kind == "historical_world_cup":
                 report = t.run_historical_world_cup(int(block.key), seed=seed)
             elif block.kind == "real_club":
-                report = t.run_real_club(block.key, season=str(session.year), seed=seed)
+                mid_season_hook = mid_season_hook_factory(block, squads) if mid_season_hook_factory else None
+                report = t.run_real_club(
+                    block.key, season=str(session.year), seed=seed,
+                    mid_month=MID_SEASON_WINDOW_MONTH_BY_LEAGUE.get(block.key),
+                    mid_season_hook=mid_season_hook,
+                )
             else:
                 raise ValueError(f"Unknown season block kind: {block.kind}")
 

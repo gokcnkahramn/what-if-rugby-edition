@@ -15,7 +15,7 @@ builds lineups itself, same philosophy as the rest of the project.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 from ..data.sources.auto_draft import auto_draft_team
 from ..data.sources.nations_championship_2026 import NORTH_POOL, SOUTH_POOL
@@ -540,14 +540,24 @@ class Tournament:
         return attach_tournament_awards(TournamentReport(name=name, standings=standings, results=results))
 
     # -- domestic club league replay (Premiership/Top14/URC/Super Rugby) -
-    def run_real_club(self, league_key: str, season: str, seed: Optional[int] = None) -> TournamentReport:
+    def run_real_club(self, league_key: str, season: str, seed: Optional[int] = None,
+                       mid_month: Optional[str] = None, mid_season_hook: Optional[Callable[[], None]] = None) -> TournamentReport:
         """Same shape as `run_real`, for a domestic club league instead of
         an international competition - real fixtures via
         `real_fixtures.load_real_club_fixtures` (matched by team_id, not
         name - see that function's own docstring for why), squads resolved
         from `self.squads` (the caller passes `{club_name: pool}`, built
         from `data.clubs.CLUB_POOLS`, exactly the same `squads=` mode every
-        national real-fixture replay already uses)."""
+        national real-fixture replay already uses).
+
+        `mid_month`/`mid_season_hook` (Season mode's Phase 2 "medical
+        joker" mid-season transfer window): `mid_season_hook`, if given, is
+        called exactly ONCE, right before the first fixture whose real date
+        falls in `mid_month` is played - the SAME `self.squads` dict is
+        still in scope afterward, so if the hook mutates a team's squad
+        list in place (e.g. appending a newly-signed player), every
+        following `_play` call for that team picks up the new roster with
+        no need to split this into two separate tournament runs."""
         real_fixtures: List[RealFixture] = load_real_club_fixtures(league_key, season)
         if not real_fixtures:
             raise ValueError(
@@ -559,7 +569,11 @@ class Tournament:
         self.current_stage = league_key.replace("_", " ").title()
         self.current_standings = standings
         results = []
+        hook_fired = mid_season_hook is None
         for i, fx in enumerate(real_fixtures):
+            if not hook_fired and mid_month is not None and fx.date[4:6] == mid_month:
+                hook_fired = True
+                mid_season_hook()
             result = self._play(
                 fx.home, fx.away, seed=None if seed is None else seed + i,
                 home_advantage_for=fx.home,

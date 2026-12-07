@@ -9,9 +9,17 @@ competition}}`/`{{Infobox rugby union competition}}` both use a `logo =`
 field the same way a team infobox uses `Badge =`. Coverage is real but
 uneven - `Rugby Europe Championship`'s own page has an empty `logo =`
 field and `Autumn Nations Series` has no dedicated article at all, so
-those two competitions simply have no logo (same "a missing logo just
-falls back to no image" convention `team_logos.py` already uses, not an
-error).
+neither resolves through this module's own Wikipedia-fetch pipeline.
+
+`HAND_SOURCED_LOGO_CODES` covers these and `international_test_matches`
+(a catch-all bucket this project invented - see `real_fixtures.py` - that
+has no real competition article of its own at all) - the user supplied
+these 3 logos directly (official competition marks), already placed at
+`LOGO_DIR/comp_<code>.png`, no fetch needed. `/api/competition_logos`
+reports a code as available if EITHER this module's own Wikipedia fetch
+found a `logo =` field OR the code is in this hand-sourced set and its
+file is cached - same "a missing logo just falls back to no image"
+convention `team_logos.py` already uses, not an error.
 """
 
 from __future__ import annotations
@@ -74,6 +82,14 @@ COMPETITION_LOGO_PAGES: Dict[str, str] = {
     "super_rugby": "Super Rugby Pacific",
     "champions_cup": "European Rugby Champions Cup",
     "challenge_cup": "EPCR Challenge Cup",
+}
+
+# Codes whose `comp_<code>.png` is placed directly by hand (no Wikipedia
+# page/field to fetch from) - see module docstring.
+HAND_SOURCED_LOGO_CODES = {
+    "autumn_nations_series",
+    "rugby_europe_championship",
+    "international_test_matches",
 }
 
 _LOGO_FIELD_RE = re.compile(r"\|\s*logo\s*=\s*([^\n|]+)")

@@ -40,6 +40,12 @@ from .data.sources.auto_draft import auto_draft_team
 from .data.sources.historical_weather import classify_weather, fetch_historical_weather
 from .data.clubs import CLUB_POOLS
 from .data.sources.club_registry import CLUBS_BY_CODE
+from .tournament.transfers import (
+    SALARY_CAP_BY_LEAGUE, assign_contract, buy_out_cost, cap_space,
+    ensure_position_coverage, evaluate_buy_out, evaluate_salary_offer,
+    find_cross_league_buyout_candidates, find_cross_league_free_agents,
+    simulate_ai_transfer_market, simulate_random_ai_squads,
+)
 from .data.sources.pool_builder import DEFAULT_SEASON, NATION_DISPLAY, NATION_TO_CODE
 from .data.sources.venues import VENUES
 from .data.squad_repository import team_from_dict, team_to_dict
@@ -129,6 +135,7 @@ def _player_json(p: Player) -> dict:
         "natural_fit": round(p.rating_at(p.natural_position), 1),
         "data_source": p.data_source,
         "notes": p.notes,
+        **({"salary": p.salary, "contract_years_left": p.contract_years_left} if p.salary is not None else {}),
     }
 
 
@@ -299,11 +306,11 @@ def api_competition_logos():
     `logo =` field) - not an error."""
     import os
 
-    from .data.sources.competition_logos import COMPETITION_LOGO_PAGES
+    from .data.sources.competition_logos import COMPETITION_LOGO_PAGES, HAND_SOURCED_LOGO_CODES
     from .data.sources.team_logos import LOGO_DIR
 
     available = {}
-    for code in COMPETITION_LOGO_PAGES:
+    for code in set(COMPETITION_LOGO_PAGES) | HAND_SOURCED_LOGO_CODES:
         path = os.path.join(LOGO_DIR, f"comp_{code}.png")
         if os.path.exists(path) and os.path.getsize(path) > 0:
             available[code] = f"/logos/comp_{code}.png"
@@ -2314,6 +2321,7 @@ def _season_state_json(session_id: str, session: SeasonSession) -> dict:
             {"index": i, "display_name": session.blocks[i].display_name}
             for i in range(len(session.block_reports))
         ],
+        "transfer_log": session.transfer_log,
     }
     if session.status == "paused":
         live = _LIVE_MATCHES[session.live_session_id]
@@ -2321,6 +2329,8 @@ def _season_state_json(session_id: str, session: SeasonSession) -> dict:
             "home": session.home_name, "away": session.away_name,
             "live_match": _live_match_state_json(session.live_session_id, live),
         })
+    elif session.status == "transfer_window":
+        base["transfer_window"] = session.pending_transfer_window
     elif session.status == "finished":
         base["latest_block_report"] = (
             _report_json(session.block_reports[-1], availability=session.availability, rankings=session.rankings)
@@ -2369,6 +2379,93 @@ def api_season_widest_pool():
     return jsonify({"pool": [_player_json(p) for p in pool]})
 
 
+@app.get("/api/season/club_transfer_window")
+def api_season_club_transfer_window():
+    """`?club_code=<code>&year=<year>` - Season mode's summer transfer
+    window (Phase 1, club teams only - see `tournament/transfers.py`): this
+    club's own squad (with heuristic salary/contract assigned), every OTHER
+    club's free agents across all 4 leagues (cross-league movement, as
+    requested), and a couple of deterministic AI offers for this club's own
+    contracted players. The frontend lets the user draft free agents into
+    `squad_player_ids` exactly like any other pool player - no separate
+    "sign" step needed - and shows the AI offers as information the user
+    acts on by choosing whether to keep that player in their squad."""
+    club_code = request.args.get("club_code")
+    year = request.args.get("year")
+    if not club_code or not year:
+        return jsonify({"error": "club_code and year query params are required"}), 400
+    if club_code not in CLUBS_BY_CODE:
+        return jsonify({"error": f"Unknown club code: {club_code}"}), 400
+    year = int(year)
+    own_entry = CLUBS_BY_CODE[club_code]
+    own_league = own_entry.league
+
+    try:
+        own_pool = CLUB_POOLS[club_code](season=str(year))
+    except TypeError:
+        own_pool = CLUB_POOLS[club_code]()
+    for p in own_pool:
+        assign_contract(p, own_league)
+    _register(own_pool)
+
+    free_agents = find_cross_league_free_agents(CLUB_POOLS, CLUBS_BY_CODE, year, exclude_club_code=club_code)
+    _register(free_agents)
+    buyout_candidates = find_cross_league_buyout_candidates(CLUB_POOLS, CLUBS_BY_CODE, year, exclude_club_code=club_code)
+    _register(buyout_candidates)
+    buyout_fees = {p.name: buy_out_cost(p) for p in buyout_candidates}
+
+    in_contract = sorted(
+        [p for p in own_pool if (p.contract_years_left or 0) > 0],
+        key=lambda p: p.rating_at(p.natural_position), reverse=True,
+    )
+    ai_offers = []
+    for p in in_contract[:2]:
+        bidder_code = next((c for c in CLUBS_BY_CODE if c != club_code and CLUBS_BY_CODE[c].league != own_league), club_code)
+        ai_offers.append({
+            "player_name": p.name,
+            "from_club": own_entry.name,
+            "to_club": CLUBS_BY_CODE[bidder_code].name,
+            "salary_offer": round((p.salary or 0) * 1.15, -3),
+            "buy_out_fee": buy_out_cost(p),
+        })
+
+    return jsonify({
+        "league": own_league,
+        "cap": SALARY_CAP_BY_LEAGUE.get(own_league),
+        "cap_room": cap_space(own_pool, own_league),
+        "pool": [_player_json(p) for p in own_pool],
+        "free_agents": [_player_json(p) for p in free_agents],
+        "buyout_candidates": [dict(_player_json(p), buy_out_fee=buyout_fees[p.name]) for p in buyout_candidates],
+        "ai_offers": ai_offers,
+    })
+
+
+@app.post("/api/season/transfer_negotiate")
+def api_season_transfer_negotiate():
+    """One round of the counter-offer negotiation (requested after Phase 1
+    shipped - a real transfer isn't a single take-it-or-leave-it number).
+    body: {player_name, player_nation, market_value, offer_salary, cap_room,
+    is_in_contract?, buy_out_fee?}. Stateless by design - the frontend
+    already has `market_value`/`buy_out_fee` from the transfer-window
+    listing, so no pool re-fetch is needed here, just the negotiation math.
+    `cap_room` is checked hard: a club cannot register a contract over its
+    own real salary cap, no exceptions, matching how these caps actually
+    work."""
+    body = request.get_json(force=True)
+    seed = f"{body.get('player_name', '')}|{body.get('player_nation', '')}"
+    market_value = float(body.get("market_value", 0))
+    offer_salary = float(body.get("offer_salary", 0))
+    cap_room = float(body.get("cap_room", 0))
+    if body.get("is_in_contract"):
+        result = evaluate_buy_out(seed, market_value, float(body.get("buy_out_fee", 0)), offer_salary, cap_room)
+        return jsonify(result)
+    result = evaluate_salary_offer(seed, market_value, offer_salary, cap_room)
+    return jsonify({
+        "accepted": result.accepted, "counter_offer": result.counter_offer,
+        "market_value": result.market_value, "reason": result.reason,
+    })
+
+
 def _run_season_session(session: SeasonSession, squad_player_ids: Dict[str, List[int]], seed: Optional[int],
                          tactics: Optional[Dict[str, str]] = None, favored_player: Optional[str] = None):
     holder: dict = {}
@@ -2407,6 +2504,48 @@ def _run_season_session(session: SeasonSession, squad_player_ids: Dict[str, List
         holder["instance"] = instance
         session.progress = _season_progress_json(instance)
 
+    def mid_season_hook_factory(block, squads):
+        # Only a club season can have a block at all (nations never reach
+        # here - `block.kind` is only ever "real_club" for a club team_kind
+        # season), and only pause when `my_team` actually plays in THIS
+        # league block (an AI-only block, e.g. a different league's cup
+        # appearance this club isn't even in, must never pause).
+        if session.team_kind != "club" or session.my_team not in squads:
+            return None
+
+        def hook():
+            own_league = CLUBS_BY_CODE[session.nation_code].league
+            free_agents = find_cross_league_free_agents(
+                CLUB_POOLS, CLUBS_BY_CODE, session.year, exclude_club_code=session.nation_code,
+            )
+            _register(free_agents)
+            session.pending_transfer_window = {
+                "kind": "medical_joker",
+                "league": own_league,
+                "cap_room": cap_space(squads[session.my_team], own_league),
+                "candidates": [_player_json(p) for p in free_agents],
+            }
+            session.status = "transfer_window"
+            session.resume_event.clear()
+            session.state_changed.set()
+            session.resume_event.wait()
+
+            chosen = session.pending_joker_signing
+            session.pending_joker_signing = None
+            session.pending_transfer_window = None
+            if chosen and chosen.get("player_name"):
+                match = next((p for p in free_agents if p.name == chosen["player_name"]), None)
+                if match is not None:
+                    squads[session.my_team].append(match)
+                    session.transfer_log.append({
+                        "player_name": match.name, "from_club": "free agent (medical joker)",
+                        "to_club": CLUBS_BY_CODE[session.nation_code].name,
+                        "salary_offer": chosen.get("salary_offer", match.salary), "buy_out_fee": 0,
+                    })
+            session.status = "running"
+
+        return hook
+
     # Builds each block's `squads_by_team` lazily, right before that block
     # runs (next fixture data/years can differ per block, same as the old
     # per-block endpoint did) - `my_team`'s own entry always uses the
@@ -2422,6 +2561,8 @@ def _run_season_session(session: SeasonSession, squad_player_ids: Dict[str, List
         for team_name in block.team_names:
             if team_name == session.my_team:
                 squads[team_name] = my_squad
+            elif team_name in session.roster_overrides:
+                squads[team_name] = session.roster_overrides[team_name]
             elif session.team_kind == "club":
                 squads[team_name] = club_squad_for_team(team_name, block.key, session.year)
             else:
@@ -2434,7 +2575,8 @@ def _run_season_session(session: SeasonSession, squad_player_ids: Dict[str, List
             _register(squads[team_name])
         squads_by_block[i] = squads
 
-    run_season(session, squads_by_block, pause_hook, on_match_played, progress_hook, seed=seed)
+    run_season(session, squads_by_block, pause_hook, on_match_played, progress_hook, seed=seed,
+               mid_season_hook_factory=mid_season_hook_factory)
 
 
 @app.post("/api/season/start")
@@ -2465,6 +2607,17 @@ def api_season_start():
     my_team: Optional[str] = body.get("my_team") or None
     squad_player_ids: Dict[str, List[int]] = body.get("squad_player_ids", {})
     seed = body.get("seed")
+    # Club season mode only (confirmed with the user - nations keep their
+    # existing, unchanged draft flow): "squad_mode" - "draft" (the existing
+    # pick-your-23-from-the-pool flow) or "original" (skip drafting
+    # entirely, play with the club's own full real pool exactly like
+    # Tournament mode already does, same as every AI club). "ai_squad_mode"
+    # only matters in "draft" mode - "real" (AI clubs keep their own real
+    # players, gap-filled if a position has literally no one) or "random"
+    # (every AI club in the user's own league is dealt a fully shuffled
+    # squad from that league's combined pool).
+    squad_mode = body.get("squad_mode", "draft")
+    ai_squad_mode = body.get("ai_squad_mode", "real")
 
     if team_kind == "club":
         if nation_code not in CLUBS_BY_CODE:
@@ -2486,7 +2639,66 @@ def api_season_start():
             pool = CLUB_POOLS[nation_code]()
         _register(pool)
         uncapped_pool: List[Player] = []
+
+        # AI clubs transacting AMONG THEMSELVES this summer (the user's own
+        # explicit follow-up: "kendi aralarında da yapmaları lazım"), not
+        # just making offers to the user - only run once the season is
+        # actually starting (`my_team` given), since the plan-only preview
+        # call doesn't need this ~51-club scan at all.
+        ai_roster_overrides: Dict[str, List[Player]] = {}
+        ai_transfer_moves: List[dict] = []
+        if my_team is not None:
+            if squad_mode == "original":
+                # Skip drafting entirely - the user's own squad is their
+                # club's full real pool, exactly like every AI club already
+                # gets (see the squad-building loop in `_run_season_session`).
+                squad_player_ids = {my_team: [_ID_BY_PLAYER[id(p)] for p in pool]}
+
+            ai_roster_overrides, ai_transfer_moves = simulate_ai_transfer_market(
+                CLUB_POOLS, CLUBS_BY_CODE, year, exclude_club_code=nation_code,
+            )
+            for squad in ai_roster_overrides.values():
+                _register(squad)
+
+            # "ai_squad_mode" only makes sense in "draft" mode - if the user
+            # isn't drafting either, every club (including the user's own)
+            # already stays on its real, unmodified squad (plus the normal
+            # AI-AI transfer market above) - the user's own explicit
+            # follow-up: "kadro aynı kalsın dediğimizde diğerlerinin de aynı
+            # kalmasını isterim".
+            own_league = CLUBS_BY_CODE[nation_code].league
+            if squad_mode == "draft" and ai_squad_mode == "random":
+                random_rosters = simulate_random_ai_squads(
+                    CLUB_POOLS, CLUBS_BY_CODE, year, own_league, exclude_club_code=nation_code,
+                )
+                for squad in random_rosters.values():
+                    _register(squad)
+                ai_roster_overrides.update(random_rosters)  # random mode wins over the AI-AI market for this league
+            elif squad_mode == "draft" and ai_squad_mode == "real":
+                league_wide_pool: List[Player] = []
+                for code, entry in CLUBS_BY_CODE.items():
+                    if entry.league != own_league:
+                        continue
+                    try:
+                        league_wide_pool.extend(CLUB_POOLS[code](season=str(year)))
+                    except TypeError:
+                        league_wide_pool.extend(CLUB_POOLS[code]())
+                for code, entry in CLUBS_BY_CODE.items():
+                    if entry.league != own_league or code == nation_code:
+                        continue
+                    squad = ai_roster_overrides.get(entry.name)
+                    if squad is None:
+                        try:
+                            squad = CLUB_POOLS[code](season=str(year))
+                        except TypeError:
+                            squad = CLUB_POOLS[code]()
+                    filled = ensure_position_coverage(squad, league_wide_pool, own_league)
+                    if len(filled) != len(squad):
+                        ai_roster_overrides[entry.name] = filled
+                        _register(filled)
     else:
+        ai_roster_overrides = {}
+        ai_transfer_moves = []
         if nation_code not in ALL_TEAM_IDS:
             return jsonify({"error": f"Unknown union short code: {nation_code}"}), 400
         try:
@@ -2509,12 +2721,26 @@ def api_season_start():
             uncapped_pool = [p for p in build_uncapped_pool(nation_code, nation) if p.name.strip().lower() not in capped_names]
             _register(uncapped_pool)
 
+    if team_kind == "club" and my_team is not None and squad_mode != "original":
+        my_squad_ids = squad_player_ids.get(my_team, [])
+        my_squad_players = [_PLAYER_BY_ID[pid] for pid in my_squad_ids if pid in _PLAYER_BY_ID]
+        own_league = CLUBS_BY_CODE[nation_code].league
+        own_cap = SALARY_CAP_BY_LEAGUE.get(own_league)
+        total_salary = sum(p.salary or 0 for p in my_squad_players)
+        if own_cap is not None and total_salary > own_cap:
+            return jsonify({
+                "error": f"Squad total salary ({round(total_salary):,}) exceeds {own_league}'s real salary cap "
+                         f"({round(own_cap):,}) - a real club cannot register this squad. Drop a signing and try again.",
+            }), 400
+
     session_id = f"ss{_next_season_session_id}"
     _next_season_session_id += 1
     session = SeasonSession(
         nation_code=nation_code, year=year, blocks=blocks, team_kind=team_kind, my_team=my_team,
         pool=pool, uncapped_pool=uncapped_pool,
         state_changed=threading.Event(), resume_event=threading.Event(),
+        transfer_log=body.get("transfer_log", []) + ai_transfer_moves,
+        roster_overrides=ai_roster_overrides,
     )
     _SEASON_SESSIONS[session_id] = session
 
@@ -2552,6 +2778,30 @@ def api_season_resume(session_id: str):
                                   "use /api/match/live/.../continue (and .../substitute) to finish it first"}), 400
 
     session.pending_result = live.result
+    session.state_changed.clear()
+    session.resume_event.set()
+    session.state_changed.wait()
+    session.state_changed.clear()
+    return jsonify(_season_state_json(session_id, session))
+
+
+@app.post("/api/season/<session_id>/transfer_window/resolve")
+def api_season_resolve_transfer_window(session_id: str):
+    """Phase 2: resolves this season's mid-season "medical joker" pause
+    point (see `mid_season_hook_factory` above) - mirrors
+    `/api/season/<id>/resume` exactly, just handing back a signing choice
+    instead of a finished live-match result. body: {player_name?,
+    salary_offer?} - omit/empty `player_name` to skip the window entirely
+    (same real option a real club has: not every injury crisis needs a
+    joker signed)."""
+    session = _SEASON_SESSIONS.get(session_id)
+    if session is None:
+        return jsonify({"error": f"unknown season session {session_id}"}), 404
+    if session.status != "transfer_window":
+        return jsonify({"error": f"season session {session_id} has no pending transfer window (status: {session.status})"}), 400
+
+    body = request.get_json(force=True) or {}
+    session.pending_joker_signing = body if body.get("player_name") else None
     session.state_changed.clear()
     session.resume_event.set()
     session.state_changed.wait()

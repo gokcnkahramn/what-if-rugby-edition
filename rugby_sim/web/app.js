@@ -3170,7 +3170,7 @@ const NATIONAL_TOURNAMENT_ENTRIES = [
   {id: "autumn_nations_series", title: "Autumn Nations Series", logoKey: "autumn_nations_series", realKey: "autumn_nations_series"},
   {id: "pacific_nations_cup", title: "Pacific Nations Cup", logoKey: "pacific_nations_cup", realKey: "pacific_nations_cup"},
   {id: "rugby_europe_championship", title: "Rugby Europe Championship", logoKey: "rugby_europe_championship", realKey: "rugby_europe_championship"},
-  {id: "international_test_matches", title: "International Test Matches", logoKey: null, realKey: "international_test_matches"},
+  {id: "international_test_matches", title: "International Test Matches", logoKey: "international_test_matches", realKey: "international_test_matches"},
 ];
 
 const LEAGUE_TOURNAMENT_ENTRIES = [
@@ -3294,9 +3294,20 @@ function renderTournamentEntryScreen(entry) {
 // made the competition choice, no need to show every other one again).
 function renderSimpleRealCompetitionPicker(entry) {
   renderTournamentConfig("real");
+  scopeRealCardsToKey(entry.realKey);
+}
+
+// After `renderTournamentConfig("real")` builds its own full "every real
+// competition" card list (`t-real-cards`), strips it down to just the ONE
+// competition the hub/entry click (or merged-picker edition choice)
+// already decided on - otherwise every other competition's card stays
+// visible and clickable underneath the just-loaded team list, which reads
+// as "I already picked a tournament, why is it asking again?" (the bug
+// the user flagged).
+function scopeRealCardsToKey(key) {
   const cardsBox = document.getElementById("t-real-cards");
   if (!cardsBox) return;
-  const btn = cardsBox.querySelector(`[data-key="${entry.realKey}"]`);
+  const btn = cardsBox.querySelector(`[data-key="${key}"]`);
   cardsBox.innerHTML = "";
   if (btn) cardsBox.appendChild(btn);
 }
@@ -3363,10 +3374,10 @@ function renderMergedCompetitionPicker(entry) {
     const [kind, year] = document.getElementById("t-merge-year").value.split(":");
     if (kind === "modern") {
       renderTournamentConfig("real");
-      const cardsBox = document.getElementById("t-real-cards");
       const seasonSel = document.getElementById("t-real-season");
       if (seasonSel) seasonSel.value = year;
-      const btn = cardsBox ? cardsBox.querySelector(`[data-key="${entry.merge.realKey}"]`) : null;
+      scopeRealCardsToKey(entry.merge.realKey);
+      const btn = document.querySelector(`#t-real-cards [data-key="${entry.merge.realKey}"]`);
       if (btn) btn.click();
       return;
     }
@@ -3692,11 +3703,11 @@ function renderSquadPicker(row, entry) {
   // so the caller can wait for every auto-loaded team before running the
   // tournament straight through.
   if (entry.forceMode === "auto" && entry.code) {
-    row.innerHTML = `${logoImgHtml(entry.code, 24)}<strong>${name}</strong> <span class="muted">auto-loading pool...</span>`;
+    row.innerHTML = `${logoImgHtml(entry.code, 64)}<strong>${name}</strong> <span class="muted">auto-loading pool...</span>`;
     return api(`/api/pool/${entry.code}?season=${encodeURIComponent(entry.season || "2026")}`)
       .then(players => {
         tournamentBuilders[name] = {squadPlayerIds: players.map(p => p.id), name};
-        row.innerHTML = `${logoImgHtml(entry.code, 24)}<strong>${name}</strong> <span class="muted">${players.length} players in the pool - ready.</span>`;
+        row.innerHTML = `${logoImgHtml(entry.code, 64)}<strong>${name}</strong> <span class="muted">${players.length} players in the pool - ready.</span>`;
         updateTournamentRunHint();
       })
       .catch(e => {
@@ -3889,7 +3900,7 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
         // Already a known pool (a historical squad, or the 2027 draw's
         // suggested union) - nothing to pick, just use it as the squad.
         tournamentBuilders[name] = {squadPlayerIds: entry.fixedPool.map(p => p.id), name};
-        row.innerHTML = `${logoImgHtml(name, 28)}<strong>${name}</strong> ` +
+        row.innerHTML = `${logoImgHtml(name, 64)}<strong>${name}</strong> ` +
           `<span class="muted">squad ready (${entry.fixedPool.length} players - fresh XV drafted each match)</span>`;
         updateTournamentRunHint();
       } else {
@@ -3912,7 +3923,7 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
               body: JSON.stringify({name, code: entry.code, season: entry.season}),
             });
         tournamentBuilders[name] = {teamId: res.team_id, name};
-        row.innerHTML = `${logoImgHtml(res.code || name, 28)}<strong>${name}</strong> <span class="muted">auto-drafted${res.code ? " (" + res.code + ")" : ""}${res.problems.length ? " - " + res.problems.join("; ") : " - ready"}</span>`;
+        row.innerHTML = `${logoImgHtml(res.code || name, 64)}<strong>${name}</strong> <span class="muted">auto-drafted${res.code ? " (" + res.code + ")" : ""}${res.problems.length ? " - " + res.problems.join("; ") : " - ready"}</span>`;
         updateTournamentRunHint();
       } catch (e) {
         row.innerHTML = `<strong>${name}</strong> <span class="muted">Error: ${e.message}</span>`;
@@ -3960,7 +3971,7 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
         tournamentBuilders[name] = {teamId: res.team_id, name};
         const label = dreamTeamYear ? ` (World Rugby Dream Team ${dreamTeamYear})` : useLegends ? " (Legends)" : res.code ? " (" + res.code + ")" : "";
         row.style.gridColumn = ""; // back to a compact grid cell now that only a short "ready" line is shown
-        row.innerHTML = `${logoImgHtml(dreamTeamYear ? "World Rugby" : (res.code || name), 28)}<strong>${name}</strong> <span class="muted">auto-drafted${label}${res.problems.length ? " - " + res.problems.join("; ") : " - ready"}</span>
+        row.innerHTML = `${logoImgHtml(dreamTeamYear ? "World Rugby" : (res.code || name), 64)}<strong>${name}</strong> <span class="muted">auto-drafted${label}${res.problems.length ? " - " + res.problems.join("; ") : " - ready"}</span>
           <button class="redo-pick">Change team/year...</button>`;
         row.querySelector(".redo-pick").onclick = renderAutoPicker;
         updateTournamentRunHint();
@@ -3984,12 +3995,12 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
           <select class="ap-dt-year" style="display:none"></select>` : ""}
         </div>
         <div class="row ap-union-row">
-          <span class="ap-logo">${logoImgHtml(entry.code, 24)}</span>
+          <span class="ap-logo">${logoImgHtml(entry.code, 64)}</span>
           <select class="ap-union">${UNIONS.map(u => `<option value="${u.code}" ${u.code === entry.code ? "selected" : ""}>${u.code} - ${u.name}</option>`).join("")}</select>
           ${seasonSelectHtml("", "2026").replace('<select id="">', '<select class="ap-season">')}
         </div>
         <div class="row ap-club-row" style="display:none">
-          <span class="ap-club-logo">${logoImgHtml(null, 24)}</span>
+          <span class="ap-club-logo">${logoImgHtml(null, 64)}</span>
           <select class="ap-club-league"></select>
           <select class="ap-club-code"></select>
           ${seasonSelectHtml("", (tournamentOptions && tournamentOptions.club_default_season) || "2025").replace('<select id="">', '<select class="ap-club-season">')}
@@ -4011,19 +4022,19 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
       const apClubLeagueSel = row.querySelector(".ap-club-league");
       const apClubCodeSel = row.querySelector(".ap-club-code");
       const apClubSeasonSel = row.querySelector(".ap-club-season");
-      apUnionSel.onchange = () => { apLogo.innerHTML = logoImgHtml(apUnionSel.value, 24); };
+      apUnionSel.onchange = () => { apLogo.innerHTML = logoImgHtml(apUnionSel.value, 64); };
       const refreshApClubsForLeague = () => {
         const league = CLUB_LEAGUES.find(l => l.key === apClubLeagueSel.value);
         const clubs = league ? league.clubs : [];
         apClubCodeSel.innerHTML = clubs.map(c => `<option value="${c.code}">${c.name}</option>`).join("");
-        apClubLogo.innerHTML = logoImgHtml(apClubCodeSel.value, 24);
+        apClubLogo.innerHTML = logoImgHtml(apClubCodeSel.value, 64);
       };
       if (CLUB_LEAGUES.length) {
         apClubLeagueSel.innerHTML = CLUB_LEAGUES.map(l => `<option value="${l.key}">${l.name}</option>`).join("");
         refreshApClubsForLeague();
       }
       apClubLeagueSel.onchange = refreshApClubsForLeague;
-      apClubCodeSel.onchange = () => { apClubLogo.innerHTML = logoImgHtml(apClubCodeSel.value, 24); };
+      apClubCodeSel.onchange = () => { apClubLogo.innerHTML = logoImgHtml(apClubCodeSel.value, 64); };
       clubCb.onchange = () => {
         unionRow.style.display = clubCb.checked ? "none" : (legendsCb.checked ? "none" : "");
         clubRow.style.display = clubCb.checked ? "" : "none";
@@ -4057,11 +4068,11 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
           refreshApClubsForLeague();
           apClubCodeSel.selectedIndex = Math.floor(Math.random() * apClubCodeSel.options.length);
           apClubSeasonSel.selectedIndex = Math.floor(Math.random() * apClubSeasonSel.options.length);
-          apClubLogo.innerHTML = logoImgHtml(apClubCodeSel.value, 24);
+          apClubLogo.innerHTML = logoImgHtml(apClubCodeSel.value, 64);
         } else {
           apUnionSel.selectedIndex = Math.floor(Math.random() * apUnionSel.options.length);
           apSeasonSel.selectedIndex = Math.floor(Math.random() * apSeasonSel.options.length);
-          apLogo.innerHTML = logoImgHtml(apUnionSel.value, 24);
+          apLogo.innerHTML = logoImgHtml(apUnionSel.value, 64);
         }
       };
       row.querySelector(".ap-go").onclick = () => {
@@ -5220,6 +5231,9 @@ let seasonInitialized = false;
 let seasonNation = null; // display name of the drafted nation/club, once planned
 let seasonBuilder = null; // TeamBuilder drafting my_team's matchday-23
 let seasonTeamKindActive = "nation"; // "nation" | "club" - which kind the CURRENT plan/session is
+let seasonTransferWindow = null; // club mode's summer transfer window data (cap/free agents/AI offers)
+let seasonDraftPoolHandle = null; // {addPlayerToPool} - lets a late-accepted negotiation (buy-out) join the draft pool
+let seasonAiSquadMode = "real"; // "real" | "random" - how AI clubs' squads are built, draft mode only
 
 async function enterSeasonMode() {
   navTo("screen-season", "Season mode", () => showScreen("screen-season"));
@@ -5271,10 +5285,24 @@ async function enterSeasonMode() {
   const applySeasonKindVisibility = () => {
     document.getElementById("season-nation-row").classList.toggle("hidden", seasonTeamKind !== "nation");
     document.getElementById("season-club-row").classList.toggle("hidden", seasonTeamKind !== "club");
+    // Squad-mode choice (draft vs. original squad) is club-only, per the
+    // user's own explicit confirmation: nations keep their existing,
+    // unchanged draft-only flow.
+    document.getElementById("season-squad-mode-row").classList.toggle("hidden", seasonTeamKind !== "club");
   };
   document.getElementById("season-kind-nation").onchange = () => { seasonTeamKind = "nation"; applySeasonKindVisibility(); };
   document.getElementById("season-kind-club").onchange = () => { seasonTeamKind = "club"; applySeasonKindVisibility(); };
   applySeasonKindVisibility();
+  // "AI squad mode" (real vs. fully random) only matters once the user is
+  // actually drafting their own squad from the pool - if they're playing
+  // with their own original squad, every AI club keeps its own too.
+  const applySquadModeVisibility = () => {
+    const mode = document.querySelector('input[name="season-squad-mode"]:checked').value;
+    document.getElementById("season-ai-squad-mode-area").classList.toggle("hidden", mode !== "draft");
+  };
+  document.getElementById("season-squad-mode-draft").onchange = applySquadModeVisibility;
+  document.getElementById("season-squad-mode-original").onchange = applySquadModeVisibility;
+  applySquadModeVisibility();
   // Restart, reachable from within an in-progress or finished season, not
   // just by navigating away and back (user's own request - Tournament
   // mode/Season mode specifically, no other mode needs this). Re-shows the
@@ -5311,17 +5339,71 @@ async function enterSeasonMode() {
     try {
       if (seasonTeamKind === "club") {
         const clubCode = clubSel.value;
+        seasonNation = clubSel.options[clubSel.selectedIndex].text;
+        const squadMode = document.querySelector('input[name="season-squad-mode"]:checked').value;
+        if (squadMode === "original") {
+          // "Orijinal kadro ile oyna" - no drafting at all: the user's
+          // squad is their club's own full real pool, exactly like every
+          // AI club already plays with - one single `/api/season/start`
+          // call (with `my_team` right away) does everything, the normal
+          // AI-AI transfer market still runs on top server-side.
+          const state = await api("/api/season/start", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({team_kind: "club", club_code: clubCode, year, my_team: seasonNation, squad_mode: "original"}),
+          });
+          seasonSessionId = state.session_id;
+          renderSeasonBlocksList(state, clubCode, seasonNation);
+          document.getElementById("season-setup-area").style.display = "none";
+          document.getElementById("season-blocks-area").style.display = "none";
+          setStatus(status, `Playing with ${seasonNation}'s own real squad - season running below.`);
+          handleSeasonSessionState(state);
+          return;
+        }
+        const aiSquadMode = document.querySelector('input[name="season-ai-squad-mode"]:checked').value;
+        seasonAiSquadMode = aiSquadMode;
         const data = await api("/api/season/start", {
           method: "POST", headers: {"Content-Type": "application/json"},
           body: JSON.stringify({team_kind: "club", club_code: clubCode, year}),
         });
-        seasonNation = clubSel.options[clubSel.selectedIndex].text;
-        const poolRes = await api(`/api/club_pool/${clubCode}?season=${year}`);
-        const widest = {pool: poolRes};
-        setStatus(status, `${data.blocks.length} real league block found for ${seasonNation} ${year} - draft your squad below, then start the season.`);
+        // Summer transfer window (Phase 1): own squad (with heuristic
+        // salary/contract) + every other club's free agents across all 4
+        // leagues, merged into one draftable pool, plus AI offers for this
+        // club's own in-contract players shown as information the user
+        // acts on via which players they keep in their squad.
+        const window_ = await api(`/api/season/club_transfer_window?club_code=${clubCode}&year=${year}`);
+        const widest = {pool: window_.pool.concat(window_.free_agents)};
+        seasonTransferWindow = window_;
+        setStatus(status, `${data.blocks.length} real league block found for ${seasonNation} ${year} - draft your squad below (free agents from other leagues included), then start the season.`);
         renderSeasonBlocksList(data, clubCode, seasonNation);
-        document.getElementById("season-uncapped-pool").innerHTML = "";
+        const transferInfoBox = document.getElementById("season-uncapped-pool");
+        transferInfoBox.innerHTML = renderSeasonTransferWindowInfo(window_);
+        wireCollapsibles(transferInfoBox);
         renderSeasonDraftArea(widest, clubCode, year);
+        if (window_._negotiationFreeAgents) {
+          wireNegotiationButtons(transferInfoBox, window_._negotiationFreeAgents, {
+            capRoomGetter: () => window_.cap_room,
+            onAccepted: (player, salary) => {
+              player.salary = salary;
+              window_.cap_room -= salary;
+              seasonDraftPoolHandle.refreshCapPanel();
+            },
+          });
+        }
+        if (window_.buyout_candidates && window_.buyout_candidates.length) {
+          const buyOutByName = Object.fromEntries(window_.buyout_candidates.map(p => [p.name, p.buy_out_fee]));
+          wireNegotiationButtons(transferInfoBox, window_.buyout_candidates, {
+            capRoomGetter: () => window_.cap_room,
+            isInContract: true,
+            buyOutByName,
+            onAccepted: (player, salary) => {
+              player.salary = salary;
+              window_.cap_room -= salary;
+              seasonDraftPoolHandle.addPlayerToPool(player);
+              window_._acceptedBuyouts = window_._acceptedBuyouts || [];
+              window_._acceptedBuyouts.push({player_name: player.name, buy_out_fee: buyOutByName[player.name] || 0, salary_offer: salary});
+            },
+          });
+        }
       } else {
         const nationCode = nationSel.value;
         const data = await api("/api/season/start", {
@@ -5375,6 +5457,144 @@ function renderSeasonBlocksList(data, nationCode, nationName) {
     everyone).</p><ol>${rows || `<li class="muted">No real fixtures found for ${nationName} this year.</li>`}</ol>`;
 }
 
+// The counter-offer negotiation widget (added after Phase 1 shipped): one
+// row per target player, a salary-offer input, and a "Teklif ver" button
+// that calls `/api/season/transfer_negotiate` - accepted/rejected/countered
+// deterministically server-side (see `transfers.evaluate_salary_offer`/
+// `evaluate_buy_out`), the hard salary-cap check included. `onAccepted`
+// fires once a deal is struck (logs the transfer + lets the caller fold the
+// player into whatever pool/squad it needs to).
+function negotiationRowHtml(player, idPrefix) {
+  const marketValue = player.salary || 0;
+  return `<tr data-player="${encodeURIComponent(player.name)}" data-nation="${encodeURIComponent(player.nation)}" data-market="${marketValue}">
+    <td>${player.name}</td><td>${player.natural_position}</td><td>${player.natural_fit}</td>
+    <td>${Math.round(marketValue).toLocaleString()}</td>
+    <td><input type="number" class="negotiate-offer-input" id="${idPrefix}-offer-${player.id}" value="${Math.round(marketValue)}" style="width:7em"></td>
+    <td><button type="button" class="negotiate-btn" data-player-id="${player.id}">Teklif ver</button>
+      <span class="muted negotiate-status" id="${idPrefix}-status-${player.id}"></span></td>
+  </tr>`;
+}
+
+function wireNegotiationButtons(container, players, {capRoomGetter, isInContract = false, buyOutByName = {}, onAccepted}) {
+  const byId = Object.fromEntries(players.map(p => [p.id, p]));
+  container.querySelectorAll(".negotiate-btn").forEach(btn => {
+    btn.onclick = async () => {
+      const player = byId[btn.dataset.playerId];
+      if (!player) return;
+      const input = container.querySelector(`#negotiate-offer-${player.id}, [id$="-offer-${player.id}"]`);
+      const status = container.querySelector(`[id$="-status-${player.id}"]`);
+      const offerSalary = parseFloat(input.value);
+      setStatus(status, "...");
+      try {
+        const body = {
+          player_name: player.name, player_nation: player.nation,
+          market_value: player.salary || 0, offer_salary: offerSalary,
+          cap_room: capRoomGetter(),
+        };
+        if (isInContract) {
+          body.is_in_contract = true;
+          body.buy_out_fee = buyOutByName[player.name] || 0;
+        }
+        const result = await api("/api/season/transfer_negotiate", {
+          method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
+        });
+        if (result.accepted) {
+          setStatus(status, `Kabul edildi (${Math.round(offerSalary).toLocaleString()})`);
+          onAccepted(player, offerSalary, result);
+        } else if (result.counter_offer != null) {
+          setStatus(status, `Reddedildi - karşı teklif: ${Math.round(result.counter_offer).toLocaleString()}`);
+          input.value = Math.round(result.counter_offer);
+        } else {
+          showError(status, result.reason || "Reddedildi");
+        }
+      } catch (e) {
+        showError(status, e.message || String(e));
+      }
+    };
+  });
+}
+
+// Summer transfer window (Phase 1, club teams only): cap room + AI offers
+// for this club's own in-contract players, shown above the squad draft.
+// Free agents are already merged into the draftable pool (see the club
+// branch of the "season-plan-btn" handler); this panel adds the
+// counter-offer negotiation step on top of the best-fit free agents before
+// the user locks their final squad in the TeamBuilder below.
+function renderSeasonTransferWindowInfo(window_) {
+  const capLine = window_.cap
+    ? `<p class="muted">${window_.league} salary cap: ${Math.round(window_.cap).toLocaleString()} - your squad's current cap room: ${Math.round(window_.cap_room).toLocaleString()}</p>`
+    : "";
+  let faHtml = "";
+  if (window_.free_agents && window_.free_agents.length) {
+    const top = [...window_.free_agents].sort((a, b) => b.natural_fit - a.natural_fit).slice(0, 25);
+    const rows = top.map(p => negotiationRowHtml(p, "fa")).join("");
+    faHtml = collapsibleHtml(
+      "season-free-agents", `Negotiate a free-agent signing (top ${top.length} by fit, cross-league)`,
+      `<p class="muted">Teklifin piyasa değerine göre kabul/ret/karşı teklif gelir - kabul edilirse oyuncu
+        kadro havuzunda zaten mevcut, aşağıdaki kadro ekranından seçebilirsin.</p>
+       <table class="stats"><tr><th>Name</th><th>Pos</th><th>Fit</th><th>Market</th><th>Offer</th><th></th></tr>${rows}</table>`,
+      false,
+    );
+    window_._negotiationFreeAgents = top;
+  }
+  let buyoutHtml = "";
+  if (window_.buyout_candidates && window_.buyout_candidates.length) {
+    const rows = window_.buyout_candidates.map(p => negotiationRowHtml(p, "bo")).join("");
+    buyoutHtml = collapsibleHtml(
+      "season-buyout-targets", `Negotiate a buy-out from another club (${window_.buyout_candidates.length} in-contract targets)`,
+      `<p class="muted">Bu oyuncular hâlâ kontratlı - kalan kontrat bedeli (buy-out) sabittir, pazarlık edilen
+        sadece yeni maaş teklifi. Kabul edilirse oyuncu kadro havuzuna eklenir.</p>
+       <table class="stats"><tr><th>Name</th><th>Pos</th><th>Fit</th><th>Market</th><th>Offer</th><th></th></tr>${rows}</table>`,
+      false,
+    );
+  }
+  let offersHtml = "";
+  if (window_.ai_offers && window_.ai_offers.length) {
+    const rows = window_.ai_offers.map(o => `<tr>
+      <td>${o.player_name}</td><td>${o.to_club}</td>
+      <td>${Math.round(o.salary_offer).toLocaleString()}</td>
+      <td>${Math.round(o.buy_out_fee).toLocaleString()}</td>
+    </tr>`).join("");
+    offersHtml = collapsibleHtml(
+      "season-ai-offers", `AI transfer offers for your own players this window (${window_.ai_offers.length})`,
+      `<p class="muted">Another club wants to buy out one of your contracted players - leave them out of your
+        squad below to accept, or draft them as normal to reject.</p>
+       <table class="stats"><tr><th>Player</th><th>Offer from</th><th>Salary offer</th><th>Buy-out fee</th></tr>${rows}</table>`,
+      false,
+    );
+  }
+  return capLine + faHtml + buyoutHtml + offersHtml;
+}
+
+// Turns the transfer window's own data + what the user actually drafted
+// into the plain `transfer_log` entries the backend just stores verbatim
+// (see `_season_state_json`'s "Transfers" tab) - a free agent the user
+// drafted becomes a "signing" row, an AI offer for a player the user chose
+// NOT to keep becomes an "accepted" row (the buy-out going through).
+function buildSeasonTransferLog(window_, pool, squadIds) {
+  if (!window_) return [];
+  const log = [];
+  const squadIdSet = new Set(squadIds);
+  const freeAgentIds = new Set((window_.free_agents || []).map(p => p.id));
+  for (const p of pool) {
+    if (freeAgentIds.has(p.id) && squadIdSet.has(p.id)) {
+      log.push({player_name: p.name, from_club: "free agent", to_club: seasonNation, salary_offer: p.salary || 0, buy_out_fee: 0});
+    }
+  }
+  const draftedNames = new Set(pool.filter(p => squadIdSet.has(p.id)).map(p => p.name));
+  for (const o of (window_.ai_offers || [])) {
+    if (!draftedNames.has(o.player_name)) {
+      log.push({player_name: o.player_name, from_club: o.from_club, to_club: o.to_club, salary_offer: o.salary_offer, buy_out_fee: o.buy_out_fee});
+    }
+  }
+  for (const b of (window_._acceptedBuyouts || [])) {
+    if (draftedNames.has(b.player_name)) {
+      log.push({player_name: b.player_name, from_club: "buy-out", to_club: seasonNation, salary_offer: b.salary_offer, buy_out_fee: b.buy_out_fee});
+    }
+  }
+  return log;
+}
+
 function uncappedPoolTable(players) {
   const rows = players.map(p => `<tr><td>${p.name}</td><td>${p.natural_position}</td><td>${p.natural_fit}</td><td class="muted">${p.notes}</td></tr>`).join("");
   return `<table><thead><tr><th>Name</th><th>Position</th><th>Fit</th><th>Notes</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -5411,17 +5631,68 @@ function renderSeasonDraftArea(planData, nationCode, year) {
       ${seasonNation}'s matches this season (same "squad, not one fixed XV" mode Tournament
       mode's squads use), so pick broadly, not just one ideal matchday.</p>
     <div class="row" id="season-dream-team-area"></div>
+    <div id="season-cap-panel"></div>
     <div id="panel-season_builder"></div>
     <div class="row">
       <button id="season-confirm-draft-btn">Start season with this squad</button>
       <span class="muted" id="season-draft-status"></span>
     </div>`;
+  // Live cap/budget tracker + per-player depth chart (requested after
+  // Phase 1 shipped): recomputed from whichever players are CURRENTLY in
+  // `seasonBuilder.slots`/`.bench` - not a static number taken once at
+  // window-open time - so it stays correct as the user actually drafts/
+  // swaps players in the builder below, not just after a negotiation.
+  const capPanel = document.getElementById("season-cap-panel");
+  function updateCapPanel() {
+    if (seasonTeamKindActive !== "club" || !seasonTransferWindow || !capPanel) {
+      if (capPanel) capPanel.innerHTML = "";
+      return;
+    }
+    const poolById = Object.fromEntries(planData.pool.map(p => [p.id, p]));
+    const draftedIds = seasonBuilder
+      ? Array.from(new Set([...Object.values(seasonBuilder.slots), ...Array.from(seasonBuilder.bench)]))
+      : [];
+    const drafted = draftedIds.map(id => poolById[id]).filter(Boolean);
+    const totalSalary = drafted.reduce((sum, p) => sum + (p.salary || 0), 0);
+    const cap = seasonTransferWindow.cap || 0;
+    const remaining = cap - totalSalary;
+    const rows = [...drafted].sort((a, b) => (b.salary || 0) - (a.salary || 0)).map(p =>
+      `<tr><td>${p.name}</td><td>${p.natural_position}</td><td>${Math.round(p.salary || 0).toLocaleString()}</td></tr>`
+    ).join("");
+    capPanel.innerHTML = collapsibleHtml(
+      "season-cap-panel-box",
+      `${seasonTransferWindow.league} cap: ${Math.round(totalSalary).toLocaleString()} / ${Math.round(cap).toLocaleString()} used`
+      + (remaining < 0 ? ` - <strong style="color:#c0392b">${Math.round(-remaining).toLocaleString()} OVER CAP</strong>` : ` - ${Math.round(remaining).toLocaleString()} remaining`),
+      `<table class="stats"><tr><th>Player</th><th>Position</th><th>Salary</th></tr>${rows || "<tr><td colspan=3 class=\"muted\">No players drafted yet.</td></tr>"}</table>`,
+      true,
+    );
+    wireCollapsibles(capPanel);
+  }
   const buildSeasonBuilder = () => {
     seasonBuilder = new TeamBuilder("season_builder", {
       title: `${seasonNation} - your squad (${planData.pool.length} available)`, fixedName: seasonNation, fixedPool: planData.pool,
     });
+    // TeamBuilder re-invokes its OWN `render()` on every slot/bench pick
+    // (see `TeamBuilder.render`) - wrapping it here (instance property
+    // shadows the prototype method `this` still resolves to) is how the
+    // cap panel stays live without needing a separate onChange hook.
+    const originalRender = seasonBuilder.render.bind(seasonBuilder);
+    seasonBuilder.render = () => { originalRender(); updateCapPanel(); };
+    updateCapPanel();
   };
   buildSeasonBuilder();
+  // Exposed so a counter-offer negotiation accepted AFTER this squad panel
+  // already rendered (e.g. a buy-out target, who isn't part of the
+  // original draftable pool) can still be folded in - same
+  // rebuild-on-add pattern the Dream Team "Add" button below already uses.
+  seasonDraftPoolHandle = {
+    addPlayerToPool: (player) => {
+      planData.pool = mergeUniquePlayers(planData.pool, [player]);
+      document.getElementById("panel-season_builder").innerHTML = "";
+      buildSeasonBuilder();
+    },
+    refreshCapPanel: updateCapPanel,
+  };
 
   // World Rugby Dream Team - optional mix-in, purely to widen who's
   // available to draft (never changes which real tournaments this nation
@@ -5462,6 +5733,8 @@ function renderSeasonDraftArea(planData, nationCode, year) {
       const body = seasonTeamKindActive === "club" ? {
         team_kind: "club", club_code: nationCode, year, my_team: seasonNation,
         squad_player_ids: {[seasonNation]: squadIds},
+        transfer_log: buildSeasonTransferLog(seasonTransferWindow, planData.pool, squadIds),
+        squad_mode: "draft", ai_squad_mode: seasonAiSquadMode,
       } : {
         nation_code: nationCode, year, my_team: seasonNation,
         squad_player_ids: {[seasonNation]: squadIds},
@@ -5534,6 +5807,17 @@ function handleSeasonSessionState(state) {
       bodyHtml: `<div class="row">${rows}</div><div id="season-block-report-detail"></div>`,
     });
   }
+  if (state.transfer_log && state.transfer_log.length) {
+    const rows = state.transfer_log.map(t => `<tr>
+      <td>${t.player_name}</td><td>${t.from_club}</td><td>${t.to_club}</td>
+      <td>${t.salary_offer ? Math.round(t.salary_offer).toLocaleString() : ""}</td>
+      <td>${t.buy_out_fee ? Math.round(t.buy_out_fee).toLocaleString() : "-"}</td>
+    </tr>`).join("");
+    tabs.push({
+      id: "transfers", label: `Transfers (${state.transfer_log.length})`,
+      bodyHtml: `<table class="stats"><tr><th>Player</th><th>From</th><th>To</th><th>Salary</th><th>Buy-out</th></tr>${rows}</table>`,
+    });
+  }
   html += tabGroupHtml("season-sidebar", tabs);
   progressBox.innerHTML = html;
   wireTabGroups(progressBox);
@@ -5599,6 +5883,50 @@ function handleSeasonSessionState(state) {
       reportBox.appendChild(awardsBox);
       wireCollapsibles(awardsBox);
     }
+    return;
+  }
+  // Phase 2: mid-season "medical joker" window - pauses once per club
+  // season (see `transfers.MID_SEASON_WINDOW_MONTH_BY_LEAGUE`), same
+  // counter-offer negotiation widget as the summer window's free-agent
+  // panel, scoped to free agents only (the real rule this mechanic is
+  // modelled on - an emergency injury-cover signing, not a market buy-out).
+  if (state.status === "transfer_window") {
+    const tw = state.transfer_window;
+    setStatus(status, "Medical joker window - sign an injury-cover replacement or skip.");
+    const top = [...tw.candidates].sort((a, b) => b.natural_fit - a.natural_fit).slice(0, 25);
+    const rows = top.map(p => negotiationRowHtml(p, "mj")).join("");
+    liveArea.innerHTML = `
+      <h3>Medical joker window (${tw.league})</h3>
+      <p class="muted">Cap room: ${Math.round(tw.cap_room).toLocaleString()} - negotiate a free-agent
+        injury-cover signing, or skip this window entirely.</p>
+      <table class="stats"><tr><th>Name</th><th>Pos</th><th>Fit</th><th>Market</th><th>Offer</th><th></th></tr>${rows}</table>
+      <div class="row"><button id="season-joker-skip-btn" type="button">Skip window</button></div>`;
+    wireNegotiationButtons(liveArea, top, {
+      capRoomGetter: () => tw.cap_room,
+      onAccepted: async (player, salary) => {
+        setStatus(status, "signing...");
+        try {
+          const next = await api(`/api/season/${state.session_id}/transfer_window/resolve`, {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({player_name: player.name, salary_offer: salary}),
+          });
+          handleSeasonSessionState(next);
+        } catch (e) {
+          showError(status, "Error: " + e.message);
+        }
+      },
+    });
+    document.getElementById("season-joker-skip-btn").onclick = async () => {
+      setStatus(status, "skipping...");
+      try {
+        const next = await api(`/api/season/${state.session_id}/transfer_window/resolve`, {
+          method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({}),
+        });
+        handleSeasonSessionState(next);
+      } catch (e) {
+        showError(status, "Error: " + e.message);
+      }
+    };
     return;
   }
   // paused: it's my_team's own fixture - play it out live, exactly like

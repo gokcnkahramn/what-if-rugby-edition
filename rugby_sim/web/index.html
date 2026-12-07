@@ -147,6 +147,14 @@
       <label class="muted">Club (this is your team): <span id="season-club-logo"></span><select id="season-club-select"></select></label>
       <button id="season-random-club-btn" type="button">Random</button>
     </div>
+    <div class="row hidden" id="season-squad-mode-row">
+      <label class="muted"><input type="radio" name="season-squad-mode" id="season-squad-mode-draft" value="draft" checked> Havuzdan kendim seçeyim</label>
+      <label class="muted"><input type="radio" name="season-squad-mode" id="season-squad-mode-original" value="original"> Orijinal kadro ile oyna</label>
+      <span id="season-ai-squad-mode-area">
+        <label class="muted"><input type="radio" name="season-ai-squad-mode" id="season-ai-squad-mode-real" value="real" checked> AI kulüpler: kendi oyuncuları</label>
+        <label class="muted"><input type="radio" name="season-ai-squad-mode" id="season-ai-squad-mode-random" value="random"> AI kulüpler: tamamen rastgele</label>
+      </span>
+    </div>
     <div class="row">
       <label class="muted">Year: <input type="number" id="season-year-input" value="2026" style="width:90px"></label>
       <button id="season-plan-btn">Find this team's real blocks</button>
