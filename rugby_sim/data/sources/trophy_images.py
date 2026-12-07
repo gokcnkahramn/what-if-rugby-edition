@@ -12,21 +12,26 @@ competition's real trophy:
   infobox photo).
 - Top 14 -> Bouclier de Brennus (dedicated Wikipedia article's page
   image).
-- Six Nations, Premiership, URC, Champions Cup -> a real Commons photo
-  (or, for Champions Cup, a vector graphic - no real photo found) of
-  that competition's own trophy, found via Commons file search.
+- Six Nations, Premiership, URC, Champions Cup, Super Rugby Pacific -> a
+  real Commons photo (or, for Champions Cup, a vector graphic - no real
+  photo found) of that competition's own trophy, found via Commons file
+  search / the "Trophies of rugby union" Commons category.
+- Rugby Championship, Challenge Cup, Rugby Europe Championship, Nations
+  Championship, Pacific Nations Cup -> Commons/Wikipedia had no usable
+  result for these (see below), so these 5 are real photos the user
+  themselves sourced and handed over directly (official competition/press
+  photos, cropped to isolate the trophy) rather than fetched from
+  Wikipedia - placed straight in `LOGO_DIR` as `trophy_<id>.png`, no
+  Commons filename to record here (`TROPHY_IMAGE_FILES[id] = None` marks
+  "no fetch, already cached by hand" so `get_trophy_image_path` still
+  serves them without trying to re-fetch).
 
-The remaining catalog entries (Rugby Championship, Super Rugby Pacific,
-Challenge Cup, Autumn Nations Series, Pacific Nations Cup, Rugby Europe
-Championship, Nations Championship) have NO confirmed real trophy photo
-on Commons as of this writing (searched live, no clean dedicated result -
-Rugby Championship's own search results were dominated by other
-competitions' trophies, Super Rugby Pacific/Autumn Nations Series/Pacific
-Nations Cup/Rugby Europe Championship had no relevant hits at all) - so
-they're deliberately left out of this dict rather than guessed at. The
-Trophy Cabinet UI falls back to the existing competition logo
-(`competition_logos.py`) for any id missing here, same "no fake data"
-convention as every other module in this project.
+Autumn Nations Series still has no image here - it has no single physical
+trophy at all (it's an umbrella name for a set of standalone bilateral
+Tests, confirmed via its own Wikipedia article - no infobox, no
+pageimage). The Trophy Cabinet UI falls back to the existing competition
+logo (`competition_logos.py`) for any id missing here, same "no fake
+data" convention as every other module in this project.
 """
 
 from __future__ import annotations
@@ -36,15 +41,35 @@ from typing import Dict, Optional
 
 from .team_logos import LOGO_DIR, _ensure_png, _fetch_thumbnail_png
 
-# trophy catalog id (matches app.js's TROPHY_CATALOG ids) -> real,
-# hand-verified Commons filename of that competition's own trophy.
-TROPHY_IMAGE_FILES: Dict[str, str] = {
+# trophy catalog id -> Commons filename to fetch, or `None` if the real
+# photo was sourced by hand and already placed directly at
+# `LOGO_DIR/trophy_<id>.png` (see module docstring).
+TROPHY_IMAGE_FILES: Dict[str, Optional[str]] = {
     "world_cup": "Webb Ellis Cup, 2013 (cropped) (cropped).jpg",
     "top14": "BouclierBrennusRugby.png",
     "six_nations": "Six Nations trophy.jpg",
     "premiership": "Premiership Rugby trophy.jpg",
     "urc": "The United Rugby Championship trophy in 2024.png",
     "champions_cup": "European Rugby Champions Cup Trophy.svg",
+    # Real photo of the physical Super 12/14/15 -> Super Rugby Pacific cup
+    # (same trophy lineage across rebrandings, same simplification already
+    # used for Premiership's sponsor-renamed trophy) - confirmed live via
+    # Commons' own "Trophies of rugby union" category + file metadata: a
+    # real photo taken at the actual 2006 Super 14 Final (Crusaders v
+    # Hurricanes, Jade Stadium).
+    "super_rugby": "Super14 Cup.JPG",
+    # Hand-sourced by the user (official photos), no Commons equivalent found.
+    "rugby_championship": None,
+    "challenge_cup": None,
+    "rugby_europe_championship": None,
+    "nations_championship": None,
+    "pacific_nations_cup": None,
+    # The user confirmed this should use the same Nations Championship
+    # trophy photo - the Autumn Nations Series November windows are now
+    # folded into the Nations Championship's own silverware (see
+    # `season.py`'s nations_championship/autumn_nations_series fallback
+    # relationship), so it's the same real trophy, not a placeholder.
+    "autumn_nations_series": None,
 }
 
 
@@ -53,13 +78,15 @@ def get_trophy_image_path(trophy_id: str) -> Optional[str]:
     fetching it on first use. Returns None if this trophy has no
     confirmed real photo (caller should fall back to the competition
     logo - never raises)."""
-    filename = TROPHY_IMAGE_FILES.get(trophy_id)
-    if not filename:
+    if trophy_id not in TROPHY_IMAGE_FILES:
         return None
     os.makedirs(LOGO_DIR, exist_ok=True)
     cache_path = os.path.join(LOGO_DIR, f"trophy_{trophy_id}.png")
     if os.path.exists(cache_path) and os.path.getsize(cache_path) > 0:
         return cache_path
+    filename = TROPHY_IMAGE_FILES[trophy_id]
+    if not filename:
+        return None  # hand-sourced entry with no cached file yet - nothing to fetch
     content = _fetch_thumbnail_png(filename, width=480)
     if not content:
         return None
@@ -70,7 +97,8 @@ def get_trophy_image_path(trophy_id: str) -> Optional[str]:
 
 def fetch_all_trophy_images() -> Dict[str, bool]:
     """Pre-fetches every known trophy photo to disk - run once
-    (`python -m rugby_sim.data.sources.trophy_images`)."""
+    (`python -m rugby_sim.data.sources.trophy_images`). A hand-sourced
+    entry (`None` filename) is "fetched" trivially if already cached."""
     results = {}
     for trophy_id in TROPHY_IMAGE_FILES:
         results[trophy_id] = bool(get_trophy_image_path(trophy_id))

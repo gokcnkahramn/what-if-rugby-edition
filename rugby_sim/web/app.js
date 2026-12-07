@@ -3131,7 +3131,10 @@ const tournamentBuilders = {};
 // (`TROPHY_IMAGES`), else the competition's own crest (`COMPETITION_LOGOS`),
 // else a blank placeholder (never broken layout).
 function showcaseCardHtml(logoKey, title, desc, dataAttrs) {
-  const src = logoKey ? (TROPHY_IMAGES[logoKey] || COMPETITION_LOGOS[logoKey]) : null;
+  // Tournament Mode wants the competition's current LOGO/crest here, not
+  // its trophy photo (that's Trophy Cabinet-only, per the user) - only
+  // `COMPETITION_LOGOS`, never `TROPHY_IMAGES`.
+  const src = logoKey ? COMPETITION_LOGOS[logoKey] : null;
   const imgHtml = src
     ? `<img src="${src}" alt="" style="width:100%;max-width:220px;height:160px;object-fit:contain;">`
     : `<span class="logo-ph" style="display:inline-block;width:220px;height:160px"></span>`;
@@ -5718,15 +5721,15 @@ async function enterClassicMatchesMode() {
 const CLASSIC_GENERIC_LOGO_CODE_BY_TOURNAMENT = {
   rwc: "world_cup", six_nations: "six_nations", rugby_championship: "rugby_championship",
 };
-// A big, real trophy photo (same `TROPHY_IMAGES`/`COMPETITION_LOGOS`
-// showcase style the user liked in the Trophy Cabinet) for a Classic
-// Matches card, instead of the small blurred-background watermark this
-// used to use.
+// A big showcase image for a Classic Matches card (same visual size the
+// Trophy Cabinet uses), but the LOGO for that match's own real edition/year
+// where we have one (e.g. the real 2003 Rugby World Cup emblem), falling
+// back to the competition's generic current logo - never a trophy photo,
+// that's Trophy Cabinet-only per the user.
 function classicLogoSrc(match) {
   const yearCode = match.tournament === "rwc" ? `rwc_${match.year}` : null;
   const genericCode = CLASSIC_GENERIC_LOGO_CODE_BY_TOURNAMENT[match.tournament] || null;
-  return (genericCode && TROPHY_IMAGES[genericCode])
-    || (yearCode && COMPETITION_LOGOS[yearCode])
+  return (yearCode && COMPETITION_LOGOS[yearCode])
     || (genericCode && COMPETITION_LOGOS[genericCode])
     || null;
 }
