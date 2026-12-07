@@ -38,6 +38,8 @@ from .data.legends import get_all_legends
 from .data.national_teams import POOLS
 from .data.sources.auto_draft import auto_draft_team
 from .data.sources.historical_weather import classify_weather, fetch_historical_weather
+from .data.clubs import CLUB_POOLS
+from .data.sources.club_registry import CLUBS_BY_CODE
 from .data.sources.pool_builder import DEFAULT_SEASON, NATION_DISPLAY, NATION_TO_CODE
 from .data.sources.venues import VENUES
 from .data.squad_repository import team_from_dict, team_to_dict
@@ -60,7 +62,9 @@ from .tournament.monte_carlo import (
 )
 from .tournament.rankings import TeamRankingTracker
 from .tournament.real_fixtures import TOURNAMENTS, load_real_fixtures
-from .tournament.season import SeasonFixtureBlock, SeasonPlan, SeasonSession, run_season, squad_for_team
+from .tournament.season import (
+    ClubSeasonPlan, SeasonFixtureBlock, SeasonPlan, SeasonSession, club_squad_for_team, run_season, squad_for_team,
+)
 from .data.sources.pool_builder import build_widest_season_pool
 
 app = Flask(__name__, static_folder=None)
@@ -182,6 +186,47 @@ def api_unions():
     ])
 
 
+@app.get("/api/clubs")
+def api_clubs():
+    """Domestic club pools (Premiership/Top 14/URC/Super Rugby Pacific) -
+    the club equivalent of `/api/unions`, grouped by league so the frontend
+    can render a collapsible section per league (same `collapsibleHtml`
+    pattern already used elsewhere)."""
+    from .data.sources.club_registry import CLUB_REGISTRY, LEAGUE_DISPLAY_NAMES
+
+    by_league: Dict[str, list] = {}
+    for entry in CLUB_REGISTRY:
+        by_league.setdefault(entry.league, []).append({"code": entry.code, "name": entry.name})
+    return jsonify({
+        "leagues": [
+            {
+                "key": league,
+                "name": LEAGUE_DISPLAY_NAMES.get(league, league),
+                "clubs": sorted(clubs, key=lambda c: c["name"]),
+            }
+            for league, clubs in by_league.items()
+        ],
+    })
+
+
+@app.get("/api/club_pool/<code>")
+def api_club_pool(code: str):
+    from .data.clubs import CLUB_POOLS
+    from .data.sources.club_pool_builder import DEFAULT_SEASON as CLUB_DEFAULT_SEASON
+
+    code = code.upper()
+    if code not in CLUB_POOLS:
+        return jsonify({"error": f"unknown club code {code}"}), 404
+    season = request.args.get("season", CLUB_DEFAULT_SEASON)
+    try:
+        from .data.sources.club_pool_builder import build_club_pool
+        players = build_club_pool(code, season=season)
+    except TypeError:
+        players = CLUB_POOLS[code]()
+    _register(players)
+    return jsonify([_player_json(p) for p in players])
+
+
 @app.get("/api/positions")
 def api_positions():
     return jsonify([p.value for p in Position])
@@ -212,10 +257,13 @@ def api_logos():
     Wikipedia infobox at all."""
     import os
 
+    from .data.sources.club_colors import CLUB_COLORS
+    from .data.sources.club_logos import CLUB_LOGO_PAGES
+    from .data.sources.club_registry import CLUBS_BY_CODE
     from .data.sources.team_colors import TEAM_COLORS
     from .data.sources.team_logos import HISTORICAL_NATION_ALIASES, LOGO_DIR, TEAM_LOGO_PAGES
 
-    codes = list(TEAM_LOGO_PAGES.keys()) + ["BAR", "LIO", "PAC"]
+    codes = list(TEAM_LOGO_PAGES.keys()) + ["BAR", "LIO", "PAC"] + list(CLUB_LOGO_PAGES.keys())
     available = {}
     for code in codes:
         path = os.path.join(LOGO_DIR, f"{code}.png")
@@ -228,8 +276,16 @@ def api_logos():
     for old_name, current_name in HISTORICAL_NATION_ALIASES.items():
         if current_name in name_to_code:
             name_to_code[old_name] = name_to_code[current_name]
+    # Clubs are displayed/keyed everywhere by their real display name (e.g.
+    # "Leicester Tigers"), never by the internal club code - same resolution
+    # path a historical nation name already uses above.
+    for entry in CLUBS_BY_CODE.values():
+        name_to_code[entry.name] = entry.code
 
-    return jsonify({"logos": available, "name_to_code": name_to_code, "colors": TEAM_COLORS})
+    colors = dict(TEAM_COLORS)
+    colors.update(CLUB_COLORS)
+
+    return jsonify({"logos": available, "name_to_code": name_to_code, "colors": colors})
 
 
 @app.get("/api/competition_logos")
@@ -251,6 +307,26 @@ def api_competition_logos():
         if os.path.exists(path) and os.path.getsize(path) > 0:
             available[code] = f"/logos/comp_{code}.png"
     return jsonify({"logos": available})
+
+
+@app.get("/api/trophy_images")
+def api_trophy_images():
+    """Which Trophy Cabinet ids have a real, cached PHOTO of their actual
+    trophy (not just the competition crest) ready at
+    `/logos/trophy_<id>.png` (see `trophy_images.py`). An id missing here
+    just means no confirmed real trophy photo exists - the frontend falls
+    back to the competition logo for it, not an error."""
+    import os
+
+    from .data.sources.team_logos import LOGO_DIR
+    from .data.sources.trophy_images import TROPHY_IMAGE_FILES
+
+    available = {}
+    for trophy_id in TROPHY_IMAGE_FILES:
+        path = os.path.join(LOGO_DIR, f"trophy_{trophy_id}.png")
+        if os.path.exists(path) and os.path.getsize(path) > 0:
+            available[trophy_id] = f"/logos/trophy_{trophy_id}.png"
+    return jsonify({"images": available})
 
 
 @app.get("/api/backgrounds")
@@ -515,13 +591,21 @@ def api_team_auto():
 
     if not code:
         code = NATION_TO_CODE.get(name)
-    if not code or code not in POOLS:
-        return jsonify({"error": f"don't know which union pool to use for '{name}' - pass a code"}), 400
 
-    try:
-        pool = POOLS[code](season=season)
-    except TypeError:
-        pool = POOLS[code]()
+    from .data.clubs import CLUB_POOLS
+
+    if code and code in CLUB_POOLS:
+        try:
+            pool = CLUB_POOLS[code](season=season)
+        except TypeError:
+            pool = CLUB_POOLS[code]()
+    elif code and code in POOLS:
+        try:
+            pool = POOLS[code](season=season)
+        except TypeError:
+            pool = POOLS[code]()
+    else:
+        return jsonify({"error": f"don't know which union/club pool to use for '{name}' - pass a code"}), 400
     if not pool:
         return jsonify({"error": f"no players found for {code} {season}"}), 404
     _register(pool)
@@ -1694,9 +1778,15 @@ def api_match_live_swap(session_id: str):
 # -- API: tournament modes ------------------------------------------------
 @app.get("/api/tournament/options")
 def api_tournament_options():
+    from .data.sources.club_registry import LEAGUE_DISPLAY_NAMES
+    from .data.sources.club_pool_builder import DEFAULT_SEASON as CLUB_DEFAULT_SEASON
+
     return jsonify({
         "real_keys": list_tournaments(),
         "real_key_names": {key: TOURNAMENTS[key].name for key in list_tournaments()},
+        "club_league_keys": list(LEAGUE_DISPLAY_NAMES.keys()),
+        "club_league_names": LEAGUE_DISPLAY_NAMES,
+        "club_default_season": CLUB_DEFAULT_SEASON,
         "world_cup_2027": {"teams": ALL_TEAMS_2027, "pools": POOLS_2027, "code_by_nation": CODE_BY_NATION},
         "strong_unions_fill_order": STRONG_UNIONS_FILL_ORDER,
         "default_season": DEFAULT_SEASON,
@@ -1715,6 +1805,23 @@ def api_tournament_real_teams():
     return jsonify({"teams": team_names, "code_by_nation": code_by_nation})
 
 
+@app.get("/api/tournament/real_club/teams")
+def api_tournament_real_club_teams():
+    from .tournament.real_fixtures import load_real_club_fixtures
+
+    league = request.args.get("league")
+    season = request.args.get("season", "2025")
+    fixtures = load_real_club_fixtures(league, season)
+    if not fixtures:
+        return jsonify({"error": "no fixtures found for that league/season"}), 404
+    team_names = sorted({f.home for f in fixtures} | {f.away for f in fixtures})
+    # The whole registry, not just `CLUBS_BY_LEAGUE[league]` - a European cup
+    # (champions_cup/challenge_cup) has real participants from several
+    # different domestic leagues at once, not just one.
+    code_by_name = {e.name: e.code for e in CLUBS_BY_CODE.values()}
+    return jsonify({"teams": team_names, "code_by_name": code_by_name})
+
+
 @app.post("/api/tournament/run")
 def api_tournament_run():
     """`team_ids`: display name -> a pre-built team's `team_id` (the
@@ -1727,7 +1834,7 @@ def api_tournament_run():
     match (see `tournament/availability.py`). A name must be in exactly one
     of the two maps, never both."""
     body = request.get_json(force=True)
-    kind = body["type"]  # "real" | "world_cup_2027" | "historical_world_cup" | "historical_six_nations" | "custom"
+    kind = body["type"]  # "real" | "real_club" | "world_cup_2027" | "historical_world_cup" | "historical_six_nations" | "custom"
     team_ids: Dict[str, str] = body.get("team_ids", {})
     squad_player_ids: Dict[str, List[int]] = body.get("squad_player_ids", {})
     seed = body.get("seed")
@@ -1753,6 +1860,11 @@ def api_tournament_run():
                 report = t.run_nations_championship(int(body.get("season", "2026")), seed=seed)
             else:
                 report = t.run_real(body["key"], season=body.get("season", "2026"), seed=seed)
+        elif kind == "real_club":
+            from .data.sources.club_pool_builder import DEFAULT_SEASON as CLUB_DEFAULT_SEASON
+
+            t = Tournament(teams=teams, squads=squads)
+            report = t.run_real_club(body["league"], season=body.get("season", CLUB_DEFAULT_SEASON), seed=seed)
         elif kind == "world_cup_2027":
             t = Tournament(teams=teams, squads=squads)
             report = t.run_world_cup_2027(fixture_mode=body.get("fixture_mode", "specific"), seed=seed)
@@ -1918,6 +2030,11 @@ def _build_tournament(kind: str, body: dict, teams: Dict[str, Team], squads: Dic
         if body["key"] == "nations_championship":
             return t.run_nations_championship(int(body.get("season", "2026")), seed=seed)
         return t.run_real(body["key"], season=body.get("season", "2026"), seed=seed)
+    if kind == "real_club":
+        from .data.sources.club_pool_builder import DEFAULT_SEASON as CLUB_DEFAULT_SEASON
+        t = Tournament(teams=teams, squads=squads, my_team=my_team, pause_hook=pause_hook, on_match_played=on_match_played)
+        holder["instance"] = t
+        return t.run_real_club(body["league"], season=body.get("season", CLUB_DEFAULT_SEASON), seed=seed)
     if kind == "world_cup_2027":
         t = Tournament(teams=teams, squads=squads, my_team=my_team, pause_hook=pause_hook, on_match_played=on_match_played)
         holder["instance"] = t
@@ -2295,7 +2412,7 @@ def _run_season_session(session: SeasonSession, squad_player_ids: Dict[str, List
     # already-drafted widest-pool roster (`squad_player_ids`), everyone
     # else resolves via plain `squad_for_team` (capped-only).
     squads_by_block: Dict[int, Dict[str, List[Player]]] = {}
-    nation = NATION_DISPLAY.get(session.nation_code)
+    nation = CLUBS_BY_CODE[session.nation_code].name if session.team_kind == "club" else NATION_DISPLAY.get(session.nation_code)
     my_squad = [_PLAYER_BY_ID[pid] for pid in squad_player_ids.get(session.my_team or nation, []) if pid in _PLAYER_BY_ID]
     if not my_squad:
         my_squad = session.pool
@@ -2304,6 +2421,8 @@ def _run_season_session(session: SeasonSession, squad_player_ids: Dict[str, List
         for team_name in block.team_names:
             if team_name == session.my_team:
                 squads[team_name] = my_squad
+            elif session.team_kind == "club":
+                squads[team_name] = club_squad_for_team(team_name, block.key, session.year)
             else:
                 squads[team_name] = squad_for_team(team_name, session.year)
             if not squads[team_name]:
@@ -2338,39 +2457,61 @@ def api_season_start():
     endpoint supplied the ids."""
     global _next_season_session_id
     body = request.get_json(force=True)
-    nation_code = body["nation_code"]
+    team_kind = body.get("team_kind", "nation")  # "nation" | "club"
+    nation_code = body.get("nation_code") or body.get("club_code")
     year = int(body["year"])
     include_uncapped = bool(body.get("include_uncapped", False))
     my_team: Optional[str] = body.get("my_team") or None
     squad_player_ids: Dict[str, List[int]] = body.get("squad_player_ids", {})
     seed = body.get("seed")
 
-    if nation_code not in ALL_TEAM_IDS:
-        return jsonify({"error": f"Unknown union short code: {nation_code}"}), 400
-    try:
-        blocks = SeasonPlan(nation_code, year)
-    except ValueError as e:
-        return jsonify({"error": str(e)}), 400
-    if not blocks:
-        return jsonify({"error": f"No real tournaments found for {nation_code} in {year}."}), 400
+    if team_kind == "club":
+        if nation_code not in CLUBS_BY_CODE:
+            return jsonify({"error": f"Unknown club code: {nation_code}"}), 400
+        try:
+            blocks = ClubSeasonPlan(nation_code, year)
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+        if not blocks:
+            return jsonify({"error": f"No real league fixtures found for {nation_code} in {year}."}), 400
 
-    nation = ALL_TEAM_IDS[nation_code][2]
-    if my_team is not None and my_team != nation:
-        return jsonify({"error": f"my_team ({my_team}) must match this union's display name ({nation})."}), 400
+        nation = CLUBS_BY_CODE[nation_code].name
+        if my_team is not None and my_team != nation:
+            return jsonify({"error": f"my_team ({my_team}) must match this club's display name ({nation})."}), 400
 
-    pool = build_season_pool(nation_code, year)
-    _register(pool)
-    uncapped_pool: List[Player] = []
-    if include_uncapped:
-        from .data.sources.uncapped_pool import build_uncapped_pool
-        capped_names = {p.name.strip().lower() for p in pool}
-        uncapped_pool = [p for p in build_uncapped_pool(nation_code, nation) if p.name.strip().lower() not in capped_names]
-        _register(uncapped_pool)
+        try:
+            pool = CLUB_POOLS[nation_code](season=str(year))
+        except TypeError:
+            pool = CLUB_POOLS[nation_code]()
+        _register(pool)
+        uncapped_pool: List[Player] = []
+    else:
+        if nation_code not in ALL_TEAM_IDS:
+            return jsonify({"error": f"Unknown union short code: {nation_code}"}), 400
+        try:
+            blocks = SeasonPlan(nation_code, year)
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+        if not blocks:
+            return jsonify({"error": f"No real tournaments found for {nation_code} in {year}."}), 400
+
+        nation = ALL_TEAM_IDS[nation_code][2]
+        if my_team is not None and my_team != nation:
+            return jsonify({"error": f"my_team ({my_team}) must match this union's display name ({nation})."}), 400
+
+        pool = build_season_pool(nation_code, year)
+        _register(pool)
+        uncapped_pool = []
+        if include_uncapped:
+            from .data.sources.uncapped_pool import build_uncapped_pool
+            capped_names = {p.name.strip().lower() for p in pool}
+            uncapped_pool = [p for p in build_uncapped_pool(nation_code, nation) if p.name.strip().lower() not in capped_names]
+            _register(uncapped_pool)
 
     session_id = f"ss{_next_season_session_id}"
     _next_season_session_id += 1
     session = SeasonSession(
-        nation_code=nation_code, year=year, blocks=blocks, my_team=my_team,
+        nation_code=nation_code, year=year, blocks=blocks, team_kind=team_kind, my_team=my_team,
         pool=pool, uncapped_pool=uncapped_pool,
         state_changed=threading.Event(), resume_event=threading.Event(),
     )
@@ -2519,6 +2660,7 @@ def api_draft_start():
     codes: List[str] = body.get("codes", [])
     season: str = body.get("season", DEFAULT_SEASON)
     union_squads: List[dict] = body.get("union_squads", [])
+    club_squads: List[dict] = body.get("club_squads", [])
     include_legends: bool = bool(body.get("legends"))
     historical: List[dict] = body.get("historical", [])
     dream_team_years: List[int] = body.get("dream_team_years", [])
@@ -2543,6 +2685,23 @@ def api_draft_start():
         code = sel.get("code", "")
         sel_season = sel.get("season", season)
         players, error = _pull_union(code, sel_season)
+        if error:
+            return jsonify({"error": error}), 400
+        pool.extend(players)
+
+    def _pull_club(code: str, season_: str):
+        code = code.upper()
+        if code not in CLUB_POOLS:
+            return None, f"unknown club code {code}"
+        try:
+            return CLUB_POOLS[code](season=season_), None
+        except TypeError:
+            return CLUB_POOLS[code](), None
+
+    for sel in club_squads:
+        code = sel.get("code", "")
+        sel_season = sel.get("season", season)
+        players, error = _pull_club(code, sel_season)
         if error:
             return jsonify({"error": error}), 400
         pool.extend(players)

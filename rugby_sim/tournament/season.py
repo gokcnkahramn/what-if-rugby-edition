@@ -23,22 +23,25 @@ import threading
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional
 
+from ..data.clubs import CLUB_POOLS
+from ..data.sources.club_pool_builder import DEFAULT_SEASON as CLUB_DEFAULT_SEASON
+from ..data.sources.club_registry import CLUBS_BY_CODE, EUROPEAN_CUP_KEYS, LEAGUE_DISPLAY_NAMES
 from ..data.sources.historical_rwc import AVAILABLE_RWC_YEARS, get_rwc_year_data
 from ..data.sources.pool_builder import ALL_TEAM_IDS, NATION_DISPLAY, build_season_pool
 from ..engine.match_engine import MatchResult
 from ..models.player import Player
 from .availability import TournamentAvailability
 from .rankings import TeamRankingTracker
-from .real_fixtures import TOURNAMENTS, load_real_fixtures
+from .real_fixtures import TOURNAMENTS, load_real_club_fixtures, load_real_fixtures
 from .tournament import Tournament, TournamentReport
 
 
 @dataclass
 class SeasonFixtureBlock:
-    kind: str  # "real" | "historical_world_cup"
-    key: str  # e.g. "six_nations", or the RWC year as a string
+    kind: str  # "real" | "historical_world_cup" | "real_club"
+    key: str  # e.g. "six_nations", the RWC year as a string, or a club league key
     display_name: str
-    team_names: List[str]  # every real union display name involved in this block
+    team_names: List[str]  # every real union/club display name involved in this block
 
 
 def _real_block_for(tournament_key: str, year: int) -> Optional[SeasonFixtureBlock]:
@@ -114,19 +117,100 @@ def SeasonPlan(nation_code: str, year: int) -> List[SeasonFixtureBlock]:
     # November window, so it logically sits after the Rugby Championship's
     # Aug-Oct window (its July round comes before that, but its November
     # round/finals weekend is the dominant, latest part of its calendar
-    # footprint) and alongside the old Autumn Nations Series slot. In
-    # practice "autumn_nations_series" and "nations_championship" should
-    # never both produce a block for the same real year - one replaced the
-    # other in 2026 - so the order between these two specifically doesn't
-    # matter; it's placed first here purely to keep ordering stable/
-    # deterministic if that assumption is ever wrong.
+    # footprint) and alongside the old Autumn Nations Series slot.
+    #
+    # CORRECTED (was previously assumed, now confirmed wrong by live data):
+    # this project deliberately reuses the "nations_championship" TEMPLATE's
+    # team-set+month heuristic (`real_fixtures.TOURNAMENTS["nations_championship"]`,
+    # months {"07","11"}) to also recover pre-2026 years' real July tours +
+    # November internationals under this same name/grouping, NOT just the
+    # real 2026+ competition - that's intentional, not a mislabel. But this
+    # means its November portion is a real SUPERSET of
+    # "autumn_nations_series" (months {"11"} only) for every year checked
+    # (2022-2025): confirmed live, 2024's 19 real Autumn Nations Series
+    # fixtures are ALL also present among nations_championship's 29. Adding
+    # BOTH blocks for the same year was therefore double-simulating every
+    # one of those November matches (rankings/injuries/availability counted
+    # twice) - fixed by only falling back to "autumn_nations_series" when
+    # "nations_championship" found no real data at all for that year (true
+    # for no year this dataset actually covers, but kept as an honest
+    # fallback rather than assuming the superset relationship always holds).
     nations_championship = _real_block_for("nations_championship", year)
     if nations_championship:
         blocks.append(nations_championship)
-    autumn_nations = _real_block_for("autumn_nations_series", year)
-    if autumn_nations:
-        blocks.append(autumn_nations)
+    else:
+        autumn_nations = _real_block_for("autumn_nations_series", year)
+        if autumn_nations:
+            blocks.append(autumn_nations)
+    # Standalone bilateral Test matches that don't belong to any named
+    # competition above (a mid-year tour Test, a standalone series, or a
+    # Test tied to a bigger tour that explicitly isn't a named competition
+    # round - see `real_fixtures.load_international_test_matches`'s own
+    # docstring) still move real unions' `TeamRankingTracker` ratings in
+    # real life, so this block is included last whenever a year has any.
+    international_tests = _real_block_for("international_test_matches", year)
+    if international_tests:
+        blocks.append(international_tests)
     return blocks
+
+
+def _club_block_for(league_key: str, year: int) -> Optional[SeasonFixtureBlock]:
+    """A club's "season" (per the agreed scope) is a single block: that
+    club's own league's real fixture replay for `year` - no cross-
+    competition chaining the way a nation's `SeasonPlan` has, since none of
+    these 4 leagues' clubs play a second real competition in this project's
+    current scope (see `club_registry.py`/the approved plan's "explicitly
+    out of scope" section)."""
+    fixtures = load_real_club_fixtures(league_key, season=str(year))
+    if not fixtures:
+        return None
+    team_names = sorted({f.home for f in fixtures} | {f.away for f in fixtures})
+    return SeasonFixtureBlock(
+        kind="real_club", key=league_key,
+        display_name=f"{LEAGUE_DISPLAY_NAMES.get(league_key, league_key)} {year}",
+        team_names=team_names,
+    )
+
+
+def ClubSeasonPlan(club_code: str, year: int) -> List[SeasonFixtureBlock]:
+    """A club's season: its own domestic league's real fixture replay for
+    `year` (see `_club_block_for`), PLUS the European Champions Cup and/or
+    Challenge Cup block for `year` - but only when this club actually has
+    real fixture rows in that cup's own competition_id for `year` (checked
+    empirically via `block.team_names`, never assumed from league standing
+    - a club's real European cup qualification depends on the PREVIOUS
+    season's domestic finish, which this project has no committed table
+    for, so "did they really play in it" is answered by the real fixture
+    data itself, not predicted). Returns an empty list (not an error) if
+    even the domestic league has no real fixture data for `year` - same
+    "legitimate outcome, not an error" convention `SeasonPlan` uses."""
+    if club_code not in CLUBS_BY_CODE:
+        raise ValueError(f"Unknown club code: {club_code}")
+    entry = CLUBS_BY_CODE[club_code]
+    blocks: List[SeasonFixtureBlock] = []
+    domestic = _club_block_for(entry.league, year)
+    if domestic:
+        blocks.append(domestic)
+    for cup_key in EUROPEAN_CUP_KEYS:
+        cup_block = _club_block_for(cup_key, year)
+        if cup_block and entry.name in cup_block.team_names:
+            blocks.append(cup_block)
+    return blocks
+
+
+def club_squad_for_team(team_name: str, league_key: str, year: int) -> List[Player]:
+    """Plain real-stat roster for any non-`my_team` club in a club season
+    block - the club equivalent of `squad_for_team`. Searches the WHOLE
+    registry, not just `CLUBS_BY_LEAGUE[league_key]` - a European cup block
+    (`league_key` == "champions_cup"/"challenge_cup") has real participants
+    from several different domestic leagues at once, not just one."""
+    code = next((c.code for c in CLUBS_BY_CODE.values() if c.name == team_name), None)
+    if code is None:
+        return []
+    try:
+        return CLUB_POOLS[code](season=str(year))
+    except TypeError:
+        return CLUB_POOLS[code]()
 
 
 def squad_for_team(team_name: str, year: int) -> List[Player]:
@@ -150,9 +234,10 @@ class SeasonSession:
     `my_team` fixture anywhere in the season can pause this session's
     background thread exactly like a `my_team` fixture pauses a
     Tournament-mode session."""
-    nation_code: str
+    nation_code: str  # a union short code, or (when team_kind == "club") a club code
     year: int
     blocks: List[SeasonFixtureBlock]
+    team_kind: str = "nation"  # "nation" | "club"
     my_team: Optional[str] = None
     pool: List[Player] = field(default_factory=list)
     # 12d: real club players carrying this union's flag on Wikipedia but
@@ -227,6 +312,8 @@ def run_season(
                     report = t.run_real(block.key, season=str(session.year), seed=seed)
             elif block.kind == "historical_world_cup":
                 report = t.run_historical_world_cup(int(block.key), seed=seed)
+            elif block.kind == "real_club":
+                report = t.run_real_club(block.key, season=str(session.year), seed=seed)
             else:
                 raise ValueError(f"Unknown season block kind: {block.kind}")
 

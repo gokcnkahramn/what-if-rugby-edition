@@ -63,6 +63,17 @@ COMPETITION_LOGO_PAGES: Dict[str, str] = {
     "rwc_2015": "2015 Rugby World Cup",
     "rwc_2019": "2019 Rugby World Cup",
     "rwc_2023": "2023 Rugby World Cup",
+
+    # Trophy Cabinet (14c): the 4 domestic club leagues + the 2 European
+    # cross-league cups, each confirmed live to have a real `logo =` field
+    # on its own competition-article infobox (`{{Infobox rugby union
+    # competition}}`), same pipeline as every entry above.
+    "premiership": "Premiership Rugby",
+    "top14": "Top 14",
+    "urc": "United Rugby Championship",
+    "super_rugby": "Super Rugby Pacific",
+    "champions_cup": "European Rugby Champions Cup",
+    "challenge_cup": "EPCR Challenge Cup",
 }
 
 _LOGO_FIELD_RE = re.compile(r"\|\s*logo\s*=\s*([^\n|]+)")

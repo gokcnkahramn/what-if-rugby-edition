@@ -5,6 +5,7 @@
 
 let POSITIONS = [];
 let UNIONS = [];
+let CLUB_LEAGUES = []; // [{key, name, clubs: [{code, name}]}]
 // Barbarians/Lions/Pacific Islanders are real invitational sides (see
 // `pool_builder.NON_RANKED_CODES`), never a real union with a real annual
 // calendar - Season mode's `SeasonPlan` has no real tournament blocks to
@@ -16,6 +17,7 @@ let LOGOS = {};         // code -> "/logos/CODE.png"
 let NAME_TO_CODE = {};  // real nation name (incl. historical aliases) -> code
 let TEAM_COLORS = {};   // code -> real primary jersey hex color (data/sources/team_colors.py)
 let COMPETITION_LOGOS = {}; // competition code -> "/logos/comp_<code>.png" (data/sources/competition_logos.py)
+let TROPHY_IMAGES = {}; // trophy catalog id -> "/logos/trophy_<id>.png" (data/sources/trophy_images.py) - a REAL trophy photo, not a crest
 
 // Maps a tournament-type card / real-fixture key to the competition-logo
 // code it should show (see `competition_logos.COMPETITION_LOGO_PAGES`) -
@@ -227,6 +229,7 @@ class TeamBuilder {
       ? `<span class="muted">Drafting from this exact historical squad (${this.pool.length} players).</span>`
       : `
       <button data-mode="nation" class="${this.mode === "nation" ? "active" : ""}">By nation</button>
+      <button data-mode="club" class="${this.mode === "club" ? "active" : ""}">By club</button>
       <button data-mode="free" class="${this.mode === "free" ? "active" : ""}">Free pool</button>
       <button data-mode="legends" class="${this.mode === "legends" ? "active" : ""}">Legends (HoF)</button>
       <button data-mode="historical" class="${this.mode === "historical" ? "active" : ""}">Historical squad</button>
@@ -309,6 +312,41 @@ class TeamBuilder {
         const players = await api(`/api/pool/${code}?season=${encodeURIComponent(season)}`);
         this.pool = players;
         this.name = this.name || sel.options[sel.selectedIndex].text.split(" - ")[1];
+        document.getElementById(`${this.side}-name`).value = this.name;
+        setStatus(status, `${players.length} players loaded.`);
+      };
+    } else if (this.mode === "club") {
+      area.innerHTML = `
+        <div class="row">
+          <select id="${this.side}-club-league"></select>
+          <select id="${this.side}-club"></select>
+          <button id="${this.side}-club-random">Random</button>
+          <button id="${this.side}-club-load">Load pool</button>
+          <span class="muted" id="${this.side}-load-status"></span>
+        </div>
+        <p class="muted">Domestic club rugby (Premiership/Top 14/URC/Super Rugby Pacific) -
+        real rugbydata-derived ratings, same pipeline as national pools.</p>`;
+      const leagueSel = document.getElementById(`${this.side}-club-league`);
+      const clubSel = document.getElementById(`${this.side}-club`);
+      leagueSel.innerHTML = CLUB_LEAGUES.map(l => `<option value="${l.key}">${l.name}</option>`).join("");
+      const refreshClubs = () => {
+        const league = CLUB_LEAGUES.find(l => l.key === leagueSel.value) || CLUB_LEAGUES[0];
+        clubSel.innerHTML = (league ? league.clubs : []).map(c => `<option value="${c.code}">${c.name}</option>`).join("");
+      };
+      leagueSel.onchange = refreshClubs;
+      refreshClubs();
+      document.getElementById(`${this.side}-club-random`).onclick = () => {
+        leagueSel.selectedIndex = Math.floor(Math.random() * leagueSel.options.length);
+        refreshClubs();
+        clubSel.selectedIndex = Math.floor(Math.random() * clubSel.options.length);
+      };
+      document.getElementById(`${this.side}-club-load`).onclick = async () => {
+        const code = clubSel.value;
+        const status = document.getElementById(`${this.side}-load-status`);
+        setStatus(status, "loading (first time may hit the network)...");
+        const players = await api(`/api/club_pool/${code}`);
+        this.pool = players;
+        this.name = this.name || clubSel.options[clubSel.selectedIndex].text;
         document.getElementById(`${this.side}-name`).value = this.name;
         setStatus(status, `${players.length} players loaded.`);
       };
@@ -958,6 +996,12 @@ async function boot() {
   POSITIONS = await api("/api/positions");
   UNIONS = await api("/api/unions");
   try {
+    const clubData = await api("/api/clubs");
+    CLUB_LEAGUES = clubData.leagues || [];
+  } catch (e) {
+    CLUB_LEAGUES = [];
+  }
+  try {
     const logoData = await api("/api/logos");
     LOGOS = logoData.logos;
     NAME_TO_CODE = logoData.name_to_code;
@@ -970,6 +1014,11 @@ async function boot() {
   } catch (e) {
     COMPETITION_LOGOS = {}; // visual nicety, never blocks the app
   }
+  try {
+    TROPHY_IMAGES = (await api("/api/trophy_images")).images || {};
+  } catch (e) {
+    TROPHY_IMAGES = {}; // visual nicety, never blocks the app
+  }
   setupBackgroundPhoto(); // fire-and-forget, a visual nicety, never blocks boot
   updateClassicMatchCount(); // fire-and-forget, a label nicety, never blocks boot
 
@@ -980,7 +1029,7 @@ async function boot() {
   document.getElementById("mode-draft").onclick = enterDraftMode;
   document.getElementById("mode-season").onclick = enterSeasonMode;
   document.getElementById("mode-classic-matches").onclick = enterClassicMatchesMode;
-  document.getElementById("mode-experimental-3d").onclick = enterExperimental3dMode;
+  document.getElementById("mode-extras").onclick = enterExtrasMode;
 
   document.getElementById("run-match").onclick = async () => {
     const seedRaw = document.getElementById("seed").value;
@@ -3077,13 +3126,57 @@ let squadModeEnabled = false; // "fresh squad every match" toggle, see setupTour
 // name -> TeamBuilder (fixed-lineup mode) | {teamId, name} | {squadPlayerIds, name} (squad mode)
 const tournamentBuilders = {};
 
-const TOURNAMENT_TYPE_CARDS = [
-  {ttype: "real", title: "Real fixture replay", desc: "Replay the actual fixture list for a real competition (Six Nations, Rugby Championship, Nations Championship, Autumn Nations Series) and season."},
-  {ttype: "wc2027", title: "2027 Rugby World Cup", desc: "24 teams, the real pool draw - play it out before it's happened for real."},
-  {ttype: "historical", title: "Historical Rugby World Cup", desc: "Every real edition, 1995-2023, with that year's real squads."},
-  {ttype: "historical_sn", title: "Historical Six Nations", desc: "2000-2021, with that year's real squads (real fixture order for 2000-2008)."},
-  {ttype: "historical_rc", title: "Historical Rugby Championship", desc: "1996-2025 (Tri Nations before 2012), real squads + real fixture order."},
-  {ttype: "custom", title: "Custom tournament", desc: "Pick any teams yourself - round robin, home & away, or pool + knockout."},
+// A big-image showcase card, same visual treatment the user liked in the
+// Trophy Cabinet (14c/14d) - a real trophy photo where we have one
+// (`TROPHY_IMAGES`), else the competition's own crest (`COMPETITION_LOGOS`),
+// else a blank placeholder (never broken layout).
+function showcaseCardHtml(logoKey, title, desc, dataAttrs) {
+  const src = logoKey ? (TROPHY_IMAGES[logoKey] || COMPETITION_LOGOS[logoKey]) : null;
+  const imgHtml = src
+    ? `<img src="${src}" alt="" style="width:100%;max-width:220px;height:160px;object-fit:contain;">`
+    : `<span class="logo-ph" style="display:inline-block;width:220px;height:160px"></span>`;
+  return `
+    <button class="card" style="align-items:center;text-align:center"${dataAttrs ? " " + dataAttrs : ""}>
+      ${imgHtml}
+      <span class="card-title">${title}</span>
+      ${desc ? `<span class="card-desc">${desc}</span>` : ""}
+    </button>`;
+}
+
+// Top-level Tournament mode screen: 3 hubs (the user's own requested
+// restructuring - "National Tournaments, League Tournaments, Custom
+// Tournament" on the first screen, every real competition directly
+// clickable from inside its hub instead of today's flat type list).
+const TOURNAMENT_HUBS = [
+  {id: "national", title: "National Tournaments", desc: "International competitions - Six Nations, Rugby Championship, Rugby World Cup and more."},
+  {id: "league", title: "League Tournaments", desc: "Domestic club leagues and European cross-league cups."},
+  {id: "custom", title: "Custom Tournament", desc: "Pick any teams yourself - round robin, home & away, or pool + knockout."},
+];
+
+// Each national entry either drives the existing single real-fixture flow
+// directly (`realKey`), or - for the 3 competitions that have BOTH a modern
+// real-fixture replay AND historical real editions - merges the two behind
+// one "pick a season/edition" screen (`merge`), so clicking "Rugby World
+// Cup" leads straight to a year picker instead of two separate top-level
+// cards for "2027 Rugby World Cup" and "Historical Rugby World Cup".
+const NATIONAL_TOURNAMENT_ENTRIES = [
+  {id: "world_cup", title: "Rugby World Cup", logoKey: "world_cup", merge: {kind: "world_cup"}},
+  {id: "six_nations", title: "Six Nations", logoKey: "six_nations", merge: {kind: "six_nations", realKey: "six_nations", historicalType: "historical_sn"}},
+  {id: "rugby_championship", title: "Rugby Championship", logoKey: "rugby_championship", merge: {kind: "rugby_championship", realKey: "rugby_championship", historicalType: "historical_rc"}},
+  {id: "nations_championship", title: "Nations Championship", logoKey: "nations_championship", realKey: "nations_championship"},
+  {id: "autumn_nations_series", title: "Autumn Nations Series", logoKey: "autumn_nations_series", realKey: "autumn_nations_series"},
+  {id: "pacific_nations_cup", title: "Pacific Nations Cup", logoKey: "pacific_nations_cup", realKey: "pacific_nations_cup"},
+  {id: "rugby_europe_championship", title: "Rugby Europe Championship", logoKey: "rugby_europe_championship", realKey: "rugby_europe_championship"},
+  {id: "international_test_matches", title: "International Test Matches", logoKey: null, realKey: "international_test_matches"},
+];
+
+const LEAGUE_TOURNAMENT_ENTRIES = [
+  {id: "premiership", title: "Premiership Rugby", logoKey: "premiership", clubLeague: "premiership"},
+  {id: "top14", title: "Top 14", logoKey: "top14", clubLeague: "top14"},
+  {id: "urc", title: "United Rugby Championship", logoKey: "urc", clubLeague: "urc"},
+  {id: "super_rugby", title: "Super Rugby Pacific", logoKey: "super_rugby", clubLeague: "super_rugby"},
+  {id: "champions_cup", title: "European Champions Cup", logoKey: "champions_cup", clubLeague: "champions_cup"},
+  {id: "challenge_cup", title: "EPCR Challenge Cup", logoKey: "challenge_cup", clubLeague: "challenge_cup"},
 ];
 
 async function setupTournamentUI() {
@@ -3101,28 +3194,194 @@ function renderTournamentTypePicker() {
         card sidelines that player for the team's next match, instead of one fixed lineup for the
         whole tournament)</label>
     </div>
-    <div class="card-grid" id="tournament-type-cards"></div>
+    <div class="card-grid" id="tournament-hub-cards"></div>
     <div id="tournament-config"></div>
     <div id="tournament-teams"></div>
     <div id="tournament-run-area"></div>
     <div id="tournament-report"></div>`;
   document.getElementById("squad-mode-toggle").onchange = (e) => { squadModeEnabled = e.target.checked; };
-  const cardsBox = document.getElementById("tournament-type-cards");
-  cardsBox.innerHTML = TOURNAMENT_TYPE_CARDS.map(c => `
-    <button class="card" data-ttype="${c.ttype}"${competitionLogoCardStyle(c.ttype)}>
-      <span class="card-title">${c.title}</span>
-      <span class="card-desc">${c.desc}</span>
-    </button>`).join("");
-  applyNiceGridColumns(cardsBox, TOURNAMENT_TYPE_CARDS.length);
-  cardsBox.querySelectorAll("[data-ttype]").forEach(btn => {
+  const cardsBox = document.getElementById("tournament-hub-cards");
+  cardsBox.innerHTML = TOURNAMENT_HUBS.map(h => showcaseCardHtml(null, h.title, h.desc, `data-hub="${h.id}"`)).join("");
+  applyNiceGridColumns(cardsBox, TOURNAMENT_HUBS.length);
+  cardsBox.querySelectorAll("[data-hub]").forEach(btn => {
     btn.onclick = () => {
-      const chosen = TOURNAMENT_TYPE_CARDS.find(c => c.ttype === btn.dataset.ttype);
-      navTo("tournament-type-" + chosen.ttype, chosen.title, () => {
+      const hub = TOURNAMENT_HUBS.find(h => h.id === btn.dataset.hub);
+      if (hub.id === "custom") {
+        // Nothing to choose between for Custom Tournament - skip straight
+        // to its own setup instead of a 1-card intermediate screen.
+        navTo("tournament-type-custom", "Custom tournament", () => {
+          showScreen("screen-tournament");
+          renderTournamentTypeScreen("custom");
+        });
+        return;
+      }
+      navTo("tournament-hub-" + hub.id, hub.title, () => {
         showScreen("screen-tournament");
-        renderTournamentTypeScreen(chosen.ttype);
+        renderTournamentHubScreen(hub.id);
       });
     };
   });
+}
+
+function renderTournamentHubScreen(hubId) {
+  const container = document.getElementById("tournament-section");
+  const entries = hubId === "national" ? NATIONAL_TOURNAMENT_ENTRIES : LEAGUE_TOURNAMENT_ENTRIES;
+  container.innerHTML = `
+    <div class="row">
+      <button id="tournament-back-to-hubs">&laquo; Choose a different tournament type</button>
+    </div>
+    <div class="card-grid" id="tournament-entry-cards"></div>
+    <div id="tournament-config"></div>
+    <div id="tournament-teams"></div>
+    <div id="tournament-run-area"></div>
+    <div id="tournament-report"></div>`;
+  document.getElementById("tournament-back-to-hubs").onclick = () => {
+    navStack.pop();
+    navStack[navStack.length - 1].onShow();
+    renderBreadcrumb();
+  };
+  const cardsBox = document.getElementById("tournament-entry-cards");
+  cardsBox.innerHTML = entries.map(e => showcaseCardHtml(e.logoKey, e.title, null, `data-entry="${e.id}"`)).join("");
+  applyNiceGridColumns(cardsBox, entries.length);
+  cardsBox.querySelectorAll("[data-entry]").forEach(btn => {
+    btn.onclick = () => {
+      const entry = entries.find(e => e.id === btn.dataset.entry);
+      navTo("tournament-entry-" + entry.id, entry.title, () => {
+        showScreen("screen-tournament");
+        renderTournamentEntryScreen(entry);
+      });
+    };
+  });
+}
+
+function renderTournamentEntryScreen(entry) {
+  const container = document.getElementById("tournament-section");
+  container.innerHTML = `
+    <div class="row">
+      <button id="tournament-back-to-entries">&laquo; Choose a different competition</button>
+      <button id="tournament-restart-btn" type="button">Restart tournament</button>
+    </div>
+    <div id="tournament-config"></div>
+    <div id="tournament-teams"></div>
+    <div id="tournament-run-area"></div>
+    <div id="tournament-report"></div>`;
+  document.getElementById("tournament-back-to-entries").onclick = () => {
+    navStack.pop();
+    navStack[navStack.length - 1].onShow();
+    renderBreadcrumb();
+  };
+  document.getElementById("tournament-restart-btn").onclick = () => renderTournamentEntryScreen(entry);
+
+  if (entry.clubLeague) {
+    renderTournamentConfig("real_club");
+    const leagueSel = document.getElementById("t-club-league");
+    if (leagueSel) leagueSel.value = entry.clubLeague;
+    return;
+  }
+  if (entry.merge) {
+    renderMergedCompetitionPicker(entry);
+    return;
+  }
+  renderSimpleRealCompetitionPicker(entry);
+}
+
+// A competition with only a modern real-fixture replay (no historical
+// editions tracked) - reuses the existing generic "real" config screen,
+// just scoped down to this one entry's card (the hub/entry click already
+// made the competition choice, no need to show every other one again).
+function renderSimpleRealCompetitionPicker(entry) {
+  renderTournamentConfig("real");
+  const cardsBox = document.getElementById("t-real-cards");
+  if (!cardsBox) return;
+  const btn = cardsBox.querySelector(`[data-key="${entry.realKey}"]`);
+  cardsBox.innerHTML = "";
+  if (btn) cardsBox.appendChild(btn);
+}
+
+// Merges today's separate modern (`real`/`wc2027`) and historical
+// (`historical`/`historical_sn`/`historical_rc`) code paths into one
+// per-competition "pick a season/edition" screen, per the user's own
+// request - picking an edition just drives the existing underlying flow
+// (pre-filled/pre-clicked), no change to how squads are actually loaded.
+function renderMergedCompetitionPicker(entry) {
+  const cfg = document.getElementById("tournament-config");
+  if (entry.merge.kind === "world_cup") {
+    cfg.innerHTML = `
+      <div class="row">
+        <label class="muted">Edition:
+          <select id="t-wc-edition"><option value="2027">2027 (upcoming, real pool draw)</option></select>
+        </label>
+        <button id="t-wc-pick-load">Continue</button>
+        <span class="muted" id="t-wc-pick-status"></span>
+      </div>`;
+    api("/api/historical_rwc/years").then(res => {
+      const sel = document.getElementById("t-wc-edition");
+      if (!sel) return;
+      sel.insertAdjacentHTML("beforeend", res.years.map(y => `<option value="${y}">${y}</option>`).join(""));
+    });
+    document.getElementById("t-wc-pick-load").onclick = () => {
+      const edition = document.getElementById("t-wc-edition").value;
+      if (edition === "2027") {
+        renderTournamentConfig("wc2027");
+        return;
+      }
+      renderTournamentConfig("historical");
+      const yearSel = document.getElementById("t-hist-year");
+      const loadBtn = document.getElementById("t-hist-load");
+      const trySet = () => {
+        if (!yearSel || !loadBtn) return;
+        if (yearSel.options.length) {
+          yearSel.value = edition;
+          loadBtn.click();
+        } else {
+          setTimeout(trySet, 50);
+        }
+      };
+      trySet();
+    };
+    return;
+  }
+  // Six Nations / Rugby Championship.
+  cfg.innerHTML = `
+    <div class="row">
+      <label class="muted">Season/edition:
+        <select id="t-merge-year"></select>
+      </label>
+      <button id="t-merge-load">Continue</button>
+      <span class="muted" id="t-merge-status"></span>
+    </div>`;
+  const sel = document.getElementById("t-merge-year");
+  sel.innerHTML = SEASON_YEARS.map(y => `<option value="modern:${y}">${y} (real fixture replay)</option>`).join("");
+  const historicalEndpoint = entry.merge.historicalType === "historical_sn" ? "historical_six_nations" : "historical_rugby_championship";
+  api(`/api/${historicalEndpoint}/years`).then(res => {
+    sel.insertAdjacentHTML("beforeend", res.years.map(y => `<option value="hist:${y}">${y} (historical)</option>`).join(""));
+  });
+  document.getElementById("t-merge-load").onclick = () => {
+    const [kind, year] = document.getElementById("t-merge-year").value.split(":");
+    if (kind === "modern") {
+      renderTournamentConfig("real");
+      const cardsBox = document.getElementById("t-real-cards");
+      const seasonSel = document.getElementById("t-real-season");
+      if (seasonSel) seasonSel.value = year;
+      const btn = cardsBox ? cardsBox.querySelector(`[data-key="${entry.merge.realKey}"]`) : null;
+      if (btn) btn.click();
+      return;
+    }
+    renderTournamentConfig(entry.merge.historicalType);
+    const prefix = entry.merge.historicalType === "historical_sn" ? "t-hsn" : "t-hrc";
+    const yearSel = document.getElementById(`${prefix}-year`);
+    const loadBtn = document.getElementById(`${prefix}-load`);
+    const trySet = () => {
+      if (!yearSel || !loadBtn) return;
+      if (yearSel.options.length) {
+        yearSel.value = year;
+        loadBtn.click();
+      } else {
+        setTimeout(trySet, 50);
+      }
+    };
+    trySet();
+  };
 }
 
 function renderTournamentTypeScreen(ttype) {
@@ -3204,6 +3463,37 @@ function renderTournamentConfig(ttype) {
         }
       };
     });
+  } else if (ttype === "real_club") {
+    cfg.innerHTML = `
+      <p class="muted">Pick a domestic league and season, then pick which club(s)
+      you want to draft yourself - every other club auto-drafts its own real
+      pool's best XV. Replays that league's actual real-world fixture list
+      (home &amp; away legs, real dates).</p>
+      <div class="row">
+        <label class="muted">League:
+          <select id="t-club-league">
+            ${tournamentOptions.club_league_keys.map(key => `<option value="${key}">${(tournamentOptions.club_league_names || {})[key] || key}</option>`).join("")}
+          </select>
+        </label>
+        <label class="muted">Season: ${seasonSelectHtml("t-club-season", tournamentOptions.club_default_season)}</label>
+        <button id="t-club-load">Load this league's real fixtures</button>
+        <span class="muted" id="t-club-status"></span>
+      </div>`;
+    document.getElementById("t-club-load").onclick = async () => {
+      const league = document.getElementById("t-club-league").value;
+      const season = document.getElementById("t-club-season").value || tournamentOptions.club_default_season;
+      const status = document.getElementById("t-club-status");
+      setStatus(status, "loading fixture list...");
+      try {
+        const res = await api(`/api/tournament/real_club/teams?league=${encodeURIComponent(league)}&season=${encodeURIComponent(season)}`);
+        setStatus(status, `${res.teams.length} clubs in this league.`);
+        const entries = res.teams.map(name => ({name, code: res.code_by_name[name]}));
+        buildTournamentTeamPanels(entries);
+        renderTournamentRunArea({type: "real_club", league, season});
+      } catch (e) {
+        showError(status, "Error: " + e.message);
+      }
+    };
   } else if (ttype === "wc2027") {
     cfg.innerHTML = `
       <div class="row">
@@ -3682,9 +3972,10 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
       row.style.gridColumn = "1 / -1"; // several rows of controls - needs the full grid width, not one narrow column
       row.innerHTML = `
         <div class="row">
-          <strong>${name}</strong> <span class="muted">(auto-fills with a suggested union - change it here if you want a different one, a specific season, or the Legends roster)</span>
+          <strong>${name}</strong> <span class="muted">(auto-fills with a suggested union - change it here if you want a different one, a specific season, a club, or the Legends roster)</span>
         </div>
         <div class="row">
+          <label class="muted"><input type="checkbox" class="ap-club"> Club instead</label>
           <label class="muted"><input type="checkbox" class="ap-legends"> Legends (Hall of Fame) instead</label>
           ${opts.allowDreamTeam ? `<label class="muted"><input type="checkbox" class="ap-dream-team"> World Rugby Dream Team instead</label>
           <select class="ap-dt-year" style="display:none"></select>` : ""}
@@ -3694,21 +3985,56 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
           <select class="ap-union">${UNIONS.map(u => `<option value="${u.code}" ${u.code === entry.code ? "selected" : ""}>${u.code} - ${u.name}</option>`).join("")}</select>
           ${seasonSelectHtml("", "2026").replace('<select id="">', '<select class="ap-season">')}
         </div>
+        <div class="row ap-club-row" style="display:none">
+          <span class="ap-club-logo">${logoImgHtml(null, 24)}</span>
+          <select class="ap-club-league"></select>
+          <select class="ap-club-code"></select>
+          ${seasonSelectHtml("", (tournamentOptions && tournamentOptions.club_default_season) || "2025").replace('<select id="">', '<select class="ap-club-season">')}
+        </div>
         <div class="row">
           <button class="ap-random" type="button">Random</button>
           <button class="ap-go">Auto-draft</button>
         </div>`;
       const legendsCb = row.querySelector(".ap-legends");
+      const clubCb = row.querySelector(".ap-club");
       const dreamTeamCb = row.querySelector(".ap-dream-team");
       const dtYearSel = row.querySelector(".ap-dt-year");
       const unionRow = row.querySelector(".ap-union-row");
+      const clubRow = row.querySelector(".ap-club-row");
       const apLogo = row.querySelector(".ap-logo");
       const apUnionSel = row.querySelector(".ap-union");
       const apSeasonSel = row.querySelector(".ap-season");
+      const apClubLogo = row.querySelector(".ap-club-logo");
+      const apClubLeagueSel = row.querySelector(".ap-club-league");
+      const apClubCodeSel = row.querySelector(".ap-club-code");
+      const apClubSeasonSel = row.querySelector(".ap-club-season");
       apUnionSel.onchange = () => { apLogo.innerHTML = logoImgHtml(apUnionSel.value, 24); };
+      const refreshApClubsForLeague = () => {
+        const league = CLUB_LEAGUES.find(l => l.key === apClubLeagueSel.value);
+        const clubs = league ? league.clubs : [];
+        apClubCodeSel.innerHTML = clubs.map(c => `<option value="${c.code}">${c.name}</option>`).join("");
+        apClubLogo.innerHTML = logoImgHtml(apClubCodeSel.value, 24);
+      };
+      if (CLUB_LEAGUES.length) {
+        apClubLeagueSel.innerHTML = CLUB_LEAGUES.map(l => `<option value="${l.key}">${l.name}</option>`).join("");
+        refreshApClubsForLeague();
+      }
+      apClubLeagueSel.onchange = refreshApClubsForLeague;
+      apClubCodeSel.onchange = () => { apClubLogo.innerHTML = logoImgHtml(apClubCodeSel.value, 24); };
+      clubCb.onchange = () => {
+        unionRow.style.display = clubCb.checked ? "none" : (legendsCb.checked ? "none" : "");
+        clubRow.style.display = clubCb.checked ? "" : "none";
+        if (clubCb.checked) {
+          legendsCb.checked = false;
+          if (dreamTeamCb) { dreamTeamCb.checked = false; dtYearSel.style.display = "none"; }
+        }
+      };
       legendsCb.onchange = () => {
-        unionRow.style.display = legendsCb.checked ? "none" : "";
-        if (legendsCb.checked && dreamTeamCb) { dreamTeamCb.checked = false; dtYearSel.style.display = "none"; }
+        unionRow.style.display = (legendsCb.checked || clubCb.checked) ? "none" : "";
+        if (legendsCb.checked) {
+          clubCb.checked = false; clubRow.style.display = "none";
+          if (dreamTeamCb) { dreamTeamCb.checked = false; dtYearSel.style.display = "none"; }
+        }
       };
       if (dreamTeamCb) {
         api("/api/dream_team/years").then(res => {
@@ -3716,20 +4042,30 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
         });
         dreamTeamCb.onchange = () => {
           dtYearSel.style.display = dreamTeamCb.checked ? "" : "none";
-          if (dreamTeamCb.checked) { unionRow.style.display = "none"; legendsCb.checked = false; }
-          else { unionRow.style.display = ""; }
+          if (dreamTeamCb.checked) {
+            unionRow.style.display = "none"; clubRow.style.display = "none";
+            legendsCb.checked = false; clubCb.checked = false;
+          } else if (!clubCb.checked && !legendsCb.checked) { unionRow.style.display = ""; }
         };
       }
       row.querySelector(".ap-random").onclick = () => {
-        apUnionSel.selectedIndex = Math.floor(Math.random() * apUnionSel.options.length);
-        apSeasonSel.selectedIndex = Math.floor(Math.random() * apSeasonSel.options.length);
-        apLogo.innerHTML = logoImgHtml(apUnionSel.value, 24);
+        if (clubCb.checked) {
+          apClubLeagueSel.selectedIndex = Math.floor(Math.random() * apClubLeagueSel.options.length);
+          refreshApClubsForLeague();
+          apClubCodeSel.selectedIndex = Math.floor(Math.random() * apClubCodeSel.options.length);
+          apClubSeasonSel.selectedIndex = Math.floor(Math.random() * apClubSeasonSel.options.length);
+          apClubLogo.innerHTML = logoImgHtml(apClubCodeSel.value, 24);
+        } else {
+          apUnionSel.selectedIndex = Math.floor(Math.random() * apUnionSel.options.length);
+          apSeasonSel.selectedIndex = Math.floor(Math.random() * apSeasonSel.options.length);
+          apLogo.innerHTML = logoImgHtml(apUnionSel.value, 24);
+        }
       };
       row.querySelector(".ap-go").onclick = () => {
         const useLegends = legendsCb.checked;
         const dreamTeamYear = dreamTeamCb && dreamTeamCb.checked ? dtYearSel.value : null;
-        const code = row.querySelector(".ap-union").value;
-        const season = row.querySelector(".ap-season").value;
+        const code = clubCb.checked ? apClubCodeSel.value : row.querySelector(".ap-union").value;
+        const season = clubCb.checked ? apClubSeasonSel.value : row.querySelector(".ap-season").value;
         runAutoDraftFromPicker(code, season, useLegends, dreamTeamYear);
       };
       updateTournamentRunHint();
@@ -3810,6 +4146,7 @@ function tournamentRunBody(params) {
   const seedRaw = document.getElementById("t-seed").value;
   const body = {type: params.type, team_ids, squad_player_ids, seed: seedRaw ? parseInt(seedRaw, 10) : null};
   if (params.type === "real") { body.key = params.key; body.season = params.season; }
+  if (params.type === "real_club") { body.league = params.league; body.season = params.season; }
   if (params.type === "world_cup_2027") { body.fixture_mode = document.getElementById("t-wc-mode").value; }
   if (params.type === "historical_world_cup") { body.year = params.year; }
   if (params.type === "historical_six_nations") { body.year = params.year; }
@@ -3905,6 +4242,9 @@ function renderTournamentRunArea(params) {
       });
       setSetupSectionsVisible(false);
       document.getElementById("tournament-run-area").classList.add("hidden");
+      const myTeamSel = document.getElementById("t-my-team");
+      const myTeam = (myTeamSel && myTeamSel.value) || window.__tournamentPreselectedMyTeam || null;
+      maybeAwardTrophy(report, window.__tournamentRunParams, myTeam);
       renderTournamentReport(report);
       setStatus(status, "");
     } catch (e) {
@@ -4188,6 +4528,7 @@ function handleTournamentSessionState(state, status, myTeam) {
     setSetupSectionsVisible(false);
     const runArea = document.getElementById("tournament-run-area");
     if (runArea) runArea.classList.add("hidden");
+    maybeAwardTrophy(state.report, window.__tournamentRunParams, myTeam);
     renderTournamentReport(state.report);
     return;
   }
@@ -4438,7 +4779,7 @@ function renderDraftPoolScreen() {
   const chosenHistorical = []; // [{competition, year, team}]
   const status = document.getElementById("draft-pool-status");
   const updateStatus = () => {
-    setStatus(status, `${chosenUnionSquads.length} union+season pick(s) + ${chosenHistorical.length} historical squad(s) selected so far.`);
+    setStatus(status, `${chosenUnionSquads.length} union+season pick(s) + ${chosenClubSquads.length} club+season pick(s) + ${chosenHistorical.length} historical squad(s) selected so far.`);
   };
   const renderUnionList = () => {
     unionListBox.innerHTML = chosenUnionSquads.length
@@ -4448,6 +4789,56 @@ function renderDraftPoolScreen() {
   document.getElementById("draft-union-add").onclick = () => {
     chosenUnionSquads.push({code: unionCodeSel.value, season: unionSeasonSel.value});
     renderUnionList();
+    updateStatus();
+  };
+
+  // Club picker - same add-one-at-a-time flow as the union picker above,
+  // feeding a separate `chosenClubSquads` list (`/api/draft/start`'s
+  // `club_squads`) so a fantasy draft pool can mix national AND club
+  // squads together, not just unions.
+  const clubArea = document.getElementById("draft-club-area");
+  const clubListBox = document.getElementById("draft-club-list");
+  clubArea.innerHTML = `
+    <span id="draft-club-logo">${logoImgHtml(null, 28)}</span>
+    <select id="draft-club-league"></select>
+    <select id="draft-club-code"></select>
+    ${seasonSelectHtml("draft-club-season")}
+    <button id="draft-club-random" type="button">Random</button>
+    <button id="draft-club-add">Add this club's pool</button>`;
+  const draftClubLeagueSel = document.getElementById("draft-club-league");
+  const draftClubCodeSel = document.getElementById("draft-club-code");
+  const draftClubSeasonSel = document.getElementById("draft-club-season");
+  const draftClubLogo = document.getElementById("draft-club-logo");
+  const updateDraftClubLogo = () => { draftClubLogo.innerHTML = logoImgHtml(draftClubCodeSel.value, 28); };
+  const refreshDraftClubsForLeague = () => {
+    const league = CLUB_LEAGUES.find(l => l.key === draftClubLeagueSel.value);
+    const clubs = league ? league.clubs : [];
+    draftClubCodeSel.innerHTML = clubs.map(c => `<option value="${c.code}">${c.name}</option>`).join("");
+    updateDraftClubLogo();
+  };
+  if (CLUB_LEAGUES.length) {
+    draftClubLeagueSel.innerHTML = CLUB_LEAGUES.map(l => `<option value="${l.key}">${l.name}</option>`).join("");
+    refreshDraftClubsForLeague();
+  }
+  draftClubLeagueSel.onchange = refreshDraftClubsForLeague;
+  draftClubCodeSel.onchange = updateDraftClubLogo;
+  const chosenClubSquads = []; // [{code, season}]
+  document.getElementById("draft-club-random").onclick = () => {
+    draftClubLeagueSel.selectedIndex = Math.floor(Math.random() * draftClubLeagueSel.options.length);
+    refreshDraftClubsForLeague();
+    draftClubCodeSel.selectedIndex = Math.floor(Math.random() * draftClubCodeSel.options.length);
+    draftClubSeasonSel.selectedIndex = Math.floor(Math.random() * draftClubSeasonSel.options.length);
+    updateDraftClubLogo();
+  };
+  const renderClubList = () => {
+    clubListBox.innerHTML = chosenClubSquads.length
+      ? "Added: " + chosenClubSquads.map(c => `${logoImgHtml(c.code, 16)}${c.code} ${c.season}`).join(", ")
+      : "";
+  };
+  document.getElementById("draft-club-add").onclick = () => {
+    if (!draftClubCodeSel.value) return;
+    chosenClubSquads.push({code: draftClubCodeSel.value, season: draftClubSeasonSel.value});
+    renderClubList();
     updateStatus();
   };
 
@@ -4521,8 +4912,8 @@ function renderDraftPoolScreen() {
     const startStatus = document.getElementById("draft-start-status");
     const seedRaw = document.getElementById("draft-seed").value;
     const legends = document.getElementById("draft-include-legends").checked;
-    if (chosenUnionSquads.length === 0 && !legends && chosenHistorical.length === 0 && chosenDreamTeamYears.size === 0) {
-      showError(startStatus, "Add at least one union+season, a historical squad, Legends, or a Dream Team edition first.");
+    if (chosenUnionSquads.length === 0 && chosenClubSquads.length === 0 && !legends && chosenHistorical.length === 0 && chosenDreamTeamYears.size === 0) {
+      showError(startStatus, "Add at least one union+season, club+season, a historical squad, Legends, or a Dream Team edition first.");
       return;
     }
     setStatus(startStatus, "building shared pool and flipping a coin...");
@@ -4530,7 +4921,7 @@ function renderDraftPoolScreen() {
       const data = await api("/api/draft/start", {
         method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({
-          union_squads: chosenUnionSquads, legends, historical: chosenHistorical,
+          union_squads: chosenUnionSquads, club_squads: chosenClubSquads, legends, historical: chosenHistorical,
           dream_team_years: Array.from(chosenDreamTeamYears),
           seed: seedRaw ? parseInt(seedRaw, 10) : null,
         }),
@@ -4823,8 +5214,9 @@ let seasonInitialized = false;
 // live-match UI (`renderLiveMatchState`) Tournament mode's `my_team`
 // fixtures use, while every other nation auto-drafts/auto-sims unattended
 // and blocks auto-advance with no manual "play next block" click.
-let seasonNation = null; // display name of the drafted nation, once planned
+let seasonNation = null; // display name of the drafted nation/club, once planned
 let seasonBuilder = null; // TeamBuilder drafting my_team's matchday-23
+let seasonTeamKindActive = "nation"; // "nation" | "club" - which kind the CURRENT plan/session is
 
 async function enterSeasonMode() {
   navTo("screen-season", "Season mode", () => showScreen("screen-season"));
@@ -4848,6 +5240,38 @@ async function enterSeasonMode() {
     nationSel.value = seasonEligibleUnions[Math.floor(Math.random() * seasonEligibleUnions.length)].code;
     updateNationLogo();
   };
+
+  // Nation-vs-club toggle (Phase 5): same screen, same downstream
+  // areas/handlers, just a different source for "which team is mine" and a
+  // different `/api/season/start` discriminator (`team_kind`).
+  let seasonTeamKind = "nation";
+  const clubLeagueSel = document.getElementById("season-league-select");
+  const clubSel = document.getElementById("season-club-select");
+  const clubLogo = document.getElementById("season-club-logo");
+  const updateClubLogo = () => { clubLogo.innerHTML = logoImgHtml(clubSel.value, 24); };
+  const refreshClubsForLeague = () => {
+    const league = CLUB_LEAGUES.find(l => l.key === clubLeagueSel.value);
+    const clubs = league ? league.clubs : [];
+    clubSel.innerHTML = clubs.map(c => `<option value="${c.code}">${c.name}</option>`).join("");
+    updateClubLogo();
+  };
+  if (CLUB_LEAGUES.length) {
+    clubLeagueSel.innerHTML = CLUB_LEAGUES.map(l => `<option value="${l.key}">${l.name}</option>`).join("");
+    refreshClubsForLeague();
+  }
+  clubLeagueSel.onchange = refreshClubsForLeague;
+  clubSel.onchange = updateClubLogo;
+  document.getElementById("season-random-club-btn").onclick = () => {
+    const opts = Array.from(clubSel.options);
+    if (opts.length) { clubSel.value = opts[Math.floor(Math.random() * opts.length)].value; updateClubLogo(); }
+  };
+  const applySeasonKindVisibility = () => {
+    document.getElementById("season-nation-row").classList.toggle("hidden", seasonTeamKind !== "nation");
+    document.getElementById("season-club-row").classList.toggle("hidden", seasonTeamKind !== "club");
+  };
+  document.getElementById("season-kind-nation").onchange = () => { seasonTeamKind = "nation"; applySeasonKindVisibility(); };
+  document.getElementById("season-kind-club").onchange = () => { seasonTeamKind = "club"; applySeasonKindVisibility(); };
+  applySeasonKindVisibility();
   // Restart, reachable from within an in-progress or finished season, not
   // just by navigating away and back (user's own request - Tournament
   // mode/Season mode specifically, no other mode needs this). Re-shows the
@@ -4871,9 +5295,8 @@ async function enterSeasonMode() {
 
   document.getElementById("season-plan-btn").onclick = async () => {
     const status = document.getElementById("season-start-status");
-    const nationCode = nationSel.value;
     const year = parseInt(document.getElementById("season-year-input").value, 10);
-    setStatus(status, "Finding this union's real blocks + widest draft pool...");
+    setStatus(status, seasonTeamKind === "club" ? "Finding this club's real fixtures + pool..." : "Finding this union's real blocks + widest draft pool...");
     document.getElementById("season-blocks-area").innerHTML = "";
     document.getElementById("season-progress").innerHTML = "";
     document.getElementById("season-report").innerHTML = "";
@@ -4881,22 +5304,39 @@ async function enterSeasonMode() {
     document.getElementById("season-uncapped-pool").innerHTML = "";
     document.getElementById("season-draft-area").innerHTML = "";
     seasonSessionId = null;
+    seasonTeamKindActive = seasonTeamKind;
     try {
-      const data = await api("/api/season/start", {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({nation_code: nationCode, year}),
-      });
-      seasonNation = UNIONS.find(u => u.code === nationCode).name;
-      // 13b: drafting uses the WIDEST pool (capped + uncapped/eligible,
-      // merged) - a separate lookup from the plain plan/pool above, which
-      // stays capped-only for backward compatibility (see webapp.py).
-      const widest = await api(`/api/season/widest_pool?nation=${nationCode}&year=${year}`);
-      setStatus(status, `${data.blocks.length} real tournament block(s) found for ${nationCode} ${year} - draft your squad below, then start the season.`);
-      renderSeasonBlocksList(data, nationCode, seasonNation);
-      renderSeasonUncappedPool(data, widest);
-      renderSeasonDraftArea(widest, nationCode, year);
-      // Once the union/year choice has produced a real squad to draft,
-      // the earlier setup step (union/year picker) and the block-list/
+      if (seasonTeamKind === "club") {
+        const clubCode = clubSel.value;
+        const data = await api("/api/season/start", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({team_kind: "club", club_code: clubCode, year}),
+        });
+        seasonNation = clubSel.options[clubSel.selectedIndex].text;
+        const poolRes = await api(`/api/club_pool/${clubCode}?season=${year}`);
+        const widest = {pool: poolRes};
+        setStatus(status, `${data.blocks.length} real league block found for ${seasonNation} ${year} - draft your squad below, then start the season.`);
+        renderSeasonBlocksList(data, clubCode, seasonNation);
+        document.getElementById("season-uncapped-pool").innerHTML = "";
+        renderSeasonDraftArea(widest, clubCode, year);
+      } else {
+        const nationCode = nationSel.value;
+        const data = await api("/api/season/start", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({nation_code: nationCode, year}),
+        });
+        seasonNation = UNIONS.find(u => u.code === nationCode).name;
+        // 13b: drafting uses the WIDEST pool (capped + uncapped/eligible,
+        // merged) - a separate lookup from the plain plan/pool above, which
+        // stays capped-only for backward compatibility (see webapp.py).
+        const widest = await api(`/api/season/widest_pool?nation=${nationCode}&year=${year}`);
+        setStatus(status, `${data.blocks.length} real tournament block(s) found for ${nationCode} ${year} - draft your squad below, then start the season.`);
+        renderSeasonBlocksList(data, nationCode, seasonNation);
+        renderSeasonUncappedPool(data, widest);
+        renderSeasonDraftArea(widest, nationCode, year);
+      }
+      // Once the union/club + year choice has produced a real squad to
+      // draft, the earlier setup step (picker) and the block-list/
       // uncapped-pool previews are no longer what the user needs to look
       // at - only "your squad" (the user's own reported feedback: show
       // ONLY the squad-draft area from here on, not every earlier step's
@@ -5016,7 +5456,10 @@ function renderSeasonDraftArea(planData, nationCode, year) {
     const squadIds = Array.from(new Set([...Object.values(seasonBuilder.slots), ...Array.from(seasonBuilder.bench)]));
     setStatus(status, "Starting season...");
     try {
-      const body = {
+      const body = seasonTeamKindActive === "club" ? {
+        team_kind: "club", club_code: nationCode, year, my_team: seasonNation,
+        squad_player_ids: {[seasonNation]: squadIds},
+      } : {
         nation_code: nationCode, year, my_team: seasonNation,
         squad_player_ids: {[seasonNation]: squadIds},
       };
@@ -5275,16 +5718,27 @@ async function enterClassicMatchesMode() {
 const CLASSIC_GENERIC_LOGO_CODE_BY_TOURNAMENT = {
   rwc: "world_cup", six_nations: "six_nations", rugby_championship: "rugby_championship",
 };
-function classicLogoCardStyle(match) {
+// A big, real trophy photo (same `TROPHY_IMAGES`/`COMPETITION_LOGOS`
+// showcase style the user liked in the Trophy Cabinet) for a Classic
+// Matches card, instead of the small blurred-background watermark this
+// used to use.
+function classicLogoSrc(match) {
   const yearCode = match.tournament === "rwc" ? `rwc_${match.year}` : null;
   const genericCode = CLASSIC_GENERIC_LOGO_CODE_BY_TOURNAMENT[match.tournament] || null;
-  const src = (yearCode && COMPETITION_LOGOS[yearCode]) || (genericCode && COMPETITION_LOGOS[genericCode]) || null;
-  return src ? ` style="--card-logo:url('${src}')"` : "";
+  return (genericCode && TROPHY_IMAGES[genericCode])
+    || (yearCode && COMPETITION_LOGOS[yearCode])
+    || (genericCode && COMPETITION_LOGOS[genericCode])
+    || null;
 }
 
 function classicMatchRowHtml(match, starCap) {
+  const src = classicLogoSrc(match);
+  const imgHtml = src
+    ? `<img src="${src}" alt="" style="width:100%;max-width:220px;height:140px;object-fit:contain;">`
+    : "";
   return `
-    <div class="card classic-match-card"${classicLogoCardStyle(match)}>
+    <div class="card classic-match-card" style="align-items:center;text-align:center">
+      ${imgHtml}
       <div class="row">
         <button class="classic-match-btn" data-id="${match.id}" data-name="${match.display_name}">${match.display_name}
           (${match.home_name} v ${match.away_name})</button>
@@ -6263,6 +6717,166 @@ async function enterExperimental3dMode() {
   document.getElementById("experimental-3d-live-restart-btn").onclick = startExperimentalLiveMatch;
   document.getElementById("experimental-3d-area").innerHTML =
     `<p class="muted">Click "Start test match" above to run the dot-animation test.</p>`;
+}
+
+// ===================== Extras (Animation test + Trophy Cabinet) =====================
+
+function enterExtrasMode() {
+  navTo("screen-extras", "Extras", () => showScreen("screen-extras"));
+  document.getElementById("extras-animation-test").onclick = enterExperimental3dMode;
+  document.getElementById("extras-trophy-cabinet").onclick = enterTrophyCabinetMode;
+}
+
+// ---- Trophy Cabinet ----
+// Real competitions Tournament mode can actually replay, one cabinet slot
+// each - several Tournament-mode "types" can lift the SAME real trophy
+// (e.g. a historical Six Nations replay and a real-fixture Six Nations
+// replay are still the same real competition), so `kinds` lists every
+// `tournamentRunBody` shape that counts toward this one slot. `logoCode`
+// matches `COMPETITION_LOGOS`'s own keys (see `competition_logos.py`) -
+// `null` for the 2 real competitions with no usable Wikipedia `logo =`
+// field (Autumn Nations Series/Rugby Europe Championship - same honest
+// "no image" fallback every other logo lookup in this project already
+// uses). Season mode is deliberately NOT wired into this - out of scope
+// for this pass (agreed with the user).
+const TROPHY_CATALOG = [
+  {id: "six_nations", name: "Six Nations"},
+  {id: "rugby_championship", name: "Rugby Championship"},
+  {id: "nations_championship", name: "Nations Championship"},
+  {id: "autumn_nations_series", name: "Autumn Nations Series"},
+  {id: "pacific_nations_cup", name: "Pacific Nations Cup"},
+  {id: "rugby_europe_championship", name: "Rugby Europe Championship"},
+  {id: "world_cup", name: "Rugby World Cup"},
+  {id: "premiership", name: "Premiership Rugby"},
+  {id: "top14", name: "Top 14"},
+  {id: "urc", name: "United Rugby Championship"},
+  {id: "super_rugby", name: "Super Rugby Pacific"},
+  {id: "champions_cup", name: "European Champions Cup"},
+  {id: "challenge_cup", name: "EPCR Challenge Cup"},
+];
+
+const TROPHY_STORAGE_KEY = "whatif_rugby_trophy_cabinet_v1";
+
+function loadTrophyCabinet() {
+  try {
+    return JSON.parse(localStorage.getItem(TROPHY_STORAGE_KEY)) || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveTrophyCabinet(data) {
+  try {
+    localStorage.setItem(TROPHY_STORAGE_KEY, JSON.stringify(data));
+  } catch (e) {
+    // localStorage unavailable (private browsing, quota, etc.) - the
+    // cabinet just won't persist this session, never a broken page.
+  }
+}
+
+// Maps a just-finished Tournament-mode run's own `tournamentRunBody`
+// params back to the ONE trophy slot it counts toward, or `null` for a
+// run this cabinet doesn't track (Custom Tournament has no fixed real
+// identity to hang a trophy on).
+function trophyIdForParams(params) {
+  if (!params) return null;
+  if (params.type === "real") {
+    return TROPHY_CATALOG.some(t => t.id === params.key) ? params.key : null;
+  }
+  if (params.type === "real_club") {
+    return TROPHY_CATALOG.some(t => t.id === params.league) ? params.league : null;
+  }
+  if (params.type === "world_cup_2027" || params.type === "historical_world_cup") return "world_cup";
+  if (params.type === "historical_six_nations") return "six_nations";
+  if (params.type === "historical_rugby_championship") return "rugby_championship";
+  return null;
+}
+
+function trophyYearForParams(params) {
+  if (params.type === "world_cup_2027") return "2027";
+  if (params.year !== undefined && params.year !== null) return String(params.year);
+  if (params.season !== undefined && params.season !== null) return String(params.season);
+  return "";
+}
+
+// `report.champion` is already the real winner for every bracket/pool-
+// knockout format (World Cup, Nations Championship's finals weekend);
+// a plain round-robin report (Six Nations, a domestic league, ...) has no
+// such field - the real champion there is just whoever tops the final
+// standings table (`report.standings[0]`, already sorted by rank - see
+// `_standings_json`).
+function detectTrophyWin(report, myTeam) {
+  if (!myTeam) return null;
+  const champion = report.champion || (report.standings && report.standings.length ? report.standings[0].team : null);
+  if (!champion || champion !== myTeam) return null;
+  const myMatches = (report.results || []).filter(r => r.home === myTeam || r.away === myTeam);
+  const scoreline = myMatches.length ? myMatches[myMatches.length - 1].scoreline : null;
+  return {champion, scoreline};
+}
+
+function recordTrophyWin(trophyId, year, scoreline, teamName) {
+  const data = loadTrophyCabinet();
+  const existing = data[trophyId];
+  const newYearNum = parseInt(year, 10);
+  const existingYearNum = existing ? parseInt(existing.year, 10) : NaN;
+  // "Winning the same competition again keeps the EARLIEST year on
+  // record" (the user's own explicit request) - only overwrite when there
+  // is no existing record yet, or the new win is for an earlier real year
+  // than the one already on the shelf.
+  if (!existing || isNaN(existingYearNum) || (!isNaN(newYearNum) && newYearNum < existingYearNum)) {
+    data[trophyId] = {year: year || null, scoreline, team: teamName, wonAt: Date.now()};
+    saveTrophyCabinet(data);
+  }
+}
+
+// Called right before a finished Tournament-mode report is shown (both the
+// non-interactive and the interactive "Play my matches" paths) - a no-op
+// whenever there's no `myTeam` (nothing "we" could have won) or this run's
+// type/key isn't one of `TROPHY_CATALOG`'s tracked real competitions.
+function maybeAwardTrophy(report, params, myTeam) {
+  try {
+    const trophyId = trophyIdForParams(params);
+    if (!trophyId || !myTeam) return;
+    const win = detectTrophyWin(report, myTeam);
+    if (win) recordTrophyWin(trophyId, trophyYearForParams(params), win.scoreline, myTeam);
+  } catch (e) {
+    // Trophy tracking is a bonus feature, never allowed to break the
+    // actual tournament report it's piggybacking on.
+  }
+}
+
+function enterTrophyCabinetMode() {
+  navTo("screen-trophy-cabinet", "Trophy Cabinet", () => showScreen("screen-trophy-cabinet"));
+  renderTrophyCabinet();
+  document.getElementById("trophy-cabinet-reset-btn").onclick = () => {
+    if (!confirm("Reset the whole Trophy Cabinet? This can't be undone.")) return;
+    saveTrophyCabinet({});
+    renderTrophyCabinet();
+  };
+}
+
+function renderTrophyCabinet() {
+  const grid = document.getElementById("trophy-cabinet-grid");
+  const data = loadTrophyCabinet();
+  grid.innerHTML = TROPHY_CATALOG.map(t => {
+    const won = data[t.id];
+    // A real trophy PHOTO wins over the competition crest wherever we
+    // have one confirmed (data/sources/trophy_images.py) - falls back to
+    // the crest for the competitions with no verified real trophy photo.
+    const imgSrc = TROPHY_IMAGES[t.id] || COMPETITION_LOGOS[t.id];
+    const imgHtml = imgSrc
+      ? `<img src="${imgSrc}" alt="" style="width:100%;max-width:220px;height:160px;object-fit:contain;${won ? "" : "filter:grayscale(100%) brightness(0.35);opacity:0.55;"}">`
+      : `<span class="logo-ph" style="display:inline-block;width:220px;height:160px"></span>`;
+    return `
+      <div class="card" style="align-items:center;text-align:center;cursor:default">
+        ${imgHtml}
+        <span class="card-title">${t.name}</span>
+        ${won
+          ? `<span class="card-desc">${won.year ? won.year + " - " : ""}${won.team}${won.scoreline ? `<br>${won.scoreline}` : ""}</span>`
+          : `<span class="card-desc muted">Not won yet</span>`}
+      </div>`;
+  }).join("");
+  applyNiceGridColumns(grid, TROPHY_CATALOG.length);
 }
 
 boot();

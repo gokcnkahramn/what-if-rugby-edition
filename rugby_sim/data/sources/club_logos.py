@@ -1,0 +1,85 @@
+"""Real club crests (PNG, transparent background) for the web UI - same
+exact pipeline as `team_logos.py` (that module's own MediaWiki
+imageinfo-thumbnail/alpha-flood-fill machinery is reused directly, not
+duplicated), just reading a different infobox field.
+
+A domestic rugby CLUB's Wikipedia page uses `{{Infobox rugby team}}`, which
+carries its crest in a plain `| image = <File name>.svg|png` field - not the
+`| Badge = ` field `{{Infobox national rugby team}}` uses for a national
+union (confirmed live, e.g. Leicester Tigers: `image = Leicester Tigers
+logo.svg`). Results are cached to the SAME on-disk directory as national
+crests (`rugby_sim/web/logos/<code>.png`, keyed by this project's own club
+code, e.g. "LEI" - never collides with a union code, both registries are
+disjoint 3-letter sets by construction) and served through the identical
+`/logos/<code>.png` static route - the frontend's `logoImgHtml`/`LOGOS` map
+never needs to know "club" and "union" are two different sources.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Dict, Optional
+
+from .club_registry import CLUB_REGISTRY
+from .team_logos import LOGO_DIR, _clean_filename, _fetch_thumbnail_png
+from .wikipedia_squad import fetch_wikitext
+
+CLUB_LOGO_PAGES: Dict[str, str] = {
+    e.code: e.wiki_page_title for e in CLUB_REGISTRY if e.wiki_page_title
+}
+
+_IMAGE_FIELD_RE = re.compile(r"\|\s*image\s*=\s*([^\n|]+)")
+
+
+def _extract_image_filename(club_code: str) -> Optional[str]:
+    title = CLUB_LOGO_PAGES.get(club_code)
+    if not title:
+        return None
+    wikitext = fetch_wikitext(title)
+    if not wikitext:
+        return None
+    m = _IMAGE_FIELD_RE.search(wikitext)
+    if not m:
+        return None
+    return _clean_filename(m.group(1))
+
+
+def get_club_logo_path(club_code: str) -> Optional[str]:
+    """Returns the on-disk path to this club's cached PNG crest, fetching
+    and rasterizing it on first use (same convention as `team_logos.
+    get_logo_path` - never raises, `None` just means no crest to show)."""
+    import os
+
+    os.makedirs(LOGO_DIR, exist_ok=True)
+    cache_path = os.path.join(LOGO_DIR, f"{club_code}.png")
+    if os.path.exists(cache_path) and os.path.getsize(cache_path) > 0:
+        return cache_path
+
+    filename = _extract_image_filename(club_code)
+    if not filename:
+        return None
+    content = _fetch_thumbnail_png(filename)
+    if not content:
+        return None
+    with open(cache_path, "wb") as f:
+        f.write(content)
+    return cache_path
+
+
+def fetch_all_club_logos() -> Dict[str, bool]:
+    """Pre-fetches every registered club's crest to disk - run once
+    (`python -m rugby_sim.data.sources.club_logos`), same convention as
+    `team_logos.fetch_all_logos`."""
+    results = {}
+    for code in CLUB_LOGO_PAGES:
+        results[code] = bool(get_club_logo_path(code))
+    return results
+
+
+if __name__ == "__main__":
+    results = fetch_all_club_logos()
+    ok = [c for c, found in results.items() if found]
+    fail = [c for c, found in results.items() if not found]
+    print(f"Club logos cached: {len(ok)}/{len(results)}")
+    if fail:
+        print(f"No usable image= field found for these (not an error): {', '.join(fail)}")

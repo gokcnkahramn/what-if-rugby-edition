@@ -199,6 +199,22 @@ TOURNAMENTS = {
         },
         months={"01", "02", "03"},
     ),
+    # Bilateral Test matches that don't belong to ANY named competition
+    # above - a mid-year tour Test (Namibia v Italy), a standalone 2-match
+    # series (Japan v Australia), or a one-off series tied to a bigger tour
+    # that explicitly isn't a named competition round (the 2026 South
+    # Africa-New Zealand/Argentina-Australia Tests - see the
+    # `rugby_championship` 2026 guard above for why those are deliberately
+    # NOT claimed as Rugby Championship fixtures). These still move
+    # `TeamRankingTracker` ratings for the unions involved in real life, so
+    # Season mode includes this block whenever a year has real rows for it
+    # (see `SeasonPlan`) - `teams`/`months` are unused placeholders here;
+    # `load_real_fixtures` special-cases this key entirely (see
+    # `load_international_test_matches`), since its real team-set/month
+    # window can't be known ahead of time the way a named competition's can.
+    "international_test_matches": TournamentTemplate(
+        name="International Test Matches", teams=set(), months=set(),
+    ),
 }
 
 
@@ -206,9 +222,78 @@ def list_tournaments() -> List[str]:
     return list(TOURNAMENTS.keys())
 
 
+# -- Domestic club leagues (Premiership/Top 14/URC/Super Rugby Pacific) ----
+# Unlike the international templates above, club fixtures are matched by
+# real `competition_id` + `team_id` rather than a team-NAME set: confirmed
+# live that the same real club appears under more than one spelling across
+# different rows in this dataset (e.g. "Leicester" and "Leicester Tigers"
+# both tag team_id `5081cb86`), which would make a name-based `.isin()`
+# match silently miss rows - `team_id` has no such drift. Each of these 4
+# leagues' `competition_id` was independently confirmed (by grouping a real
+# season's fixture index by id and reading off the real club names in each
+# group) to be exclusive to that one league across 2023-2026 - no shared/
+# ambiguous id the way some international competitions need a month-window
+# tiebreak for.
+from ..data.sources.club_registry import CLUBS_BY_CODE, LEAGUE_COMPETITION_IDS, LEAGUE_DISPLAY_NAMES  # noqa: E402
+
+_TEAM_ID_TO_CLUB_NAME = {entry.dataset_team_id: entry.name for entry in CLUBS_BY_CODE.values()}
+
+
+def list_club_leagues() -> List[str]:
+    return list(LEAGUE_COMPETITION_IDS.keys())
+
+
+def load_real_club_fixtures(league_key: str, season: str) -> List[RealFixture]:
+    if league_key not in LEAGUE_COMPETITION_IDS:
+        raise ValueError(f"Unknown club league: {league_key}. Options: {list_club_leagues()}")
+
+    index = fetch_season_fixture_index(season)
+    if index is None or index.empty:
+        return []
+
+    mask = index["competition_id"].isin(LEAGUE_COMPETITION_IDS[league_key])
+    candidates = index[mask].copy()
+    if candidates.empty:
+        return []
+
+    # Only keep fixtures between two clubs this project actually has a
+    # registry entry for (both team_ids known) - guards against a dataset
+    # row for a club outside this project's scope (e.g. a relegated/
+    # promoted side from a different real season folded into the same
+    # `season` label - see `club_registry.py`'s own "Vannes" note).
+    known_ids = set(_TEAM_ID_TO_CLUB_NAME)
+    candidates = candidates[
+        candidates["home_team_id"].isin(known_ids) & candidates["away_team_id"].isin(known_ids)
+    ]
+    if candidates.empty:
+        return []
+
+    # Dedup by real `match_id` (not a home/away pair - a league plays each
+    # pair twice, home and away leg, so collapsing by pair would wrongly
+    # drop one of the two real fixtures).
+    deduped = candidates.drop_duplicates(subset="match_id", keep="first")
+    deduped = deduped.sort_values("game_date")
+
+    return [
+        RealFixture(
+            home=_TEAM_ID_TO_CLUB_NAME[row["home_team_id"]],
+            away=_TEAM_ID_TO_CLUB_NAME[row["away_team_id"]],
+            date=str(row["game_date"]),
+            match_id=row["match_id"],
+            competition_id=row["competition_id"] if row["competition_id"] == row["competition_id"] else None,
+        )
+        for _, row in deduped.iterrows()
+    ]
+
+
 def load_real_fixtures(tournament_key: str, season: str) -> List[RealFixture]:
     if tournament_key not in TOURNAMENTS:
         raise ValueError(f"Unknown tournament: {tournament_key}. Options: {list_tournaments()}")
+
+    # Special-cased: its real team-set/month window can't be known ahead of
+    # time the way a named competition's can (see `TOURNAMENTS`' own entry).
+    if tournament_key == "international_test_matches":
+        return load_international_test_matches(season)
 
     # One-off real-world calendar exception, NOT a permanent template change:
     # the real 2026 Rugby Championship did not run as a standalone SANZAAR
@@ -257,17 +342,28 @@ def load_real_fixtures(tournament_key: str, season: str) -> List[RealFixture]:
             return _load_nations_championship_2026_from_wikipedia()
         return []
 
-    candidates["pair_key"] = candidates.apply(
-        lambda r: tuple(sorted([r["home_team"], r["away_team"]])), axis=1
+    # Real bug fix: deduping by PAIR alone silently dropped the return leg
+    # whenever the same two teams meet twice for real within one season's
+    # window (the normal case for Rugby Championship, confirmed live - e.g.
+    # 2025's real Australia v Argentina on both 2025-09-06 AND 2025-09-13).
+    # The dedup this block actually needs is "collapse an untagged `None`-
+    # competition_id duplicate of an already-tagged row for the SAME real
+    # match" (confirmed live: the same Scotland v Italy fixture appears
+    # twice in the raw index, same date, different `match_id`, one tagged
+    # `7a1361e7`/Six Nations and one `None`) - keying by (pair, date)
+    # instead of just (pair) fixes the real bug while still collapsing
+    # that real duplicate (same pair, same date).
+    candidates["pair_date_key"] = candidates.apply(
+        lambda r: (tuple(sorted([r["home_team"], r["away_team"]])), r["game_date"]), axis=1
     )
     # Prefer rows that carry a real competition_id over untagged duplicates
-    # of the same match, then keep the earliest-dated row per pair.
+    # of the same match.
     candidates["has_competition"] = candidates["competition_id"].notna()
     candidates = candidates.sort_values(
-        by=["pair_key", "has_competition", "game_date"],
+        by=["pair_date_key", "has_competition", "game_date"],
         ascending=[True, False, True],
     )
-    deduped = candidates.drop_duplicates(subset="pair_key", keep="first")
+    deduped = candidates.drop_duplicates(subset="pair_date_key", keep="first")
     deduped = deduped.sort_values("game_date")
 
     return [
@@ -275,6 +371,69 @@ def load_real_fixtures(tournament_key: str, season: str) -> List[RealFixture]:
             home=_canonical_name(row["home_team"]),
             away=_canonical_name(row["away_team"]),
             date=str(row["game_date"]),
+            match_id=row["match_id"],
+            competition_id=row["competition_id"] if row["competition_id"] == row["competition_id"] else None,
+        )
+        for _, row in deduped.iterrows()
+    ]
+
+
+def load_international_test_matches(season: str) -> List[RealFixture]:
+    """Real bilateral Test matches between two of this project's own
+    supported unions (both sides must resolve to a nation `ALL_TEAM_IDS`
+    actually has a full player-pool pipeline for - NOT the broader
+    `NATION_TO_CODE`/`pool_builder.NATION_DISPLAY`, which also covers a
+    handful of logo/display-only entries like Hong Kong/Zimbabwe that this
+    project can't actually build a season roster for, confirmed live: an
+    early version of this filter let a real "Portugal v Hong Kong" row
+    through and `squad_for_team` then had nothing to build for Hong Kong.
+    A Tier-3/development-union friendly like Andorra v Israel, or a 7s/U20/
+    women's fixture, is separately excluded too - neither resolves to any
+    name in this set at all) that don't belong to ANY
+    of `TOURNAMENTS`' other named competitions for this season - confirmed
+    empirically (by excluding every real (team-pair, date) that
+    `load_real_fixtures` already recovers for every other key), never
+    assumed from `competition_id` alone, since rugbydata tags these
+    (confirmed live) under a shared generic `competition_id`
+    (`96c775f2`, "International Test Match" per `rugby_data_client.
+    INTERNATIONAL_COMPETITIONS`) that ALSO holds rows for several named
+    competitions before they're retroactively assigned their own id (see
+    `TOURNAMENTS`' own module docstring) - so this function's real
+    filter is "not claimed by anything else", not "tagged 96c775f2"."""
+    index = fetch_season_fixture_index(season)
+    if index is None or index.empty:
+        return []
+
+    df = index.copy()
+    df["home_c"] = df["home_team"].map(_canonical_name)
+    df["away_c"] = df["away_team"].map(_canonical_name)
+    known = {nation for _tid, _name, nation in ALL_TEAM_IDS.values()}
+    df = df[df["home_c"].isin(known) & df["away_c"].isin(known) & (df["home_c"] != df["away_c"])]
+    if df.empty:
+        return []
+
+    claimed: Set[tuple] = set()
+    for key in TOURNAMENTS:
+        if key == "international_test_matches":
+            continue
+        for fx in load_real_fixtures(key, season):
+            claimed.add((frozenset([fx.home, fx.away]), fx.date))
+
+    df["pair_date"] = list(zip(
+        df.apply(lambda r: frozenset([r["home_c"], r["away_c"]]), axis=1),
+        df["game_date"].astype(str),
+    ))
+    df = df[~df["pair_date"].isin(claimed)]
+    if df.empty:
+        return []
+    df["has_competition"] = df["competition_id"].notna()
+    df = df.sort_values(by=["pair_date", "has_competition", "game_date"], ascending=[True, False, True])
+    deduped = df.drop_duplicates(subset="pair_date", keep="first")
+    deduped = deduped.sort_values("game_date")
+
+    return [
+        RealFixture(
+            home=row["home_c"], away=row["away_c"], date=str(row["game_date"]),
             match_id=row["match_id"],
             competition_id=row["competition_id"] if row["competition_id"] == row["competition_id"] else None,
         )

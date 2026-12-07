@@ -26,7 +26,7 @@ from ..models.team import Lineup, Team
 from .availability import TournamentAvailability
 from .fixtures import Fixture, knockout_bracket, next_knockout_round, pool_stage, round_robin
 from .rankings import TeamRankingTracker
-from .real_fixtures import RealFixture, load_real_fixtures
+from .real_fixtures import RealFixture, load_real_club_fixtures, load_real_fixtures
 from .standings import Standings
 from .tournament_stats import PlayerTournamentStats, TeamTournamentStats, attach_tournament_awards
 
@@ -537,6 +537,36 @@ class Tournament:
             standings.add_result(result)
             results.append(result)
         name = f"{tournament_key.replace('_', ' ').title()} {season} (real fixtures, simulated)"
+        return attach_tournament_awards(TournamentReport(name=name, standings=standings, results=results))
+
+    # -- domestic club league replay (Premiership/Top14/URC/Super Rugby) -
+    def run_real_club(self, league_key: str, season: str, seed: Optional[int] = None) -> TournamentReport:
+        """Same shape as `run_real`, for a domestic club league instead of
+        an international competition - real fixtures via
+        `real_fixtures.load_real_club_fixtures` (matched by team_id, not
+        name - see that function's own docstring for why), squads resolved
+        from `self.squads` (the caller passes `{club_name: pool}`, built
+        from `data.clubs.CLUB_POOLS`, exactly the same `squads=` mode every
+        national real-fixture replay already uses)."""
+        real_fixtures: List[RealFixture] = load_real_club_fixtures(league_key, season)
+        if not real_fixtures:
+            raise ValueError(
+                f"No fixtures recovered for club league '{league_key}' in {season} - "
+                f"the dataset may not cover that season."
+            )
+        team_names = sorted({f.home for f in real_fixtures} | {f.away for f in real_fixtures})
+        standings = Standings(team_names)
+        self.current_stage = league_key.replace("_", " ").title()
+        self.current_standings = standings
+        results = []
+        for i, fx in enumerate(real_fixtures):
+            result = self._play(
+                fx.home, fx.away, seed=None if seed is None else seed + i,
+                home_advantage_for=fx.home,
+            )
+            standings.add_result(result)
+            results.append(result)
+        name = f"{league_key.replace('_', ' ').title()} {season} (real fixtures, simulated)"
         return attach_tournament_awards(TournamentReport(name=name, standings=standings, results=results))
 
     # -- 2026 Nations Championship (real round-robin + generated finals) -
