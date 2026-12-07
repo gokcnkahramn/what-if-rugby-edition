@@ -21,7 +21,7 @@ import re
 from typing import Dict, Optional
 
 from .club_registry import CLUB_REGISTRY
-from .team_logos import LOGO_DIR, _clean_filename, _fetch_thumbnail_png
+from .team_logos import LOGO_DIR, _clean_filename, _fetch_thumbnail_png, safe_logo_stem
 from .wikipedia_squad import fetch_wikitext
 
 CLUB_LOGO_PAGES: Dict[str, str] = {
@@ -51,7 +51,7 @@ def get_club_logo_path(club_code: str) -> Optional[str]:
     import os
 
     os.makedirs(LOGO_DIR, exist_ok=True)
-    cache_path = os.path.join(LOGO_DIR, f"{club_code}.png")
+    cache_path = os.path.join(LOGO_DIR, f"{safe_logo_stem(club_code)}.png")
     if os.path.exists(cache_path) and os.path.getsize(cache_path) > 0:
         return cache_path
 

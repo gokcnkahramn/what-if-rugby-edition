@@ -36,6 +36,29 @@ from .wikipedia_squad import USER_AGENT, fetch_wikitext
 
 LOGO_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "web", "logos")
 
+# Windows reserves these device names (case-insensitively, for ANY
+# extension - "CON.png" is just as blocked as bare "CON") - a real club
+# code can collide with one (confirmed live: Connacht Rugby's own code is
+# "CON", see `club_registry.py`). A file named exactly that breaks plain
+# Win32 file APIs - git (via its POSIX/MSYS layer) can still read/write
+# it, which is why this was invisible in this project's own tooling, but
+# GitHub Desktop/Explorer/etc. hang or error on it. Every cache filename
+# this project writes to `LOGO_DIR` from a short code should go through
+# this first, not just clubs - a national union code could collide too,
+# even though none currently does (checked live against `union_registry`).
+_WINDOWS_RESERVED_NAMES = (
+    {"CON", "PRN", "AUX", "NUL"}
+    | {f"COM{i}" for i in range(1, 10)}
+    | {f"LPT{i}" for i in range(1, 10)}
+)
+
+
+def safe_logo_stem(code: str) -> str:
+    """A cache-filename-safe stem for a short code - identical to `code`
+    unless it collides with a reserved Windows device name, in which case
+    a trailing underscore disambiguates it (`CON` -> `CON_`)."""
+    return f"{code}_" if code.upper() in _WINDOWS_RESERVED_NAMES else code
+
 # code -> Wikipedia page title for that union's national team article.
 # Derived from `union_registry.UNION_REGISTRY` (the single source of truth
 # for a union's Wikipedia page title, plus which unions this specific dict

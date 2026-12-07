@@ -261,14 +261,15 @@ def api_logos():
     from .data.sources.club_logos import CLUB_LOGO_PAGES
     from .data.sources.club_registry import CLUBS_BY_CODE
     from .data.sources.team_colors import TEAM_COLORS
-    from .data.sources.team_logos import HISTORICAL_NATION_ALIASES, LOGO_DIR, TEAM_LOGO_PAGES
+    from .data.sources.team_logos import HISTORICAL_NATION_ALIASES, LOGO_DIR, TEAM_LOGO_PAGES, safe_logo_stem
 
     codes = list(TEAM_LOGO_PAGES.keys()) + ["BAR", "LIO", "PAC"] + list(CLUB_LOGO_PAGES.keys())
     available = {}
     for code in codes:
-        path = os.path.join(LOGO_DIR, f"{code}.png")
+        stem = safe_logo_stem(code)
+        path = os.path.join(LOGO_DIR, f"{stem}.png")
         if os.path.exists(path) and os.path.getsize(path) > 0:
-            available[code] = f"/logos/{code}.png"
+            available[code] = f"/logos/{stem}.png"
 
     # Historical squads are keyed by real nation name ("South Africa"), not
     # a union code - this lets the frontend resolve either one to a logo.
