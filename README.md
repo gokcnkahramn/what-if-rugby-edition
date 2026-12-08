@@ -34,6 +34,25 @@ player, run the match.
   chains every real tournament a union played in a given year back to
   back, carrying injuries/suspensions/condition/rankings across
   tournament boundaries.
+- **Club rugby** - every mode above also works with real club squads
+  across 51 clubs in 4 leagues: **Premiership** (Bath, Bristol Bears,
+  Exeter Chiefs, Gloucester, Harlequins, Leicester Tigers, Newcastle Red
+  Bulls, Northampton Saints, Sale Sharks, Saracens), **Top 14** (ASM
+  Clermont Auvergne, Aviron Bayonnais, Bordeaux Begles, Castres Olympique,
+  Lyon OU, Montpellier Herault, RC Toulon, Racing 92, Section Paloise,
+  Stade Francais, Stade Rochelais, Stade Toulousain, US Montauban, USA
+  Perpignan), **URC** (Benetton, Bulls, Cardiff, Connacht, Dragons,
+  Edinburgh, Glasgow Warriors, Leinster, Lions, Munster, Ospreys,
+  Scarlets, Sharks, Stormers, Ulster, Zebre Parma), **Super Rugby
+  Pacific** (ACT Brumbies, Blues, Chiefs, Crusaders, Fijian Drua,
+  Highlanders, Hurricanes, Moana Pasifika, NSW Waratahs, Queensland Reds,
+  Western Force). Club Season mode adds a real transfer system on top: a
+  summer window and a mid-season "medical joker" window, counteroffer
+  negotiation with a hard salary cap per league, AI clubs trading among
+  themselves (not just with you), a live cap/depth-chart panel while
+  drafting, and a choice between drafting your squad or keeping your
+  club's original real roster. A running club season checkpoints itself
+  after every match, so a server restart resumes it instead of losing it.
 - **Legends / Hall of Fame mode** - draft from `get_all_legends()`'s real
   Hall of Fame roster: ~36 hand-tuned `CURATED_LEGENDS` (real-world
   attributes estimated from career reputation/highlights for players too
@@ -562,6 +581,12 @@ documented rugby behavior, which this project's "never invent data/
 behavior" stance avoids.
 
 ## Developing / verifying changes
+
+- **Season-mode transfer logic (`rugby_sim/tournament/transfers.py`)** -
+  covered by `tests/test_transfers.py` (21 tests: salary/contract
+  heuristics, counteroffer negotiation, cap enforcement, AI-AI transfers
+  including buy-outs, random/gap-fill squad building). Run with
+  `python -m pytest -q tests/test_transfers.py` - **21/21 passing**.
 
 - **Touching ratings/attributes/the data pipeline?** Read
   `rugby_sim/data/sources/ATTRIBUTE_MAPPING.md` first, then re-run the

@@ -541,7 +541,10 @@ class Tournament:
 
     # -- domestic club league replay (Premiership/Top14/URC/Super Rugby) -
     def run_real_club(self, league_key: str, season: str, seed: Optional[int] = None,
-                       mid_month: Optional[str] = None, mid_season_hook: Optional[Callable[[], None]] = None) -> TournamentReport:
+                       mid_season_fraction: Optional[float] = None,
+                       mid_season_hook: Optional[Callable[[], None]] = None,
+                       skip_first_n: int = 0,
+                       preloaded_results: Optional[List[MatchResult]] = None) -> TournamentReport:
         """Same shape as `run_real`, for a domestic club league instead of
         an international competition - real fixtures via
         `real_fixtures.load_real_club_fixtures` (matched by team_id, not
@@ -550,14 +553,29 @@ class Tournament:
         from `data.clubs.CLUB_POOLS`, exactly the same `squads=` mode every
         national real-fixture replay already uses).
 
-        `mid_month`/`mid_season_hook` (Season mode's Phase 2 "medical
-        joker" mid-season transfer window): `mid_season_hook`, if given, is
-        called exactly ONCE, right before the first fixture whose real date
-        falls in `mid_month` is played - the SAME `self.squads` dict is
+        `mid_season_fraction`/`mid_season_hook` (Season mode's Phase 2
+        "medical joker" mid-season transfer window): `mid_season_hook`, if
+        given, is called exactly ONCE, right before fixture index
+        `int(len(real_fixtures) * mid_season_fraction)` is played - an
+        actual fixture-count fraction rather than a fixed calendar month
+        (see `transfers.MID_SEASON_FRACTION`'s own docstring for why: this
+        dataset's own season labels can start mid-real-season, so a fixed
+        month could fall on fixture #0). The SAME `self.squads` dict is
         still in scope afterward, so if the hook mutates a team's squad
         list in place (e.g. appending a newly-signed player), every
         following `_play` call for that team picks up the new roster with
-        no need to split this into two separate tournament runs."""
+        no need to split this into two separate tournament runs.
+
+        `skip_first_n`/`preloaded_results` (server-restart checkpoint
+        recovery - see `season.run_season`'s own docstring): resumes this
+        block from fixture `skip_first_n` onward, instead of simulating
+        everything from fixture 0 again - `preloaded_results` are this
+        block's own already-recorded `MatchResult`s (same order as the real
+        fixture list), fed into the returned report/standings exactly as if
+        they'd just been played, rather than re-simulated (both because
+        that would double-count them, and because an already-played
+        `my_team` fixture was a REAL human-played result that a fresh
+        re-simulation could never reproduce anyway)."""
         real_fixtures: List[RealFixture] = load_real_club_fixtures(league_key, season)
         if not real_fixtures:
             raise ValueError(
@@ -568,10 +586,19 @@ class Tournament:
         standings = Standings(team_names)
         self.current_stage = league_key.replace("_", " ").title()
         self.current_standings = standings
-        results = []
-        hook_fired = mid_season_hook is None
+        results = list(preloaded_results or [])
+        for r in results:
+            standings.add_result(r)
+        mid_index = int(len(real_fixtures) * mid_season_fraction) if mid_season_fraction is not None else None
+        # A checkpoint restore never re-asks a mid-season window that had
+        # already fired (or was already due) before the restart - the safe
+        # default is "don't surprise the user with a duplicate pause",
+        # never fire it twice for the same season.
+        hook_fired = mid_season_hook is None or (mid_index is not None and skip_first_n > mid_index)
         for i, fx in enumerate(real_fixtures):
-            if not hook_fired and mid_month is not None and fx.date[4:6] == mid_month:
+            if i < skip_first_n:
+                continue
+            if not hook_fired and mid_index is not None and i == mid_index:
                 hook_fired = True
                 mid_season_hook()
             result = self._play(

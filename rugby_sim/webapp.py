@@ -17,9 +17,13 @@ browser tabs expecting isolation.
 
 from __future__ import annotations
 
+import os
+import pickle
 import random
 import threading
+import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Dict, List, Optional, Set
 
 from flask import Flask, jsonify, request, send_from_directory
@@ -2244,6 +2248,123 @@ def api_tournament_status(session_id: str):
 _SEASON_SESSIONS: Dict[str, SeasonSession] = {}
 _next_season_session_id = 1
 
+# -- Season checkpoint persistence (server-restart protection, club mode
+# only - confirmed with the user: match-based granularity, a server
+# restart loses at most whichever ONE match was actually live/in-progress,
+# never the whole season) -----------------------------------------------
+# Plain `pickle`, not hand-rolled JSON: `SeasonSession`'s own fields
+# (`Player`, `TeamRankingTracker`, `TournamentAvailability`, `MatchResult`,
+# `Standings`...) are all plain dataclasses with no open handles/closures,
+# so pickling the whole object graph reconstructs every nested bit of
+# state exactly, with zero custom (de)serialization code for any of them -
+# only the live `threading.Event`/`Thread` fields need excluding (handled
+# in `_save_season_checkpoint`/`_load_season_checkpoints` below).
+SEASON_CHECKPOINT_DIR = Path(__file__).resolve().parent / "data" / "cache" / "season_checkpoints"
+
+
+def _season_checkpoint_path(session_id: str) -> Path:
+    SEASON_CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
+    return SEASON_CHECKPOINT_DIR / f"{session_id}.pkl"
+
+
+def _save_season_checkpoint(session_id: str, session: SeasonSession, squad_player_ids: Dict[str, List[int]],
+                             seed: Optional[int], tactics: Optional[Dict[str, str]], favored_player: Optional[str]) -> None:
+    # Only club-mode seasons are checkpointed - nation seasons' richer,
+    # multi-competition-per-year block chaining wasn't in this feature's
+    # agreed scope (see the user's own confirmation: "sadece kulüp modunu
+    # etkileyecek şekilde sınırlayabilirim").
+    if session.team_kind != "club":
+        return
+    payload = {
+        "nation_code": session.nation_code, "year": session.year, "blocks": session.blocks,
+        "team_kind": session.team_kind, "my_team": session.my_team,
+        "pool": session.pool, "uncapped_pool": session.uncapped_pool,
+        "availability": session.availability, "rankings": session.rankings,
+        "current_block_index": session.current_block_index,
+        "block_reports": session.block_reports, "all_results": session.all_results,
+        "roster_overrides": session.roster_overrides, "transfer_log": session.transfer_log,
+        "status": session.status, "progress": session.progress, "error": session.error,
+        "squad_player_ids": squad_player_ids, "seed": seed, "tactics": tactics, "favored_player": favored_player,
+    }
+    path = _season_checkpoint_path(session_id)
+    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+    with open(tmp, "wb") as f:
+        pickle.dump(payload, f)
+    os.replace(tmp, path)
+
+
+def _delete_season_checkpoint(session_id: str) -> None:
+    path = _season_checkpoint_path(session_id)
+    if path.exists():
+        path.unlink()
+
+
+def _load_season_checkpoints() -> None:
+    """Called once at process startup: restores every season checkpoint
+    found on disk into `_SEASON_SESSIONS`, and - for anything that wasn't
+    already "finished"/"error" when the previous process died - relaunches
+    its background thread, resuming from whichever match was last
+    completed (see `season.run_season`'s own `start_block_*` params).
+    A season whose status was "paused" or "transfer_window" at save time
+    had a live match/window actually in flight when the process died -
+    that one specific interaction is lost (confirmed scope with the user),
+    so it's simply re-entered as a fresh upcoming fixture/window instead."""
+    global _next_season_session_id
+    if not SEASON_CHECKPOINT_DIR.exists():
+        return
+    for path in SEASON_CHECKPOINT_DIR.glob("*.pkl"):
+        session_id = path.stem
+        try:
+            with open(path, "rb") as f:
+                payload = pickle.load(f)
+        except Exception as e:
+            print(f"[webapp] could not restore season checkpoint {path}: {e}")
+            continue
+
+        session = SeasonSession(
+            nation_code=payload["nation_code"], year=payload["year"], blocks=payload["blocks"],
+            team_kind=payload["team_kind"], my_team=payload["my_team"],
+            pool=payload["pool"], uncapped_pool=payload["uncapped_pool"],
+            availability=payload["availability"], rankings=payload["rankings"],
+            current_block_index=payload["current_block_index"],
+            block_reports=payload["block_reports"], all_results=payload["all_results"],
+            roster_overrides=payload["roster_overrides"], transfer_log=payload["transfer_log"],
+            status=payload["status"] if payload["status"] in ("finished", "error") else "running",
+            progress=payload["progress"], error=payload.get("error"),
+            state_changed=threading.Event(), resume_event=threading.Event(),
+        )
+        _SEASON_SESSIONS[session_id] = session
+        try:
+            n = int(session_id[2:]) if session_id.startswith("ss") else 0
+            _next_season_session_id = max(_next_season_session_id, n + 1)
+        except ValueError:
+            pass
+        _register(session.pool + session.uncapped_pool)
+        for squad in session.roster_overrides.values():
+            _register(squad)
+
+        if session.finished or payload["status"] in ("finished", "error"):
+            continue
+
+        prior_results_count = sum(len(r.results) for r in session.block_reports)
+        start_block_skip_n = len(session.all_results) - prior_results_count
+        start_block_preloaded = session.all_results[prior_results_count:]
+        thread = threading.Thread(
+            target=_run_season_session,
+            args=(session, payload["squad_player_ids"], payload["seed"], payload["tactics"], payload["favored_player"]),
+            kwargs={
+                "session_id": session_id,
+                "start_block_index": session.current_block_index,
+                "start_block_skip_n": start_block_skip_n,
+                "start_block_preloaded": start_block_preloaded,
+            },
+            daemon=True,
+        )
+        session.thread = thread
+        thread.start()
+        print(f"[webapp] resumed season checkpoint {session_id} "
+              f"(block {session.current_block_index}, {start_block_skip_n} match(es) replayed from checkpoint)")
+
 
 def _season_block_json(block: SeasonFixtureBlock) -> dict:
     return {"kind": block.kind, "key": block.key, "display_name": block.display_name, "team_names": block.team_names}
@@ -2467,7 +2588,10 @@ def api_season_transfer_negotiate():
 
 
 def _run_season_session(session: SeasonSession, squad_player_ids: Dict[str, List[int]], seed: Optional[int],
-                         tactics: Optional[Dict[str, str]] = None, favored_player: Optional[str] = None):
+                         tactics: Optional[Dict[str, str]] = None, favored_player: Optional[str] = None,
+                         session_id: Optional[str] = None,
+                         start_block_index: int = 0, start_block_skip_n: int = 0,
+                         start_block_preloaded: Optional[List[MatchResult]] = None):
     holder: dict = {}
     my_team_tactics = {session.my_team: tactics} if session.my_team and tactics else None
     my_team_favored = {session.my_team: favored_player} if session.my_team and favored_player else None
@@ -2491,6 +2615,8 @@ def _run_season_session(session: SeasonSession, squad_player_ids: Dict[str, List
             session.progress = _season_progress_json(instance)
         session.resume_event.clear()
         session.state_changed.set()
+        if session_id is not None:
+            _save_season_checkpoint(session_id, session, squad_player_ids, seed, tactics, favored_player)
         session.resume_event.wait()
         return session.pending_result
 
@@ -2499,6 +2625,12 @@ def _run_season_session(session: SeasonSession, squad_player_ids: Dict[str, List
         instance = holder.get("instance")
         if instance is not None:
             session.progress = _season_progress_json(instance)
+        # Match-based checkpoint (requested so a server restart loses, at
+        # most, whichever ONE match was actually live/in-progress at crash
+        # time - not the whole season): written after every single match,
+        # AI-simulated or human-played alike.
+        if session_id is not None:
+            _save_season_checkpoint(session_id, session, squad_player_ids, seed, tactics, favored_player)
 
     def progress_hook(instance):
         holder["instance"] = instance
@@ -2528,6 +2660,8 @@ def _run_season_session(session: SeasonSession, squad_player_ids: Dict[str, List
             session.status = "transfer_window"
             session.resume_event.clear()
             session.state_changed.set()
+            if session_id is not None:
+                _save_season_checkpoint(session_id, session, squad_player_ids, seed, tactics, favored_player)
             session.resume_event.wait()
 
             chosen = session.pending_joker_signing
@@ -2557,6 +2691,8 @@ def _run_season_session(session: SeasonSession, squad_player_ids: Dict[str, List
     if not my_squad:
         my_squad = session.pool
     for i, block in enumerate(session.blocks):
+        if i < start_block_index:
+            continue  # already fully completed before a restart - no need to rebuild its squads
         squads: Dict[str, List[Player]] = {}
         for team_name in block.team_names:
             if team_name == session.my_team:
@@ -2576,7 +2712,11 @@ def _run_season_session(session: SeasonSession, squad_player_ids: Dict[str, List
         squads_by_block[i] = squads
 
     run_season(session, squads_by_block, pause_hook, on_match_played, progress_hook, seed=seed,
-               mid_season_hook_factory=mid_season_hook_factory)
+               mid_season_hook_factory=mid_season_hook_factory,
+               start_block_index=start_block_index, start_block_skip_n=start_block_skip_n,
+               start_block_preloaded=start_block_preloaded)
+    if session_id is not None:
+        _save_season_checkpoint(session_id, session, squad_player_ids, seed, tactics, favored_player)
 
 
 @app.post("/api/season/start")
@@ -2749,7 +2889,8 @@ def api_season_start():
         return jsonify(_season_state_json(session_id, session))
 
     thread = threading.Thread(
-        target=_run_season_session, args=(session, squad_player_ids, seed, body.get("tactics"), body.get("favored_player")), daemon=True,
+        target=_run_season_session, args=(session, squad_player_ids, seed, body.get("tactics"), body.get("favored_player")),
+        kwargs={"session_id": session_id}, daemon=True,
     )
     session.thread = thread
     thread.start()
@@ -3241,6 +3382,7 @@ def main():
     import os
     port = int(os.environ.get("WEBAPP_PORT", "5000"))
     _free_port_if_busy(port)
+    _load_season_checkpoints()
     print(f"What If Rugby Edition - web UI starting on http://127.0.0.1:{port}")
     try:
         app.run(debug=False, port=port, threaded=True)

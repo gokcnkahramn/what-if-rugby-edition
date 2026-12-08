@@ -33,7 +33,7 @@ from ..models.player import Player
 from .availability import TournamentAvailability
 from .rankings import TeamRankingTracker
 from .real_fixtures import TOURNAMENTS, load_real_club_fixtures, load_real_fixtures
-from .transfers import MID_SEASON_WINDOW_MONTH_BY_LEAGUE
+from .transfers import MID_SEASON_FRACTION
 from .tournament import Tournament, TournamentReport
 
 
@@ -300,6 +300,9 @@ def run_season(
     progress_hook: Callable,
     seed: Optional[int] = None,
     mid_season_hook_factory: Optional[Callable[[SeasonFixtureBlock, Dict[str, List[Player]]], Optional[Callable[[], None]]]] = None,
+    start_block_index: int = 0,
+    start_block_skip_n: int = 0,
+    start_block_preloaded: Optional[List] = None,
 ) -> None:
     """Background-thread entry point (mirrors `webapp._run_tournament_session`
     shape exactly, just looping over every block in `session.blocks`
@@ -317,9 +320,21 @@ def run_season(
     `session.blocks[i].team_names` - the caller (webapp.py) builds these
     up front, using `session.pool`/`session.uncapped_pool` (already merged
     into the widest pool by the caller) for `session.my_team` and plain
-    `squad_for_team` for every other name."""
+    `squad_for_team` for every other name.
+
+    `start_block_index`/`start_block_skip_n`/`start_block_preloaded`
+    (server-restart checkpoint recovery, club mode only - see
+    `webapp._load_season_checkpoints`): resumes a season whose process was
+    killed mid-block. Every block before `start_block_index` is skipped
+    entirely (already fully simulated and recorded before the restart);
+    `start_block_index` itself resumes from fixture `start_block_skip_n`
+    onward (its own already-played `MatchResult`s, `start_block_preloaded`,
+    are fed back in rather than re-simulated - only `real_club` blocks
+    support this, since that's the only kind a club season ever has)."""
     try:
         for i, block in enumerate(session.blocks):
+            if i < start_block_index:
+                continue
             squads = squads_by_team_by_block[i]
             t = Tournament(
                 squads=squads, my_team=session.my_team, pause_hook=pause_hook,
@@ -327,6 +342,8 @@ def run_season(
                 availability=session.availability,
             )
             progress_hook(t)
+            skip_n = start_block_skip_n if i == start_block_index else 0
+            preloaded = start_block_preloaded if i == start_block_index else None
             if block.kind == "real":
                 if block.key == "nations_championship":
                     report = t.run_nations_championship(int(session.year), seed=seed)
@@ -338,15 +355,16 @@ def run_season(
                 mid_season_hook = mid_season_hook_factory(block, squads) if mid_season_hook_factory else None
                 report = t.run_real_club(
                     block.key, season=str(session.year), seed=seed,
-                    mid_month=MID_SEASON_WINDOW_MONTH_BY_LEAGUE.get(block.key),
+                    mid_season_fraction=MID_SEASON_FRACTION if mid_season_hook is not None else None,
                     mid_season_hook=mid_season_hook,
+                    skip_first_n=skip_n, preloaded_results=preloaded,
                 )
             else:
                 raise ValueError(f"Unknown season block kind: {block.kind}")
 
             session.block_reports.append(report)
             session.current_block_report = report
-            session.all_results.extend(report.results)
+            session.all_results.extend(report.results[skip_n:] if skip_n else report.results)
             session.current_block_index = i + 1
         session.status = "finished"
     except ValueError as e:

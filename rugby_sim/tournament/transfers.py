@@ -54,17 +54,17 @@ SALARY_CAP_BY_LEAGUE: Dict[str, float] = {
 TYPICAL_SQUAD_SIZE = 35  # roughly how many contracted players share a club's cap
 
 # Heuristic, project-internal (no single real mid-season window date is
-# published the way the summer window is) - placed in each league's real
-# calendar "quiet patch" per `club_registry.LEAGUE_SEASON_MONTHS`: the
-# Top 14's real "joker medical" rule and the Premiership's own injury-cover
-# dispensation both sit around the January international window; Super
-# Rugby Pacific's season runs Nov-Jun, so its own quiet patch is June.
-MID_SEASON_WINDOW_MONTH_BY_LEAGUE: Dict[str, str] = {
-    "premiership": "01",
-    "top14": "01",
-    "urc": "01",
-    "super_rugby": "06",
-}
+# published the way the summer window is). Originally keyed to each
+# league's real calendar "quiet patch" (January for the 3 Northern
+# Hemisphere leagues, June for Super Rugby Pacific) - but a real, confirmed
+# data quirk broke that: `load_real_club_fixtures(league, season="2024")`
+# returns one straight Jan-Dec run (fixtures span TWO real seasons' worth
+# of months, see `club_registry.py`'s own "Vannes" note), so a fixed
+# calendar month could fall on the very FIRST fixture of the block instead
+# of its middle. A fraction of the block's own fixture COUNT is immune to
+# that - it's always the real midpoint of whatever fixtures this block
+# actually contains, regardless of which calendar months they fall in.
+MID_SEASON_FRACTION = 0.5
 
 
 def _player_hash(player: Player) -> int:
@@ -276,6 +276,42 @@ def simulate_ai_transfer_market(club_pools: Dict[str, object], club_registry: Di
             moves.append({
                 "player_name": p.name, "from_club": entry.name, "to_club": dest_entry.name,
                 "salary_offer": new_salary, "buy_out_fee": 0,
+            })
+
+    # Second pass: AI clubs buying OUT an in-contract player from another AI
+    # club (the user's own follow-up: "kendi aralarında da yapmaları
+    # lazım" wasn't scoped to free agents only) - much rarer than a free
+    # free-agent signing (real buy-outs are a bigger, less common move than
+    # a free transfer), same hard cap rule, and the fixed buy-out fee is
+    # logged (never negotiated - see `evaluate_buy_out`'s own docstring)
+    # even though no in-game "budget" actually pays it out here.
+    for code in codes:
+        entry = club_registry[code]
+        in_contract = [p for p in rosters[code] if (p.contract_years_left or 0) > 0]
+        for p in in_contract:
+            identity = (p.name, p.nation)
+            if identity in moved_identities:
+                continue
+            h = _player_hash(p)
+            if h % 10 != 0:  # buy-outs are far rarer than free-agent moves
+                continue
+            dest_code = codes[(h // 10) % len(codes)]
+            if dest_code == code:
+                continue
+            dest_entry = club_registry[dest_code]
+            buy_out_fee = buy_out_cost(p)
+            new_salary = estimate_salary(p, dest_entry.league)
+            if new_salary > cap_space(rosters[dest_code], dest_entry.league):
+                continue  # same hard cap rule - no exceptions
+            rosters[code].remove(p)
+            p.salary = new_salary
+            p.contract_years_left = 2
+            p.notes = (p.notes + " " if p.notes else "") + f"(bought out by {dest_entry.name})"
+            rosters[dest_code].append(p)
+            moved_identities.add(identity)
+            moves.append({
+                "player_name": p.name, "from_club": entry.name, "to_club": dest_entry.name,
+                "salary_offer": new_salary, "buy_out_fee": buy_out_fee,
             })
 
     changed_rosters = {club_registry[code].name: squad for code, squad in rosters.items()
