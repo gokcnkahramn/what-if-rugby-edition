@@ -1011,7 +1011,7 @@ def _team_form_json(rankings, results: List[MatchResult], universe: Optional[Set
     return out
 
 
-def _report_json(report: TournamentReport, availability=None, rankings=None) -> dict:
+def _report_json(report: TournamentReport, availability=None, rankings=None, team_kind: str = "nation") -> dict:
     top_scorers = sorted(
         (s for s in report.player_stats_aggregate.values() if s.points > 0),
         key=lambda s: s.points, reverse=True,
@@ -1041,7 +1041,7 @@ def _report_json(report: TournamentReport, availability=None, rankings=None) -> 
         ),
         "injury_report": _injury_report_json(report.results, availability=availability),
         "card_report": _card_report_json(report.results, availability=availability),
-        "team_form": _team_form_json(rankings, report.results),
+        "team_form": [] if team_kind == "club" else _team_form_json(rankings, report.results),
         # True for a historical replay (see `Tournament(historical=True)`/
         # `rankings.HISTORICAL_NEUTRAL_RATING`) - every team's "Team form"
         # rating started level, not from a real current-day ranking, so the
@@ -1899,7 +1899,10 @@ def api_tournament_run():
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
 
-    return jsonify(_report_json(report, availability=t.availability, rankings=t.rankings))
+    return jsonify(_report_json(
+        report, availability=t.availability, rankings=t.rankings,
+        team_kind="club" if kind == "real_club" else "nation",
+    ))
 
 
 # -- API: interactive ("my team") tournaments ----------------------------
@@ -1950,6 +1953,13 @@ class TournamentSession:
     # exists - same convention/timing as `availability` above, lets
     # `_team_form_json` compute a live "Team form / rankings" section.
     rankings: Optional[object] = None
+    # "nation" | "club" - `rankings`/`TeamRankingTracker` is a real
+    # reimplementation of World Rugby's own NATIONAL ranking formula (see
+    # its own module docstring); it has no real meaning for a domestic
+    # club (no such official ranking exists), so "Team form" is suppressed
+    # entirely for a `kind == "real_club"` tournament rather than show a
+    # club a national-team-formula number that isn't real.
+    team_kind: str = "nation"
 
 
 _TOURNAMENT_SESSIONS: Dict[str, TournamentSession] = {}
@@ -1985,7 +1995,7 @@ def _tournament_session_state_json(session_id: str, session: TournamentSession) 
     results_so_far = [_match_summary_json(r) for r in session.completed]
     injury_report = _injury_report_json(session.completed, availability=session.availability)
     card_report = _card_report_json(session.completed, availability=session.availability)
-    team_form = _team_form_json(session.rankings, session.completed)
+    team_form = [] if session.team_kind == "club" else _team_form_json(session.rankings, session.completed)
     # See `_report_json`'s own `rankings_are_historical_neutral` - same
     # meaning here, surfaced on every session-state shape (not just the
     # final report) so a paused/live historical tournament's "Team form"
@@ -2005,7 +2015,10 @@ def _tournament_session_state_json(session_id: str, session: TournamentSession) 
     if session.status == "finished":
         return {
             "session_id": session_id, "status": "finished",
-            "report": _report_json(session.report, availability=session.availability, rankings=session.rankings),
+            "report": _report_json(
+                session.report, availability=session.availability, rankings=session.rankings,
+                team_kind=session.team_kind,
+            ),
             "results_so_far": results_so_far,
             "progress": progress, "injury_report": injury_report,
             "card_report": card_report, "team_form": team_form,
@@ -2183,7 +2196,10 @@ def api_tournament_start():
 
     session_id = f"ts{_next_tournament_session_id}"
     _next_tournament_session_id += 1
-    session = TournamentSession(state_changed=threading.Event(), resume_event=threading.Event())
+    session = TournamentSession(
+        state_changed=threading.Event(), resume_event=threading.Event(),
+        team_kind="club" if kind == "real_club" else "nation",
+    )
     _TOURNAMENT_SESSIONS[session_id] = session
 
     thread = threading.Thread(
@@ -2414,7 +2430,10 @@ def _season_state_json(session_id: str, session: SeasonSession) -> dict:
     injury_report = _injury_report_json(session.all_results, availability=session.availability)
     card_report = _card_report_json(session.all_results, availability=session.availability)
     season_universe = {name for block in session.blocks for name in block.team_names}
-    team_form = _team_form_json(session.rankings, session.all_results, universe=season_universe)
+    team_form = (
+        [] if session.team_kind == "club"
+        else _team_form_json(session.rankings, session.all_results, universe=season_universe)
+    )
     base = {
         "session_id": session_id,
         "nation_code": session.nation_code, "year": session.year,
@@ -2454,7 +2473,10 @@ def _season_state_json(session_id: str, session: SeasonSession) -> dict:
         base["transfer_window"] = session.pending_transfer_window
     elif session.status == "finished":
         base["latest_block_report"] = (
-            _report_json(session.block_reports[-1], availability=session.availability, rankings=session.rankings)
+            _report_json(
+                session.block_reports[-1], availability=session.availability, rankings=session.rankings,
+                team_kind=session.team_kind,
+            )
             if session.block_reports else None
         )
         base.update(_season_awards_json(session))
@@ -2463,6 +2485,7 @@ def _season_state_json(session_id: str, session: SeasonSession) -> dict:
     if session.current_block_report is not None:
         base["latest_block_report"] = _report_json(
             session.current_block_report, availability=session.availability, rankings=session.rankings,
+            team_kind=session.team_kind,
         )
     return base
 
@@ -2478,7 +2501,10 @@ def api_season_block_report(session_id: str, index: int):
         return jsonify({"error": f"unknown season session {session_id}"}), 404
     if index < 0 or index >= len(session.block_reports):
         return jsonify({"error": f"block {index} hasn't been played yet (or doesn't exist)"}), 404
-    return jsonify(_report_json(session.block_reports[index], availability=session.availability, rankings=session.rankings))
+    return jsonify(_report_json(
+        session.block_reports[index], availability=session.availability, rankings=session.rankings,
+        team_kind=session.team_kind,
+    ))
 
 
 @app.get("/api/season/widest_pool")

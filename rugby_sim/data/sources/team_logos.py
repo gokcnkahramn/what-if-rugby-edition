@@ -93,11 +93,23 @@ _LIONS_FILE = "British & Irish Lions logo (2023).svg"
 _PACIFIC_ISLANDERS_FILE = "pacificislanderrugbylogo.JPG"
 
 
+_WIKILINK_FILE_PREFIX_RE = re.compile(r"^\[\[\s*(?:file|image)\s*:\s*", re.IGNORECASE)
+
+
 def _clean_filename(raw: str) -> str:
+    """A `Badge=`/`image=` field is USUALLY just a bare filename, but a few
+    real club infoboxes write it as a full `[[Image:...]]`/`[[File:...]]`
+    wikilink instead (confirmed live: Munster Rugby's `image =
+    [[Image:Munster Rugby logo.svg|225px|Munster Rugby Logo]]`) - the
+    caller's own field regex already stops at the first `|`, so this just
+    needs to strip the leading `[[Image:`/`[[File:` wikilink prefix (and a
+    stray trailing `]]`, in case a field has no `|` at all)."""
     name = raw.strip()
     name = re.sub(r"\{\{.*$", "", name).strip()  # drop any trailing template noise
+    name = _WIKILINK_FILE_PREFIX_RE.sub("", name).strip()
     if name.lower().startswith("file:"):
         name = name[5:].strip()
+    name = name.rstrip("]").strip()
     return name
 
 
@@ -223,14 +235,18 @@ def _ensure_png(content: bytes) -> bytes:
     return out.getvalue()
 
 
-def _fetch_thumbnail_png(filename: str, width: int = 240) -> Optional[bytes]:
+def _fetch_thumbnail_png(filename: str, width: int = 240, extra_api_bases: tuple = ()) -> Optional[bytes]:
     """Resolves a Commons/enwiki file name to a rasterized PNG thumbnail
     (transparent where the source has alpha) via MediaWiki's own imageinfo
     API - tries Commons first (where most team badges actually live), then
-    enwiki, since a `File:` reference is resolved per-wiki."""
+    enwiki, since a `File:` reference is resolved per-wiki. `extra_api_bases`
+    lets a caller (e.g. `club_logos.py`'s real frwiki fallback for a club
+    whose enwiki-listed file has since been deleted/renamed) also try
+    another wiki's own local upload, without duplicating this lookup
+    logic."""
     import urllib.parse
 
-    for api_base in ("https://commons.wikimedia.org/w/api.php", "https://en.wikipedia.org/w/api.php"):
+    for api_base in ("https://commons.wikimedia.org/w/api.php", "https://en.wikipedia.org/w/api.php") + tuple(extra_api_bases):
         params = urllib.parse.urlencode({
             "action": "query", "titles": f"File:{filename}", "prop": "imageinfo",
             "iiprop": "url", "iiurlwidth": width, "format": "json",

@@ -30,6 +30,20 @@ CLUB_LOGO_PAGES: Dict[str, str] = {
 
 _IMAGE_FIELD_RE = re.compile(r"\|\s*image\s*=\s*([^\n|]+)")
 
+# A real, confirmed exception (not guessed): RC Toulon's own English
+# Wikipedia infobox still names `image = RCT LOGO.png`, but that exact file
+# has since been deleted/renamed there - neither Commons nor enwiki resolve
+# it anymore (checked live). The club's CURRENT real crest is hosted
+# locally on the French Wikipedia article instead (`Rugby club toulonnais`,
+# its own `logo =` field), confirmed live via that page's own wikitext -
+# used as a fallback only when the normal enwiki/Commons lookup fails,
+# same "document the real exception" convention as `team_logos.py`'s own
+# Barbarians/Lions/Pacific Islanders direct-file pins.
+_FRWIKI_API = "https://fr.wikipedia.org/w/api.php"
+_FRWIKI_LOGO_FALLBACKS: Dict[str, str] = {
+    "TLN": "Logo RC Toulon (3 Étoiles) 2020.svg",
+}
+
 
 def _extract_image_filename(club_code: str) -> Optional[str]:
     title = CLUB_LOGO_PAGES.get(club_code)
@@ -56,9 +70,9 @@ def get_club_logo_path(club_code: str) -> Optional[str]:
         return cache_path
 
     filename = _extract_image_filename(club_code)
-    if not filename:
-        return None
-    content = _fetch_thumbnail_png(filename)
+    content = _fetch_thumbnail_png(filename) if filename else None
+    if not content and club_code in _FRWIKI_LOGO_FALLBACKS:
+        content = _fetch_thumbnail_png(_FRWIKI_LOGO_FALLBACKS[club_code], extra_api_bases=(_FRWIKI_API,))
     if not content:
         return None
     with open(cache_path, "wb") as f:
