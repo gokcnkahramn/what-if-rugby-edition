@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional
 
 from ..data.sources.auto_draft import auto_draft_team
+from ..data.sources.club_registry import LEAGUE_DISPLAY_NAMES
 from ..data.sources.nations_championship_2026 import NORTH_POOL, SOUTH_POOL
 from ..engine.match_engine import MatchEngine, MatchResult
 from ..models.player import Player
@@ -26,7 +27,9 @@ from ..models.team import Lineup, Team
 from .availability import TournamentAvailability
 from .fixtures import Fixture, knockout_bracket, next_knockout_round, pool_stage, round_robin
 from .rankings import TeamRankingTracker
-from .real_fixtures import RealFixture, load_real_club_fixtures, load_real_fixtures
+from .real_fixtures import (
+    RealFixture, load_real_club_fixtures, load_real_fixtures, split_regular_season_and_playoffs,
+)
 from .standings import Standings
 from .tournament_stats import PlayerTournamentStats, TeamTournamentStats, attach_tournament_awards
 
@@ -582,13 +585,30 @@ class Tournament:
                 f"No fixtures recovered for club league '{league_key}' in {season} - "
                 f"the dataset may not cover that season."
             )
+        # Real regular-season round-robin table vs. real knockout playoffs
+        # (Premiership/Top 14/URC all finish their real season with a
+        # top-N playoff bracket - see `split_regular_season_and_playoffs`'s
+        # own docstring for how this is told apart without a dataset
+        # "stage" column to read it from directly). `regular_count` draws
+        # the line: fixture index `< regular_count` counts toward the
+        # league table, `>= regular_count` is a real knockout fixture
+        # (same real pairing as actually happened, fresh engine result).
+        regular_fixtures, playoff_rounds = split_regular_season_and_playoffs(real_fixtures)
+        regular_count = len(regular_fixtures)
+        playoff_round_of_position = [
+            round_idx for round_idx, rnd in enumerate(playoff_rounds) for _ in rnd
+        ]
         team_names = sorted({f.home for f in real_fixtures} | {f.away for f in real_fixtures})
         standings = Standings(team_names)
         self.current_stage = league_key.replace("_", " ").title()
         self.current_standings = standings
         results = list(preloaded_results or [])
-        for r in results:
-            standings.add_result(r)
+        playoff_round_results: List[List[MatchResult]] = [[] for _ in playoff_rounds]
+        for idx, r in enumerate(results):
+            if idx < regular_count:
+                standings.add_result(r)
+            else:
+                playoff_round_results[playoff_round_of_position[idx - regular_count]].append(r)
         mid_index = int(len(real_fixtures) * mid_season_fraction) if mid_season_fraction is not None else None
         # A checkpoint restore never re-asks a mid-season window that had
         # already fired (or was already due) before the restart - the safe
@@ -601,14 +621,56 @@ class Tournament:
             if not hook_fired and mid_index is not None and i == mid_index:
                 hook_fired = True
                 mid_season_hook()
+            is_playoff = i >= regular_count
             result = self._play(
                 fx.home, fx.away, seed=None if seed is None else seed + i,
-                home_advantage_for=fx.home,
+                home_advantage_for=fx.home, decide_winner=is_playoff,
             )
-            standings.add_result(result)
             results.append(result)
-        name = f"{league_key.replace('_', ' ').title()} {season} (real fixtures, simulated)"
-        return attach_tournament_awards(TournamentReport(name=name, standings=standings, results=results))
+            if is_playoff:
+                playoff_round_results[playoff_round_of_position[i - regular_count]].append(result)
+            else:
+                standings.add_result(result)
+
+        # Stage names by real distance-from-the-final (1 = Final, 2 =
+        # Semi-final, ...) by BOTH distance-from-final and that round's own
+        # match count - distance alone isn't enough: Top 14's real top-6
+        # format plays its OWN round of 2 matches/4 teams twice in a row
+        # (first the "barrage" play-in - the two already-qualified top 2
+        # seeds sit it out - then the true semi-final including those 2
+        # seeds), so a round 3-from-the-final with only 2 matches is a
+        # barrage, not a "quarter-final" the way URC's real round 3-from-
+        # the-final (4 matches/8 teams) actually is. Covers every real
+        # bracket shape seen across these 3 leagues (Premiership top4,
+        # Top 14 top6 w/ barrages, URC top8) without hardcoding any one
+        # league's exact format.
+        bracket: List[BracketRound] = []
+        champion: Optional[str] = None
+        for round_idx, rnd in enumerate(playoff_rounds):
+            rounds_from_final = len(playoff_rounds) - round_idx
+            if rounds_from_final == 1:
+                stage = "Final"
+            elif rounds_from_final == 2 and len(rnd) == 2:
+                stage = "Semi-final"
+            elif len(rnd) == 4:
+                stage = "Quarter-final"
+            elif len(rnd) == 8:
+                stage = "Round of 16"
+            elif len(rnd) == 2:
+                stage = "Barrage"
+            else:
+                stage = f"Playoff round {round_idx + 1}"
+            fxs = [Fixture(home=fx.home, away=fx.away, round_no=round_idx, stage=stage) for fx in rnd]
+            round_results = playoff_round_results[round_idx]
+            bracket.append(BracketRound(stage=stage, fixtures=fxs, results=round_results))
+            if round_idx == len(playoff_rounds) - 1 and len(round_results) == 1:
+                champion = round_results[0].winner.name if round_results[0].winner else None
+        self.current_bracket = bracket
+
+        name = f"{LEAGUE_DISPLAY_NAMES.get(league_key, league_key.replace('_', ' ').title())} {season} (real fixtures, simulated)"
+        return attach_tournament_awards(TournamentReport(
+            name=name, standings=standings, results=results, bracket=bracket, champion=champion,
+        ))
 
     # -- 2026 Nations Championship (real round-robin + generated finals) -
     def run_nations_championship(self, year: int = 2026, seed: Optional[int] = None) -> TournamentReport:

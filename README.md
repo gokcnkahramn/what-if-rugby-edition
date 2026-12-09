@@ -2,6 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
+[![Tests](https://img.shields.io/badge/tests-450%20passed%2C%206%20failed%20(456%20total)-yellow.svg)](tests/)
 
 **What if you played Antoine Dupont at fullback? What if Jonah Lomu started
 at tighthead?** Build real squads from real players, drop anyone into any
@@ -582,11 +583,25 @@ behavior" stance avoids.
 
 ## Developing / verifying changes
 
-- **Season-mode transfer logic (`rugby_sim/tournament/transfers.py`)** -
-  covered by `tests/test_transfers.py` (21 tests: salary/contract
-  heuristics, counteroffer negotiation, cap enforcement, AI-AI transfers
-  including buy-outs, random/gap-fill squad building). Run with
-  `python -m pytest -q tests/test_transfers.py` - **21/21 passing**.
+Run the whole suite with `python -m pytest -q tests/` (see the test badge
+at the top of this file for the current real pass count - a handful of the
+older tests below predate recent feature work and haven't been updated for
+it yet, see their own failures for specifics). Notable modules:
+
+- `tests/test_transfers.py` - Season-mode transfer logic
+  (`rugby_sim/tournament/transfers.py`): salary/contract heuristics,
+  counteroffer negotiation, cap enforcement, AI-AI transfers including
+  buy-outs, random/gap-fill squad building.
+- `tests/test_club_leagues.py` - domestic club-league configuration
+  (`club_registry.py`) and the real-season-window/playoff-split logic
+  (`real_fixtures.py`): registry integrity, round-grouping, and detecting
+  each league's own real playoff bracket shape (Premiership top4, Top 14
+  top6 w/ barrages, URC top8) from synthetic fixture data.
+- `tests/test_webapp.py` / `tests/test_tournament.py` / `tests/test_season_mode.py` -
+  end-to-end API and tournament/season-mode coverage.
+- Everything else under `tests/` targets one engine mechanic each (cards,
+  stamina, kicking, tactics, injuries, rankings, Monte Carlo, etc.) - see
+  each file's own name/docstring.
 
 - **Touching ratings/attributes/the data pipeline?** Read
   `rugby_sim/data/sources/ATTRIBUTE_MAPPING.md` first, then re-run the

@@ -234,7 +234,9 @@ def list_tournaments() -> List[str]:
 # group) to be exclusive to that one league across 2023-2026 - no shared/
 # ambiguous id the way some international competitions need a month-window
 # tiebreak for.
-from ..data.sources.club_registry import CLUBS_BY_CODE, LEAGUE_COMPETITION_IDS, LEAGUE_DISPLAY_NAMES  # noqa: E402
+from ..data.sources.club_registry import (  # noqa: E402
+    CLUBS_BY_CODE, LEAGUE_COMPETITION_IDS, LEAGUE_DISPLAY_NAMES, LEAGUE_SEASON_MONTHS,
+)
 
 _TEAM_ID_TO_CLUB_NAME = {entry.dataset_team_id: entry.name for entry in CLUBS_BY_CODE.values()}
 
@@ -243,16 +245,67 @@ def list_club_leagues() -> List[str]:
     return list(LEAGUE_COMPETITION_IDS.keys())
 
 
+#: Months that fall in the SECOND calendar year of a season that wraps
+#: (e.g. Premiership/Top14/URC's real season runs Sept(Y)-June(Y+1), so its
+#: "01"-"06" months actually belong to calendar year Y+1, not Y).
+_SPRING_MONTHS = {"01", "02", "03", "04", "05", "06"}
+
+
 def load_real_club_fixtures(league_key: str, season: str) -> List[RealFixture]:
+    """`season` names the year a league's season STARTS in (e.g. "2024" for
+    Premiership/Top14/URC means their real 2024-25 season) - never a plain
+    calendar-year slice. Confirmed live (see `club_registry.py`'s own
+    "Vannes" note): the dataset's own daily-file buckets are keyed by plain
+    calendar year, so a Sept-June league's real single season straddles TWO
+    of those buckets (e.g. real 2024-25 Top 14 has rows in both the "2024"
+    bucket - its Sept-Dec 2024 half - and the "2025" bucket - its Jan-June
+    2025 half). Blindly using only the `season` bucket (the previous
+    behaviour here) silently blended the TAIL of the PRIOR real season
+    (Jan-June of that same calendar year) with the START of the requested
+    one (Sept-Dec) - two different real competitions' fixtures mixed into
+    one list, which both breaks round-robin integrity (a club could face
+    the same opponent more than the real twice) and makes some clubs'
+    fixtures arrive far more/less often than others in a live Season-mode
+    play-through. Super Rugby Pacific's season (Feb-June) doesn't wrap a
+    calendar year at all, so this is a no-op for it."""
     if league_key not in LEAGUE_COMPETITION_IDS:
         raise ValueError(f"Unknown club league: {league_key}. Options: {list_club_leagues()}")
 
-    index = fetch_season_fixture_index(season)
-    if index is None or index.empty:
+    start_year = int(season)
+    months = LEAGUE_SEASON_MONTHS.get(league_key, set())
+    wraps_year = bool(months & _SPRING_MONTHS) and bool(months - _SPRING_MONTHS)
+
+    years_to_fetch = [str(start_year)]
+    if wraps_year:
+        years_to_fetch.append(str(start_year + 1))
+
+    frames = []
+    for y in years_to_fetch:
+        idx = fetch_season_fixture_index(y)
+        if idx is not None and not idx.empty:
+            frames.append(idx)
+    if not frames:
         return []
+    index = pd.concat(frames, ignore_index=True) if len(frames) > 1 else frames[0]
 
     mask = index["competition_id"].isin(LEAGUE_COMPETITION_IDS[league_key])
     candidates = index[mask].copy()
+    if candidates.empty:
+        return []
+
+    # Restrict to this league's own real season window - BOTH the right
+    # months AND the right calendar year for each half, since the "start
+    # year + 1" bucket fetched above (for the Jan-June half) also contains
+    # that SAME following season's own Sept-Dec half, which must be
+    # excluded (it's a different, not-yet-requested real season).
+    def _in_requested_season(date_str: str) -> bool:
+        cal_year, month = int(date_str[:4]), date_str[4:6]
+        if month not in months:
+            return False
+        expected_year = start_year + 1 if (wraps_year and month in _SPRING_MONTHS) else start_year
+        return cal_year == expected_year
+
+    candidates = candidates[candidates["game_date"].map(_in_requested_season)]
     if candidates.empty:
         return []
 
@@ -284,6 +337,76 @@ def load_real_club_fixtures(league_key: str, season: str) -> List[RealFixture]:
         )
         for _, row in deduped.iterrows()
     ]
+
+
+def _group_fixtures_into_rounds(fixtures: List[RealFixture]) -> List[List[RealFixture]]:
+    """Clusters a date-sorted fixture list into real "rounds" (a round-robin
+    round's matches are spread across a real weekend, not all on one exact
+    date) - consecutive fixtures less than 3 real days apart belong to the
+    same round, a bigger gap starts a new one. Used only to find where a
+    domestic league's real regular season ends and its real knockout
+    playoffs begin (see `split_regular_season_and_playoffs`)."""
+    from datetime import date as _date
+
+    def _to_date(d: str):
+        return _date(int(d[:4]), int(d[4:6]), int(d[6:8]))
+
+    rounds: List[List[RealFixture]] = []
+    current: List[RealFixture] = []
+    current_date = None
+    for fx in fixtures:
+        d = _to_date(fx.date)
+        if current and (d - current_date).days > 2:
+            rounds.append(current)
+            current = []
+        current.append(fx)
+        current_date = d
+    if current:
+        rounds.append(current)
+    return rounds
+
+
+def split_regular_season_and_playoffs(
+    fixtures: List[RealFixture],
+) -> tuple[List[RealFixture], List[List[RealFixture]]]:
+    """Splits a league's full real fixture list (as returned by
+    `load_real_club_fixtures`) into its real round-robin regular season and
+    its real knockout playoff rounds (Premiership/Top 14/URC all finish
+    with a real top-N playoff bracket - the raw dataset has no explicit
+    "stage"/"round" column to read this off directly, see `club_registry.py`
+    - so this is inferred STRUCTURALLY: every real regular-season round has
+    every league team playing exactly once, while a real playoff round only
+    involves a shrinking top-N subset. Walking the fixture list backwards
+    round-by-round and stopping at the first round where at least 90% of
+    the league's own teams appear finds the real playoff tail without
+    needing to hardcode each league's own exact bracket format (which also
+    differs year to year - e.g. Premiership dropped quarterfinals after
+    2021-22). Super Rugby Pacific's playoffs are NOT separated out this way
+    (not requested in scope) - this is only used for the 3 leagues this
+    project's own Season-mode transfer system already treats specially.
+
+    Returns `(regular_season_fixtures, playoff_rounds)` - `playoff_rounds`
+    is a list of rounds (each itself a list of fixtures, earliest round
+    first), empty if no real playoff tail was detected (e.g. a league
+    season that hasn't reached its playoffs yet)."""
+    if not fixtures:
+        return [], []
+    team_names = {f.home for f in fixtures} | {f.away for f in fixtures}
+    rounds = _group_fixtures_into_rounds(fixtures)
+
+    playoff_rounds: List[List[RealFixture]] = []
+    i = len(rounds) - 1
+    while i >= 0:
+        teams_in_round = {t for fx in rounds[i] for t in (fx.home, fx.away)}
+        if len(teams_in_round) < 0.9 * len(team_names):
+            playoff_rounds.insert(0, rounds[i])
+            i -= 1
+        else:
+            break
+
+    regular_rounds = rounds[: len(rounds) - len(playoff_rounds)] if playoff_rounds else rounds
+    regular_season = [fx for rnd in regular_rounds for fx in rnd]
+    return regular_season, playoff_rounds
 
 
 def load_real_fixtures(tournament_key: str, season: str) -> List[RealFixture]:
