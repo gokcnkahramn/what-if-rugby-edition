@@ -384,6 +384,51 @@ header, .breadcrumb, .screen {
 .card .card-title, .card .card-desc { position: relative; z-index: 1; }
 .card .card-title { font-weight: 600; margin-bottom: 6px; display: block; }
 .card .card-desc { color: var(--muted); font-size: 0.78rem; display: block; }
+/* Trophy Cabinet: every real year a trophy was won, as a single-row,
+   horizontally scrollable strip inside its own card - several winning
+   years must never stack above/below each other or sit side by side as
+   extra columns (both would break the cabinet's own grid layout), so they
+   scroll left/right WITHIN one card's fixed footprint instead. */
+.trophy-wins {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  width: 100%;
+}
+.trophy-wins-scroller {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+  scrollbar-width: thin;
+}
+.trophy-win-chip {
+  scroll-snap-align: start;
+  flex: 0 0 auto;
+  min-width: 90px;
+  padding: 2px 8px;
+  border-left: 2px solid var(--accent);
+  text-align: left;
+}
+.trophy-win-year { display: block; font-weight: 600; font-size: 0.82rem; }
+.trophy-win-team { display: block; font-size: 0.72rem; }
+.trophy-win-score { display: block; font-size: 0.72rem; color: var(--muted); }
+.trophy-scroll-btn {
+  flex: 0 0 auto;
+  background: var(--panel-2, transparent);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 2px 6px;
+}
+.trophy-scroll-btn:hover { border-color: var(--accent); }
 /* Classic Matches reuses `.card`'s blurred-logo-watermark styling for each
    match's own block (grouped list, not a grid), so it needs plain block
    spacing and left-aligned cursor instead of the grid card's defaults. */

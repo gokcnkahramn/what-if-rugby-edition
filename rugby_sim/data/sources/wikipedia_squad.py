@@ -251,8 +251,28 @@ def parse_current_squad(wikitext: str) -> List[dict]:
             "first": first,
             "last": last,
             "caps": int(caps_m.group(1)) if caps_m else 0,
+            "club": _parse_club_field(line),
         })
     return entries
+
+
+def _parse_club_field(line: str) -> Optional[str]:
+    """Extracts the real current club from a `{{nat rs player|...|club=...}}`
+    line, if present - `club=` is usually a wikilink (`[[Toulon]]` or
+    `[[Rugby Club Toulonnais|Toulon]]`, where only the part after a `|` is
+    the real display name), occasionally plain text, and sometimes missing
+    entirely (not every national-team squad page keeps this column
+    up to date) - `None` in that last case, never guessed."""
+    m = re.search(r"\|club=\s*([^|}\n]+(?:\|[^|}\n]+)?)\}?", line)
+    if not m:
+        return None
+    raw = m.group(1).strip()
+    raw = re.sub(r"^\[\[", "", raw)
+    raw = re.sub(r"\]\]$", "", raw)
+    if "|" in raw:
+        raw = raw.rsplit("|", 1)[-1].strip()
+    raw = raw.strip("[]").strip()
+    return raw or None
 
 
 _CURATED_LEGENDS_BY_NAME = {p.name.strip().lower(): p for p in CURATED_LEGENDS}
@@ -512,5 +532,6 @@ def build_wikipedia_pool(short_code: str, nation: str, season: str = "2026") -> 
             era="'26",
             notes=note,
             data_source=source,
+            club=entry.get("club"),
         ))
     return with_twin_position_duplicates(pool)

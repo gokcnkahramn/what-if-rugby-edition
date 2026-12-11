@@ -45,7 +45,7 @@ from rugby_sim.data.sources.venues import VENUES
 from rugby_sim.engine.match_engine import MatchEngine
 from rugby_sim.models.team import Team
 
-RUNS_PER_FIXTURE = 15  # odd, so the modal-vote tie-break is rare; ~3x calibrate_ratings.py's 11
+RUNS_PER_FIXTURE = 25  # odd, so the modal-vote tie-break is rare (raised from 15 to cut seed noise)
 
 _SCORE_RE = re.compile(r"^(.+?)\s+(\d+)\s*-\s*(\d+)\s+(.+?)(?:\s*\(.*\))?$")
 
@@ -164,6 +164,7 @@ def main() -> None:
             "sim_mean_margin": sim_mean_margin,
             "margin_abs_error": abs(real_margin - sim_mean_margin),
             "draws_in_runs": outcomes.get("draw", 0),
+            "win_rate_for_actual": outcomes.get(actual, 0) / RUNS_PER_FIXTURE,
         })
 
         mark = "OK" if predicted == actual else "MISS"
@@ -178,9 +179,13 @@ def main() -> None:
     total_runs = total * RUNS_PER_FIXTURE
     total_draw_runs = sum(r["draws_in_runs"] for r in per_match_results)
 
+    mc_accuracy = 100 * mean(r["win_rate_for_actual"] for r in per_match_results)
+
     print(f"\n--- Overall ({total}/{len(CLASSIC_MATCHES)} matches successfully simulated, "
           f"{skipped and len(skipped) or 0} skipped) ---")
-    print(f"Modal-winner accuracy: {correct}/{total} ({100 * correct / total:.1f}%)")
+    print(f"Monte Carlo win-rate accuracy (headline): {mc_accuracy:.1f}% "
+          f"(mean, across fixtures, of the model's own run-fraction that backed the real winner)")
+    print(f"Modal-winner accuracy (legacy): {correct}/{total} ({100 * correct / total:.1f}%)")
 
     # Confidence-bucketed accuracy: a fixture decided by a wide run margin
     # is a more confident prediction than one that barely won the vote.

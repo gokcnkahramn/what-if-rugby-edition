@@ -1,0 +1,1930 @@
+﻿# Source: Sport Eden Elo ratings (rugby) — https://sporteden.com/rankings/elo/rugby/download
+# Year: 2025 (month-end ratings) | Type: normal | Retrieved: 2026-12-10
+# Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) — credit "Sport Eden Elo" with a link to https://sporteden.com | Terms: https://sporteden.com/legal/data-use
+date,team_id,team,country,country_code,elo,change
+2025-01-31,764,Wild Knights,Japan,JP,1641,4
+2025-01-31,808,Valladolid RAC,Spain,ES,1618,3
+2025-01-31,466,Leinster,,,1602,7
+2025-01-31,507,Belenenses,Portugal,PT,1602,4
+2025-01-31,478,Petrarca Padova,Italy,IT,1588,4
+2025-01-31,479,Rovigo,Italy,IT,1586,-3
+2025-01-31,759,Suntory Sungoliath,Japan,JP,1571,-1
+2025-01-31,373,Ayr,Scotland,GB-SCT,1568,2
+2025-01-31,512,Direito,Portugal,PT,1564,5
+2025-01-31,291,Ealing Trailfinders,England,GB-ENG,1553,3
+2025-01-31,375,Currie,Scotland,GB-SCT,1547,-4
+2025-01-31,572,El Salvador,Spain,ES,1536,4
+2025-01-31,381,Melrose,Scotland,GB-SCT,1533,-5
+2025-01-31,760,Toshiba Brave Lupus,Japan,JP,1533,1
+2025-01-31,758,Spears Kubota,Japan,JP,1529,3
+2025-01-31,799,Alcobendas,Spain,ES,1526,-5
+2025-01-31,298,Black Lion,,,1525,-15
+2025-01-31,383,Watsonians,Scotland,GB-SCT,1522,-1
+2025-01-31,500,Emilia,Italy,IT,1521,-2
+2025-01-31,265,Merthyr,Wales,GB-WLS,1520,4
+2025-01-31,516,Tecnico,Portugal,PT,1514,-5
+2025-01-31,377,Hawick,Scotland,GB-SCT,1507,-1
+2025-01-31,762,Toyota Verblitz,Japan,JP,1504,-1
+2025-01-31,755,Kobe Steel,Japan,JP,1501,-3
+2025-01-31,269,Pontypridd,Wales,GB-WLS,1500,4
+2025-01-31,380,Marr,Scotland,GB-SCT,1495,-3
+2025-01-31,752,Canon Eagles,Japan,JP,1494,7
+2025-01-31,510,CDUL,Portugal,PT,1490,1
+2025-01-31,278,Llangennech,Wales,GB-WLS,1489,-4
+2025-01-31,276,Cardiff Met University,Wales,GB-WLS,1488,-1
+2025-01-31,282,Ystrad Rhondda,Wales,GB-WLS,1488,-4
+2025-01-31,807,UE Santboiana,Spain,ES,1488,-2
+2025-01-31,275,Brecon,Wales,GB-WLS,1486,-8
+2025-01-31,596,Perigourdin,France,FR,1485,-1
+2025-01-31,707,Heriots 2,Scotland,GB-SCT,1485,5
+2025-01-31,279,Narberth RFC,Wales,GB-WLS,1484,-4
+2025-01-31,763,Urayasu D-Rocks,Japan,JP,1483,-7
+2025-01-31,192,Khvamli Tbilisi,Georgia,GE,1479,2
+2025-01-31,280,Newbridge,Wales,GB-WLS,1478,-7
+2025-01-31,472,Chinnor,England,GB-ENG,1477,-7
+2025-01-31,757,Shizuoka Blue Revs,Japan,JP,1477,2
+2025-01-31,281,Newcastle Emlyn,Wales,GB-WLS,1475,-5
+2025-01-31,289,Coventry R.F.C,England,GB-ENG,1475,-2
+2025-01-31,508,Benfica,Portugal,PT,1475,3
+2025-01-31,514,Stade Toulousain,France,FR,1475,-2
+2025-01-31,559,Stade Rochelais,France,FR,1475,-13
+2025-01-31,598,Stade Langonnais,France,FR,1475,-7
+2025-01-31,800,AMPO Ordizia,Spain,ES,1474,-6
+2025-01-31,595,Ol. Marcquois,France,FR,1470,-4
+2025-01-31,107,Saracens,England,GB-ENG,1468,-14
+2025-01-31,582,Chambery,France,FR,1467,1
+2025-01-31,579,Albi,France,FR,1460,-1
+2025-01-31,756,Mitsubishi Dynaboars,Japan,JP,1457,-3
+2025-01-31,249,Bulls,South Africa,ZA,1454,1
+2025-01-31,468,Stormers,South Africa,ZA,1453,-6
+2025-01-31,189,Bolnisi Kochebi,Georgia,GE,1451,-3
+2025-01-31,103,Leicester Tigers,England,GB-ENG,1450,-3
+2025-01-31,803,Complutense Cisneros,Spain,ES,1450,-5
+2025-01-31,288,Cornish Pirates,England,GB-ENG,1448,-12
+2025-01-31,581,Bressane,France,FR,1448,-2
+2025-01-31,813,Pozuelo,Spain,ES,1448,-1
+2025-01-31,343,Viadana,Italy,IT,1446,-1
+2025-01-31,105,Northampton Saints,England,GB-ENG,1443,-4
+2025-01-31,498,RC Toulonnais,France,FR,1443,2
+2025-01-31,99,Exeter Chiefs,England,GB-ENG,1442,-13
+2025-01-31,465,Glasgow Warriors,,,1440,1
+2025-01-31,499,Colorno,Italy,IT,1437,-1
+2025-01-31,587,Stade Nicois,France,FR,1437,-9
+2025-01-31,751,Black Rams,Japan,JP,1436,-6
+2025-01-31,812,Les Abelles,Spain,ES,1429,-1
+2025-01-31,503,Vicenza,Italy,IT,1428,-10
+2025-01-31,548,Bordeaux Begles,France,FR,1428,7
+2025-01-31,562,US Oyonnax,France,FR,1426,5
+2025-01-31,801,Barcelona,Spain,ES,1426,4
+2025-01-31,101,Gloucester,England,GB-ENG,1423,6
+2025-01-31,588,Suresnes,France,FR,1423,-9
+2025-01-31,102,Harlequins,England,GB-ENG,1421,3
+2025-01-31,110,Bristol,England,GB-ENG,1421,-3
+2025-01-31,513,Sao Miguel,Portugal,PT,1420,3
+2025-01-31,505,AA Coimbra,Portugal,PT,1418,-1
+2025-01-31,167,Clermont,France,FR,1417,-3
+2025-01-31,333,Fiamme Oro,Italy,IT,1417,3
+2025-01-31,714,Provence Rugby,France,FR,1416,1
+2025-01-31,385,Selkirk,Scotland,GB-SCT,1415,5
+2025-01-31,106,Sale Sharks,England,GB-ENG,1414,-6
+2025-01-31,753,Honda HEAT,Japan,JP,1414,-5
+2025-01-31,591,Valence Romans,France,FR,1412,-4
+2025-01-31,277,Cross Keys,Wales,GB-WLS,1411,2
+2025-01-31,469,Ulster,,,1411,-10
+2025-01-31,290,Doncaster,England,GB-ENG,1408,-5
+2025-01-31,257,Sharks,South Africa,ZA,1406,-7
+2025-01-31,558,Grenoble FC,France,FR,1405,1
+2025-01-31,713,Nevers,France,FR,1405,5
+2025-01-31,570,Mont-de-Marsan,France,FR,1403,-4
+2025-01-31,286,Bedford Blues,England,GB-ENG,1402,4
+2025-01-31,552,Lyon,France,FR,1402,2
+2025-01-31,568,Racing 92,France,FR,1401,-6
+2025-01-31,585,Narbonne,France,FR,1401,1
+2025-01-31,561,Montpellier,France,FR,1400,8
+2025-01-31,592,Carcassonne,France,FR,1399,4
+2025-01-31,556,Castres Olympique,France,FR,1398,15
+2025-01-31,114,Cambridge,England,GB-ENG,1396,-7
+2025-01-31,709,Musselburgh,Scotland,GB-SCT,1395,-5
+2025-01-31,590,US Dax,France,FR,1393,-5
+2025-01-31,712,Colomiers,France,FR,1392,7
+2025-01-31,574,Vannes,France,FR,1391,-15
+2025-01-31,376,Glasgow Hawks,Scotland,GB-SCT,1390,-1
+2025-01-31,589,Tarbes Pyrenees,France,FR,1388,-5
+2025-01-31,273,Bargoed,Wales,GB-WLS,1387,9
+2025-01-31,597,Rouen Normandie,France,FR,1386,5
+2025-01-31,711,Beziers,France,FR,1386,1
+2025-01-31,250,Cheetahs,South Africa,ZA,1385,-4
+2025-01-31,515,Montemor,Portugal,PT,1383,-6
+2025-01-31,600,Angouleme,France,FR,1383,1
+2025-01-31,252,Lions,South Africa,ZA,1382,-10
+2025-01-31,511,CDUP,Portugal,PT,1382,-5
+2025-01-31,98,Bath,England,GB-ENG,1377,3
+2025-01-31,546,Aviron Bayonnais,France,FR,1377,6
+2025-01-31,285,Ampthill,England,GB-ENG,1371,1
+2025-01-31,593,Massy,France,FR,1368,8
+2025-01-31,501,Rugby Lyons,Italy,IT,1367,-3
+2025-01-31,567,Montauban,France,FR,1366,3
+2025-01-31,710,Aurillac,France,FR,1366,-3
+2025-01-31,287,Caldy,England,GB-ENG,1364,4
+2025-01-31,461,Benetton,,,1357,-4
+2025-01-31,464,Edinburgh Academical,Scotland,GB-SCT,1357,6
+2025-01-31,553,Stade Francais Paris,France,FR,1352,-4
+2025-01-31,571,CS Bourgoin-Jallieu,France,FR,1350,-1
+2025-01-31,547,Biarritz Olympique,France,FR,1348,-8
+2025-01-31,117,Connacht Eagles,,,1347,4
+2025-01-31,335,Mogliano,Italy,IT,1343,-2
+2025-01-31,550,CA Brive,France,FR,1340,-7
+2025-01-31,121,Ospreys PS,,,1334,12
+2025-01-31,554,USA Perpignan,France,FR,1331,5
+2025-01-31,557,Section Paloise,France,FR,1330,-5
+2025-01-31,295,Nottingham,England,GB-ENG,1307,1
+2025-01-31,462,Cardiff Rugby,,,1295,-17
+2025-01-31,100,Falcons,England,GB-ENG,1291,-14
+2025-01-31,266,Neath,Wales,GB-WLS,1289,2
+2025-01-31,122,Scarlets PS,,,1287,9
+2025-01-31,545,Agen,France,FR,1285,-2
+2025-01-31,294,London Scottish,England,GB-ENG,1264,5
+2025-01-31,334,Lazio,Italy,IT,1236,4
+2025-01-31,463,Dragons,,,1114,-10
+2025-01-31,470,Zebre,,,1060,5
+2025-02-28,764,Wild Knights,Japan,JP,1644,3
+2025-02-28,808,Valladolid RAC,Spain,ES,1620,2
+2025-02-28,466,Leinster,,,1604,2
+2025-02-28,479,Rovigo,Italy,IT,1588,2
+2025-02-28,478,Petrarca Padova,Italy,IT,1585,-3
+2025-02-28,373,Ayr,Scotland,GB-SCT,1573,5
+2025-02-28,759,Suntory Sungoliath,Japan,JP,1573,2
+2025-02-28,89,Ricany,Czechia,CZ,1558,1
+2025-02-28,825,Crusaders,United States of America,US,1558,-2
+2025-02-28,175,Section Paloise 7s,France,FR,1552,3
+2025-02-28,291,Ealing Trailfinders,England,GB-ENG,1551,-2
+2025-02-28,91,Sparta,Czechia,CZ,1547,-3
+2025-02-28,92,Tatra Smichov,Czechia,CZ,1547,3
+2025-02-28,375,Currie,Scotland,GB-SCT,1546,-1
+2025-02-28,396,New England Free Jacks,United Kingdom,GB,1544,2
+2025-02-28,760,Toshiba Brave Lupus,Japan,JP,1540,7
+2025-02-28,572,El Salvador,Spain,ES,1539,3
+2025-02-28,168,French Barbarians 7s,France,FR,1538,13
+2025-02-28,251,Chiefs,South Africa,ZA,1536,4
+2025-02-28,758,Spears Kubota,Japan,JP,1536,7
+2025-02-28,802,Burgos,Spain,ES,1535,3
+2025-02-28,188,Batumi,Georgia,GE,1530,-2
+2025-02-28,193,Lelo Tbilisi,Georgia,GE,1530,2
+2025-02-28,383,Watsonians,Scotland,GB-SCT,1529,7
+2025-02-28,799,Alcobendas,Spain,ES,1529,3
+2025-02-28,641,Pampas XV,South Africa,ZA,1527,2
+2025-02-28,265,Merthyr,Wales,GB-WLS,1524,4
+2025-02-28,381,Melrose,Scotland,GB-SCT,1524,-9
+2025-02-28,500,Emilia,Italy,IT,1524,3
+2025-02-28,642,Penarol,South Africa,ZA,1522,1
+2025-02-28,391,San Diego Legion,United States of America,US,1519,4
+2025-02-28,640,Dogos XV,South Africa,ZA,1519,-4
+2025-02-28,164,Bordeaux Begles 7s,France,FR,1518,2
+2025-02-28,88,Praga,Czechia,CZ,1507,-2
+2025-02-28,269,Pontypridd,Wales,GB-WLS,1505,5
+2025-02-28,84,Blues,Canada,CA,1504,-6
+2025-02-28,392,Seattle Seawolves,United States of America,US,1502,-2
+2025-02-28,645,Tarucas,South Africa,ZA,1501,
+2025-02-28,755,Kobe Steel,Japan,JP,1499,-2
+2025-02-28,180,Vannes 7s,France,FR,1494,-6
+2025-02-28,185,Ares Kutaisi,Georgia,GE,1494,3
+2025-02-28,191,Kharebi Rustavi,Georgia,GE,1493,4
+2025-02-28,762,Toyota Verblitz,Japan,JP,1493,-11
+2025-02-28,858,Brumbies,,,1493,-2
+2025-02-28,380,Marr,Scotland,GB-SCT,1492,-3
+2025-02-28,752,Canon Eagles,Japan,JP,1489,-5
+2025-02-28,809,Ciencias Sevilla,Spain,ES,1489,-4
+2025-02-28,173,Racing 92 7s,France,FR,1488,-7
+2025-02-28,275,Brecon,Wales,GB-WLS,1488,2
+2025-02-28,278,Llangennech,Wales,GB-WLS,1488,-1
+2025-02-28,93,Vyskov,Czechia,CZ,1487,-3
+2025-02-28,282,Ystrad Rhondda,Wales,GB-WLS,1486,-2
+2025-02-28,280,Newbridge,Wales,GB-WLS,1482,4
+2025-02-28,405,Miami Sharks,United States of America,US,1482,-1
+2025-02-28,596,Perigourdin,France,FR,1481,-4
+2025-02-28,198,Tao,Georgia,GE,1479,-8
+2025-02-28,514,Stade Toulousain,France,FR,1478,3
+2025-02-28,763,Urayasu D-Rocks,Japan,JP,1478,-5
+2025-02-28,192,Khvamli Tbilisi,Georgia,GE,1477,-2
+2025-02-28,279,Narberth RFC,Wales,GB-WLS,1476,-8
+2025-02-28,404,Los Angeles,United States of America,US,1474,-6
+2025-02-28,274,Bonymaen,Wales,GB-WLS,1472,-6
+2025-02-28,708,Kelso,Scotland,GB-SCT,1472,2
+2025-02-28,598,Stade Langonnais,France,FR,1471,-4
+2025-02-28,107,Saracens,England,GB-ENG,1469,1
+2025-02-28,402,Chicago Hounds,United States of America,US,1468,-1
+2025-02-28,559,Stade Rochelais,France,FR,1468,-7
+2025-02-28,800,AMPO Ordizia,Spain,ES,1468,-6
+2025-02-28,177,Stade Toulousain 7s,France,FR,1467,-13
+2025-02-28,281,Newcastle Emlyn,Wales,GB-WLS,1467,-8
+2025-02-28,595,Ol. Marcquois,France,FR,1465,-5
+2025-02-28,289,Coventry R.F.C,England,GB-ENG,1464,-11
+2025-02-28,467,Munster,,,1464,-6
+2025-02-28,582,Chambery,France,FR,1464,-3
+2025-02-28,397,Old Glory DC,United States of America,US,1463,3
+2025-02-28,579,Albi,France,FR,1463,3
+2025-02-28,103,Leicester Tigers,England,GB-ENG,1461,11
+2025-02-28,249,Bulls,South Africa,ZA,1455,1
+2025-02-28,172,Montpellier 7s,France,FR,1453,6
+2025-02-28,756,Mitsubishi Dynaboars,Japan,JP,1452,-5
+2025-02-28,394,Utah Warriors,United States of America,US,1450,3
+2025-02-28,401,Anthem RC,United States of America,US,1450,-5
+2025-02-28,343,Viadana,Italy,IT,1449,3
+2025-02-28,189,Bolnisi Kochebi,Georgia,GE,1446,-5
+2025-02-28,288,Cornish Pirates,England,GB-ENG,1446,-2
+2025-02-28,498,RC Toulonnais,France,FR,1446,3
+2025-02-28,105,Northampton Saints,England,GB-ENG,1445,2
+2025-02-28,813,Pozuelo,Spain,ES,1444,-4
+2025-02-28,99,Exeter Chiefs,England,GB-ENG,1443,1
+2025-02-28,465,Glasgow Warriors,,,1441,1
+2025-02-28,468,Stormers,South Africa,ZA,1441,-12
+2025-02-28,581,Bressane,France,FR,1441,-7
+2025-02-28,27,Western Force,Australia,AU,1439,5
+2025-02-28,821,Highlanders,,,1438,1
+2025-02-28,190,Kazbegi,Georgia,GE,1437,-1
+2025-02-28,499,Colorno,Italy,IT,1436,-1
+2025-02-28,751,Black Rams,Japan,JP,1431,-5
+2025-02-28,548,Bordeaux Begles,France,FR,1427,-1
+2025-02-28,801,Barcelona,Spain,ES,1427,1
+2025-02-28,639,Cobras,South Africa,ZA,1425,-5
+2025-02-28,812,Les Abelles,Spain,ES,1425,-4
+2025-02-28,110,Bristol,England,GB-ENG,1423,2
+2025-02-28,503,Vicenza,Italy,IT,1423,-5
+2025-02-28,587,Stade Nicois,France,FR,1423,-14
+2025-02-28,588,Suresnes,France,FR,1421,-2
+2025-02-28,101,Gloucester,England,GB-ENG,1419,-4
+2025-02-28,714,Provence Rugby,France,FR,1419,3
+2025-02-28,102,Harlequins,England,GB-ENG,1418,-3
+2025-02-28,385,Selkirk,Scotland,GB-SCT,1417,2
+2025-02-28,562,US Oyonnax,France,FR,1415,-11
+2025-02-28,859,Moana Pasifika,,,1414,-8
+2025-02-28,106,Sale Sharks,England,GB-ENG,1413,-1
+2025-02-28,558,Grenoble FC,France,FR,1413,8
+2025-02-28,167,Clermont,France,FR,1412,-5
+2025-02-28,257,Sharks,South Africa,ZA,1412,6
+2025-02-28,277,Cross Keys,Wales,GB-WLS,1409,-2
+2025-02-28,591,Valence Romans,France,FR,1409,-3
+2025-02-28,585,Narbonne,France,FR,1406,5
+2025-02-28,286,Bedford Blues,England,GB-ENG,1405,3
+2025-02-28,469,Ulster,,,1405,-6
+2025-02-28,713,Nevers,France,FR,1404,-1
+2025-02-28,842,Reds,,,1404,2
+2025-02-28,552,Lyon,France,FR,1401,-1
+2025-02-28,570,Mont-de-Marsan,France,FR,1401,-2
+2025-02-28,556,Castres Olympique,France,FR,1400,2
+2025-02-28,592,Carcassonne,France,FR,1398,-1
+2025-02-28,860,Waratahs,,,1398,4
+2025-02-28,574,Vannes,France,FR,1396,5
+2025-02-28,561,Montpellier,France,FR,1394,-6
+2025-02-28,712,Colomiers,France,FR,1390,-2
+2025-02-28,273,Bargoed,Wales,GB-WLS,1388,1
+2025-02-28,376,Glasgow Hawks,Scotland,GB-SCT,1388,-2
+2025-02-28,709,Musselburgh,Scotland,GB-SCT,1386,-9
+2025-02-28,711,Beziers,France,FR,1385,-1
+2025-02-28,98,Bath,England,GB-ENG,1384,7
+2025-02-28,590,US Dax,France,FR,1384,-9
+2025-02-28,600,Angouleme,France,FR,1382,-1
+2025-02-28,90,Slavia,Czechia,CZ,1381,3
+2025-02-28,804,CR La Vila,Spain,ES,1378,-1
+2025-02-28,593,Massy,France,FR,1376,8
+2025-02-28,567,Montauban,France,FR,1374,8
+2025-02-28,501,Rugby Lyons,Italy,IT,1368,1
+2025-02-28,461,Benetton,,,1361,4
+2025-02-28,285,Ampthill,England,GB-ENG,1354,-17
+2025-02-28,117,Connacht Eagles,,,1350,3
+2025-02-28,292,Hartpury University,England,GB-ENG,1350,-8
+2025-02-28,464,Edinburgh Academical,Scotland,GB-SCT,1349,-8
+2025-02-28,287,Caldy,England,GB-ENG,1348,-16
+2025-02-28,571,CS Bourgoin-Jallieu,France,FR,1348,-2
+2025-02-28,550,CA Brive,France,FR,1344,4
+2025-02-28,547,Biarritz Olympique,France,FR,1343,-5
+2025-02-28,335,Mogliano,Italy,IT,1339,-4
+2025-02-28,121,Ospreys PS,,,1331,-3
+2025-02-28,554,USA Perpignan,France,FR,1328,-3
+2025-02-28,100,Falcons,England,GB-ENG,1304,13
+2025-02-28,295,Nottingham,England,GB-ENG,1297,-10
+2025-02-28,266,Neath,Wales,GB-WLS,1291,2
+2025-02-28,462,Cardiff Rugby,,,1291,-4
+2025-02-28,545,Agen,France,FR,1287,2
+2025-02-28,122,Scarlets PS,,,1284,-3
+2025-02-28,294,London Scottish,England,GB-ENG,1255,-9
+2025-02-28,334,Lazio,Italy,IT,1234,-2
+2025-02-28,463,Dragons,,,1106,-8
+2025-02-28,470,Zebre,,,1072,12
+2025-03-31,764,Wild Knights,Japan,JP,1639,-5
+2025-03-31,808,Valladolid RAC,Spain,ES,1621,1
+2025-03-31,507,Belenenses,Portugal,PT,1605,3
+2025-03-31,723,Hannover 78,Germany,DE,1605,1
+2025-03-31,466,Leinster,,,1601,-3
+2025-03-31,479,Rovigo,Italy,IT,1592,4
+2025-03-31,373,Ayr,Scotland,GB-SCT,1578,5
+2025-03-31,478,Petrarca Padova,Italy,IT,1573,-12
+2025-03-31,564,CSM Baia Mare,Romania,RO,1572,2
+2025-03-31,350,Gooi,Netherlands,NL,1568,-1
+2025-03-31,512,Direito,Portugal,PT,1563,-1
+2025-03-31,759,Suntory Sungoliath,Japan,JP,1563,-10
+2025-03-31,783,Ogniwo Sopot,Poland,PL,1560,1
+2025-03-31,89,Ricany,Czechia,CZ,1557,-1
+2025-03-31,784,Orkan Sochaczew,Poland,PL,1557,-3
+2025-03-31,375,Currie,Scotland,GB-SCT,1553,7
+2025-03-31,92,Tatra Smichov,Czechia,CZ,1552,5
+2025-03-31,184,AIA Kutaisi,Georgia,GE,1547,1
+2025-03-31,509,Cascais,Portugal,PT,1547,-2
+2025-03-31,760,Toshiba Brave Lupus,Japan,JP,1547,7
+2025-03-31,291,Ealing Trailfinders,England,GB-ENG,1546,-5
+2025-03-31,506,Agronomia,Portugal,PT,1543,2
+2025-03-31,802,Burgos,Spain,ES,1542,7
+2025-03-31,91,Sparta,Czechia,CZ,1540,-7
+2025-03-31,251,Chiefs,South Africa,ZA,1539,3
+2025-03-31,396,New England Free Jacks,United Kingdom,GB,1538,-6
+2025-03-31,758,Spears Kubota,Japan,JP,1538,2
+2025-03-31,349,Eemland,Netherlands,NL,1537,5
+2025-03-31,188,Batumi,Georgia,GE,1535,5
+2025-03-31,361,RRC,Netherlands,NL,1535,7
+2025-03-31,641,Pampas XV,South Africa,ZA,1533,6
+2025-03-31,572,El Salvador,Spain,ES,1531,-8
+2025-03-31,265,Merthyr,Wales,GB-WLS,1529,5
+2025-03-31,356,LRC DIOK,Netherlands,NL,1529,3
+2025-03-31,621,Steaua Bucuresti,Romania,RO,1529,-3
+2025-03-31,383,Watsonians,Scotland,GB-SCT,1528,-1
+2025-03-31,799,Alcobendas,Spain,ES,1528,-1
+2025-03-31,642,Penarol,South Africa,ZA,1526,4
+2025-03-31,381,Melrose,Scotland,GB-SCT,1525,1
+2025-03-31,193,Lelo Tbilisi,Georgia,GE,1524,-6
+2025-03-31,352,Haagse,Netherlands,NL,1524,7
+2025-03-31,391,San Diego Legion,United States of America,US,1522,3
+2025-03-31,717,Berliner,Germany,DE,1522,2
+2025-03-31,500,Emilia,Italy,IT,1518,-6
+2025-03-31,640,Dogos XV,South Africa,ZA,1514,-5
+2025-03-31,720,Germania List,Germany,DE,1514,1
+2025-03-31,516,Tecnico,Portugal,PT,1513,-1
+2025-03-31,755,Kobe Steel,Japan,JP,1503,4
+2025-03-31,377,Hawick,Scotland,GB-SCT,1501,-6
+2025-03-31,88,Praga,Czechia,CZ,1500,-7
+2025-03-31,84,Blues,Canada,CA,1498,-6
+2025-03-31,348,Dukes,Netherlands,NL,1497,-3
+2025-03-31,185,Ares Kutaisi,Georgia,GE,1496,2
+2025-03-31,269,Pontypridd,Wales,GB-WLS,1496,-9
+2025-03-31,392,Seattle Seawolves,United States of America,US,1496,-6
+2025-03-31,644,Yacare XV,South Africa,ZA,1496,2
+2025-03-31,726,Leipzig,Germany,DE,1496,2
+2025-03-31,645,Tarucas,South Africa,ZA,1495,-6
+2025-03-31,275,Brecon,Wales,GB-WLS,1494,6
+2025-03-31,762,Toyota Verblitz,Japan,JP,1491,-2
+2025-03-31,766,Hurricanes,Japan,JP,1491,-3
+2025-03-31,380,Marr,Scotland,GB-SCT,1490,-2
+2025-03-31,707,Heriots 2,Scotland,GB-SCT,1490,5
+2025-03-31,353,Haarlem,Netherlands,NL,1489,-3
+2025-03-31,191,Kharebi Rustavi,Georgia,GE,1488,-5
+2025-03-31,282,Ystrad Rhondda,Wales,GB-WLS,1487,1
+2025-03-31,780,Budowlani Lublin,Poland,PL,1487,1
+2025-03-31,809,Ciencias Sevilla,Spain,ES,1487,-2
+2025-03-31,807,UE Santboiana,Spain,ES,1486,-2
+2025-03-31,93,Vyskov,Czechia,CZ,1485,-2
+2025-03-31,115,Oxford,England,GB-ENG,1485,-8
+2025-03-31,510,CDUL,Portugal,PT,1485,-5
+2025-03-31,596,Perigourdin,France,FR,1485,4
+2025-03-31,643,Selknam,South Africa,ZA,1485,-1
+2025-03-31,278,Llangennech,Wales,GB-WLS,1483,-5
+2025-03-31,752,Canon Eagles,Japan,JP,1483,-6
+2025-03-31,757,Shizuoka Blue Revs,Japan,JP,1481,4
+2025-03-31,280,Newbridge,Wales,GB-WLS,1480,-2
+2025-03-31,192,Khvamli Tbilisi,Georgia,GE,1478,1
+2025-03-31,404,Los Angeles,United States of America,US,1478,4
+2025-03-31,402,Chicago Hounds,United States of America,US,1477,9
+2025-03-31,634,Rapid Bucuresti,Romania,RO,1477,1
+2025-03-31,198,Tao,Georgia,GE,1476,-3
+2025-03-31,405,Miami Sharks,United States of America,US,1476,-6
+2025-03-31,472,Chinnor,England,GB-ENG,1476,-1
+2025-03-31,514,Stade Toulousain,France,FR,1476,-2
+2025-03-31,718,BSV 1892,Germany,DE,1476,-3
+2025-03-31,366,Hoek van Holland,Netherlands,NL,1475,-7
+2025-03-31,508,Benfica,Portugal,PT,1474,-1
+2025-03-31,763,Urayasu D-Rocks,Japan,JP,1472,-6
+2025-03-31,279,Narberth RFC,Wales,GB-WLS,1470,-6
+2025-03-31,388,Houston SaberCats,United States of America,US,1470,8
+2025-03-31,708,Kelso,Scotland,GB-SCT,1470,-2
+2025-03-31,364,AAC,Netherlands,NL,1469,-8
+2025-03-31,778,Bialystok,Poland,PL,1469,-8
+2025-03-31,274,Bonymaen,Wales,GB-WLS,1468,-4
+2025-03-31,289,Coventry R.F.C,England,GB-ENG,1468,4
+2025-03-31,107,Saracens,England,GB-ENG,1467,-2
+2025-03-31,582,Chambery,France,FR,1467,3
+2025-03-31,800,AMPO Ordizia,Spain,ES,1467,-1
+2025-03-31,390,NOLA Gold,United States of America,US,1466,-11
+2025-03-31,731,RK 03 Berlin,Germany,DE,1465,-6
+2025-03-31,785,Pogon Awenta Siedlce,Poland,PL,1465,5
+2025-03-31,281,Newcastle Emlyn,Wales,GB-WLS,1463,-4
+2025-03-31,467,Munster,,,1462,-2
+2025-03-31,595,Ol. Marcquois,France,FR,1462,-3
+2025-03-31,559,Stade Rochelais,France,FR,1461,-7
+2025-03-31,598,Stade Langonnais,France,FR,1461,-10
+2025-03-31,103,Leicester Tigers,England,GB-ENG,1460,-1
+2025-03-31,397,Old Glory DC,United States of America,US,1460,-3
+2025-03-31,347,Castricumse,Netherlands,NL,1459,-3
+2025-03-31,756,Mitsubishi Dynaboars,Japan,JP,1453,1
+2025-03-31,394,Utah Warriors,United States of America,US,1452,2
+2025-03-31,803,Complutense Cisneros,Spain,ES,1452,2
+2025-03-31,189,Bolnisi Kochebi,Georgia,GE,1448,2
+2025-03-31,779,Budowlani Lodz,Poland,PL,1448,-1
+2025-03-31,781,Juvenia Krakow,Poland,PL,1448,1
+2025-03-31,343,Viadana,Italy,IT,1446,-3
+2025-03-31,724,Heidelberger,Germany,DE,1446,2
+2025-03-31,776,Arka Gdynia,Poland,PL,1446,5
+2025-03-31,725,Koln,Germany,DE,1445,-3
+2025-03-31,288,Cornish Pirates,England,GB-ENG,1444,-2
+2025-03-31,468,Stormers,South Africa,ZA,1443,2
+2025-03-31,99,Exeter Chiefs,England,GB-ENG,1442,-1
+2025-03-31,499,Colorno,Italy,IT,1442,6
+2025-03-31,782,Lechia Gdansk,Poland,PL,1442,-5
+2025-03-31,813,Pozuelo,Spain,ES,1442,-2
+2025-03-31,498,RC Toulonnais,France,FR,1441,-5
+2025-03-31,401,Anthem RC,United States of America,US,1440,-10
+2025-03-31,465,Glasgow Warriors,,,1440,-1
+2025-03-31,581,Bressane,France,FR,1437,-4
+2025-03-31,105,Northampton Saints,England,GB-ENG,1434,-11
+2025-03-31,365,BRC,Netherlands,NL,1432,-8
+2025-03-31,751,Black Rams,Japan,JP,1432,1
+2025-03-31,801,Barcelona,Spain,ES,1431,4
+2025-03-31,27,Western Force,Australia,AU,1430,-9
+2025-03-31,190,Kazbegi,Georgia,GE,1430,-7
+2025-03-31,821,Highlanders,,,1430,-8
+2025-03-31,358,Oisterwijk,Netherlands,NL,1428,-2
+2025-03-31,548,Bordeaux Begles,France,FR,1428,1
+2025-03-31,333,Fiamme Oro,Italy,IT,1427,10
+2025-03-31,110,Bristol,England,GB-ENG,1422,-1
+2025-03-31,513,Sao Miguel,Portugal,PT,1421,1
+2025-03-31,587,Stade Nicois,France,FR,1421,-2
+2025-03-31,101,Gloucester,England,GB-ENG,1418,-1
+2025-03-31,622,Universitatea Cluj,Romania,RO,1418,-2
+2025-03-31,639,Cobras,South Africa,ZA,1418,-7
+2025-03-31,714,Provence Rugby,France,FR,1418,-1
+2025-03-31,859,Moana Pasifika,,,1418,4
+2025-03-31,812,Les Abelles,Spain,ES,1416,-9
+2025-03-31,186,Armia Tbilisi,Georgia,GE,1415,-2
+2025-03-31,503,Vicenza,Italy,IT,1415,-8
+2025-03-31,588,Suresnes,France,FR,1415,-6
+2025-03-31,385,Selkirk,Scotland,GB-SCT,1414,-3
+2025-03-31,562,US Oyonnax,France,FR,1414,-1
+2025-03-31,469,Ulster,,,1413,8
+2025-03-31,591,Valence Romans,France,FR,1413,4
+2025-03-31,842,Reds,,,1413,9
+2025-03-31,106,Sale Sharks,England,GB-ENG,1412,-1
+2025-03-31,290,Doncaster,England,GB-ENG,1412,4
+2025-03-31,167,Clermont,France,FR,1408,-4
+2025-03-31,257,Sharks,South Africa,ZA,1407,-5
+2025-03-31,558,Grenoble FC,France,FR,1407,-6
+2025-03-31,753,Honda HEAT,Japan,JP,1405,-9
+2025-03-31,277,Cross Keys,Wales,GB-WLS,1404,-5
+2025-03-31,286,Bedford Blues,England,GB-ENG,1404,-1
+2025-03-31,585,Narbonne,France,FR,1404,-2
+2025-03-31,713,Nevers,France,FR,1403,-1
+2025-03-31,552,Lyon,France,FR,1402,1
+2025-03-31,568,Racing 92,France,FR,1402,1
+2025-03-31,592,Carcassonne,France,FR,1400,2
+2025-03-31,556,Castres Olympique,France,FR,1399,-1
+2025-03-31,98,Bath,England,GB-ENG,1398,14
+2025-03-31,114,Cambridge,England,GB-ENG,1397,1
+2025-03-31,561,Montpellier,France,FR,1395,1
+2025-03-31,570,Mont-de-Marsan,France,FR,1395,-6
+2025-03-31,733,St. Pauli,Germany,DE,1395,-2
+2025-03-31,574,Vannes,France,FR,1391,-5
+2025-03-31,273,Bargoed,Wales,GB-WLS,1390,2
+2025-03-31,600,Angouleme,France,FR,1387,5
+2025-03-31,90,Slavia,Czechia,CZ,1386,5
+2025-03-31,589,Tarbes Pyrenees,France,FR,1386,-2
+2025-03-31,711,Beziers,France,FR,1384,-1
+2025-03-31,590,US Dax,France,FR,1383,-1
+2025-03-31,597,Rouen Normandie,France,FR,1383,-3
+2025-03-31,376,Glasgow Hawks,Scotland,GB-SCT,1380,-8
+2025-03-31,709,Musselburgh,Scotland,GB-SCT,1380,-6
+2025-03-31,515,Montemor,Portugal,PT,1379,-4
+2025-03-31,546,Aviron Bayonnais,France,FR,1378,1
+2025-03-31,593,Massy,France,FR,1378,2
+2025-03-31,804,CR La Vila,Spain,ES,1374,-4
+2025-03-31,252,Lions,South Africa,ZA,1371,-11
+2025-03-31,567,Montauban,France,FR,1369,-5
+2025-03-31,461,Benetton,,,1362,1
+2025-03-31,501,Rugby Lyons,Italy,IT,1360,-8
+2025-03-31,292,Hartpury University,England,GB-ENG,1358,8
+2025-03-31,553,Stade Francais Paris,France,FR,1355,3
+2025-03-31,335,Mogliano,Italy,IT,1349,10
+2025-03-31,550,CA Brive,France,FR,1349,5
+2025-03-31,117,Connacht Eagles,,,1344,-6
+2025-03-31,464,Edinburgh Academical,Scotland,GB-SCT,1344,-5
+2025-03-31,287,Caldy,England,GB-ENG,1343,-5
+2025-03-31,121,Ospreys PS,,,1336,5
+2025-03-31,557,Section Paloise,France,FR,1333,3
+2025-03-31,554,USA Perpignan,France,FR,1323,-5
+2025-03-31,266,Neath,Wales,GB-WLS,1301,10
+2025-03-31,100,Falcons,England,GB-ENG,1295,-9
+2025-03-31,295,Nottingham,England,GB-ENG,1294,-3
+2025-03-31,545,Agen,France,FR,1288,1
+2025-03-31,122,Scarlets PS,,,1281,-3
+2025-03-31,294,London Scottish,England,GB-ENG,1252,-3
+2025-03-31,334,Lazio,Italy,IT,1226,-8
+2025-03-31,463,Dragons,,,1102,-4
+2025-03-31,470,Zebre,,,1070,-2
+2025-04-30,764,Wild Knights,Japan,JP,1642,3
+2025-04-30,808,Valladolid RAC,Spain,ES,1619,-2
+2025-04-30,719,Frankfurt,Germany,DE,1609,1
+2025-04-30,723,Hannover 78,Germany,DE,1608,3
+2025-04-30,507,Belenenses,Portugal,PT,1604,-1
+2025-04-30,466,Leinster,,,1598,-3
+2025-04-30,373,Ayr,Scotland,GB-SCT,1581,3
+2025-04-30,478,Petrarca Padova,Italy,IT,1576,3
+2025-04-30,564,CSM Baia Mare,Romania,RO,1573,1
+2025-04-30,350,Gooi,Netherlands,NL,1565,-3
+2025-04-30,825,Crusaders,United States of America,US,1565,7
+2025-04-30,783,Ogniwo Sopot,Poland,PL,1561,1
+2025-04-30,92,Tatra Smichov,Czechia,CZ,1559,7
+2025-04-30,784,Orkan Sochaczew,Poland,PL,1558,1
+2025-04-30,509,Cascais,Portugal,PT,1554,7
+2025-04-30,184,AIA Kutaisi,Georgia,GE,1551,4
+2025-04-30,12,SIC,Argentina,AR,1550,1
+2025-04-30,89,Ricany,Czechia,CZ,1549,-8
+2025-04-30,8,Newman,Argentina,AR,1547,-11
+2025-04-30,506,Agronomia,Portugal,PT,1547,4
+2025-04-30,291,Ealing Trailfinders,England,GB-ENG,1544,-2
+2025-04-30,396,New England Free Jacks,United Kingdom,GB,1544,6
+2025-04-30,722,Handschuhsheim,Germany,DE,1543,3
+2025-04-30,758,Spears Kubota,Japan,JP,1543,5
+2025-04-30,91,Sparta,Czechia,CZ,1541,1
+2025-04-30,361,RRC,Netherlands,NL,1541,6
+2025-04-30,802,Burgos,Spain,ES,1541,-1
+2025-04-30,265,Merthyr,Wales,GB-WLS,1536,7
+2025-04-30,572,El Salvador,Spain,ES,1535,4
+2025-04-30,33,Northern S.,Australia,AU,1534,-2
+2025-04-30,349,Eemland,Netherlands,NL,1534,-3
+2025-04-30,730,Neuenheim,Germany,DE,1533,3
+2025-04-30,799,Alcobendas,Spain,ES,1532,4
+2025-04-30,1,Alumni,Argentina,AR,1531,1
+2025-04-30,621,Steaua Bucuresti,Romania,RO,1531,2
+2025-04-30,352,Haagse,Netherlands,NL,1530,6
+2025-04-30,642,Penarol,South Africa,ZA,1527,1
+2025-04-30,36,Sydney Uni,Australia,AU,1525,2
+2025-04-30,6,Hindu,Argentina,AR,1523,-5
+2025-04-30,193,Lelo Tbilisi,Georgia,GE,1522,-2
+2025-04-30,640,Dogos XV,South Africa,ZA,1521,7
+2025-04-30,2,Belgrano,Argentina,AR,1517,7
+2025-04-30,391,San Diego Legion,United States of America,US,1515,-7
+2025-04-30,500,Emilia,Italy,IT,1515,-3
+2025-04-30,619,Dinamo Bucuresti,Romania,RO,1509,8
+2025-04-30,516,Tecnico,Portugal,PT,1508,-5
+2025-04-30,29,Eastwood,Australia,AU,1507,-3
+2025-04-30,480,SCM Timisoara,Romania,RO,1504,-1
+2025-04-30,34,Randwick,Australia,AU,1501,-1
+2025-04-30,348,Dukes,Netherlands,NL,1500,3
+2025-04-30,269,Pontypridd,Wales,GB-WLS,1498,2
+2025-04-30,377,Hawick,Scotland,GB-SCT,1498,-3
+2025-04-30,84,Blues,Canada,CA,1496,-2
+2025-04-30,88,Praga,Czechia,CZ,1496,-4
+2025-04-30,644,Yacare XV,South Africa,ZA,1495,-1
+2025-04-30,5,CUBA,Argentina,AR,1494,-7
+2025-04-30,392,Seattle Seawolves,United States of America,US,1494,-2
+2025-04-30,858,Brumbies,,,1494,1
+2025-04-30,37,Warringah,Australia,AU,1490,2
+2025-04-30,185,Ares Kutaisi,Georgia,GE,1490,-6
+2025-04-30,191,Kharebi Rustavi,Georgia,GE,1490,2
+2025-04-30,353,Haarlem,Netherlands,NL,1490,1
+2025-04-30,645,Tarucas,South Africa,ZA,1490,-5
+2025-04-30,380,Marr,Scotland,GB-SCT,1489,-1
+2025-04-30,766,Hurricanes,Japan,JP,1489,-2
+2025-04-30,757,Shizuoka Blue Revs,Japan,JP,1488,7
+2025-04-30,275,Brecon,Wales,GB-WLS,1487,-7
+2025-04-30,707,Heriots 2,Scotland,GB-SCT,1487,-3
+2025-04-30,278,Llangennech,Wales,GB-WLS,1486,3
+2025-04-30,282,Ystrad Rhondda,Wales,GB-WLS,1485,-2
+2025-04-30,780,Budowlani Lublin,Poland,PL,1485,-2
+2025-04-30,32,Manly,Australia,AU,1484,-12
+2025-04-30,596,Perigourdin,France,FR,1484,-1
+2025-04-30,762,Toyota Verblitz,Japan,JP,1484,-7
+2025-04-30,807,UE Santboiana,Spain,ES,1484,-2
+2025-04-30,93,Vyskov,Czechia,CZ,1483,-2
+2025-04-30,514,Stade Toulousain,France,FR,1483,7
+2025-04-30,643,Selknam,South Africa,ZA,1483,-2
+2025-04-30,510,CDUL,Portugal,PT,1482,-3
+2025-04-30,752,Canon Eagles,Japan,JP,1480,-3
+2025-04-30,405,Miami Sharks,United States of America,US,1479,3
+2025-04-30,809,Ciencias Sevilla,Spain,ES,1479,-8
+2025-04-30,198,Tao,Georgia,GE,1478,2
+2025-04-30,276,Cardiff Met University,Wales,GB-WLS,1476,-12
+2025-04-30,366,Hoek van Holland,Netherlands,NL,1476,1
+2025-04-30,280,Newbridge,Wales,GB-WLS,1473,-7
+2025-04-30,729,Munchen,Germany,DE,1473,-3
+2025-04-30,192,Khvamli Tbilisi,Georgia,GE,1472,-6
+2025-04-30,404,Los Angeles,United States of America,US,1472,-6
+2025-04-30,800,AMPO Ordizia,Spain,ES,1471,4
+2025-04-30,14,La Plata,Argentina,AR,1470,-4
+2025-04-30,4,CASI,Argentina,AR,1469,7
+2025-04-30,279,Narberth RFC,Wales,GB-WLS,1469,-1
+2025-04-30,388,Houston SaberCats,United States of America,US,1469,-1
+2025-04-30,390,NOLA Gold,United States of America,US,1469,3
+2025-04-30,472,Chinnor,England,GB-ENG,1469,-7
+2025-04-30,718,BSV 1892,Germany,DE,1469,-7
+2025-04-30,634,Rapid Bucuresti,Romania,RO,1468,-9
+2025-04-30,785,Pogon Awenta Siedlce,Poland,PL,1467,2
+2025-04-30,508,Benfica,Portugal,PT,1466,-8
+2025-04-30,582,Chambery,France,FR,1466,-1
+2025-04-30,595,Ol. Marcquois,France,FR,1464,2
+2025-04-30,763,Urayasu D-Rocks,Japan,JP,1464,-8
+2025-04-30,778,Bialystok,Poland,PL,1463,-6
+2025-04-30,28,Eastern Suburbs,Australia,AU,1462,4
+2025-04-30,249,Bulls,South Africa,ZA,1462,7
+2025-04-30,289,Coventry R.F.C,England,GB-ENG,1462,-6
+2025-04-30,579,Albi,France,FR,1462,-1
+2025-04-30,107,Saracens,England,GB-ENG,1461,-6
+2025-04-30,274,Bonymaen,Wales,GB-WLS,1461,-7
+2025-04-30,364,AAC,Netherlands,NL,1461,-8
+2025-04-30,394,Utah Warriors,United States of America,US,1460,8
+2025-04-30,31,Hunter Wildfires,Australia,AU,1459,4
+2025-04-30,103,Leicester Tigers,England,GB-ENG,1459,-1
+2025-04-30,559,Stade Rochelais,France,FR,1458,-3
+2025-04-30,397,Old Glory DC,United States of America,US,1455,-5
+2025-04-30,598,Stade Langonnais,France,FR,1455,-6
+2025-04-30,30,Gordon,Australia,AU,1454,3
+2025-04-30,281,Newcastle Emlyn,Wales,GB-WLS,1454,-9
+2025-04-30,347,Castricumse,Netherlands,NL,1454,-5
+2025-04-30,756,Mitsubishi Dynaboars,Japan,JP,1451,-2
+2025-04-30,803,Complutense Cisneros,Spain,ES,1451,-1
+2025-04-30,288,Cornish Pirates,England,GB-ENG,1450,6
+2025-04-30,776,Arka Gdynia,Poland,PL,1449,3
+2025-04-30,468,Stormers,South Africa,ZA,1448,5
+2025-04-30,343,Viadana,Italy,IT,1447,1
+2025-04-30,467,Munster,,,1447,-15
+2025-04-30,724,Heidelberger,Germany,DE,1447,1
+2025-04-30,189,Bolnisi Kochebi,Georgia,GE,1446,-2
+2025-04-30,105,Northampton Saints,England,GB-ENG,1444,10
+2025-04-30,725,Koln,Germany,DE,1443,-2
+2025-04-30,7,Los Tilos,Argentina,AR,1440,3
+2025-04-30,10,Regatas Bella Vista,Argentina,AR,1440,2
+2025-04-30,499,Colorno,Italy,IT,1440,-2
+2025-04-30,782,Lechia Gdansk,Poland,PL,1440,-2
+2025-04-30,498,RC Toulonnais,France,FR,1438,-3
+2025-04-30,99,Exeter Chiefs,England,GB-ENG,1436,-6
+2025-04-30,465,Glasgow Warriors,,,1436,-4
+2025-04-30,581,Bressane,France,FR,1436,-1
+2025-04-30,813,Pozuelo,Spain,ES,1436,-6
+2025-04-30,11,San Luis,Argentina,AR,1435,-2
+2025-04-30,548,Bordeaux Begles,France,FR,1434,6
+2025-04-30,190,Kazbegi,Georgia,GE,1432,2
+2025-04-30,751,Black Rams,Japan,JP,1431,-1
+2025-04-30,35,Southern Districts,Australia,AU,1430,-6
+2025-04-30,801,Barcelona,Spain,ES,1430,-1
+2025-04-30,401,Anthem RC,United States of America,US,1428,-12
+2025-04-30,3,Buenos Aires,Argentina,AR,1427,-3
+2025-04-30,365,BRC,Netherlands,NL,1426,-6
+2025-04-30,821,Highlanders,,,1426,-4
+2025-04-30,333,Fiamme Oro,Italy,IT,1425,-2
+2025-04-30,721,Hamburger,Germany,DE,1423,-2
+2025-04-30,728,Luxemburg,Germany,DE,1423,-5
+2025-04-30,358,Oisterwijk,Netherlands,NL,1421,-7
+2025-04-30,513,Sao Miguel,Portugal,PT,1419,-2
+2025-04-30,39,Western Sydney,Australia,AU,1418,-1
+2025-04-30,290,Doncaster,England,GB-ENG,1418,6
+2025-04-30,587,Stade Nicois,France,FR,1418,-3
+2025-04-30,110,Bristol,England,GB-ENG,1417,-5
+2025-04-30,859,Moana Pasifika,,,1417,-1
+2025-04-30,186,Armia Tbilisi,Georgia,GE,1416,1
+2025-04-30,714,Provence Rugby,France,FR,1416,-2
+2025-04-30,505,AA Coimbra,Portugal,PT,1415,-3
+2025-04-30,812,Les Abelles,Spain,ES,1415,-1
+2025-04-30,588,Suresnes,France,FR,1414,-1
+2025-04-30,106,Sale Sharks,England,GB-ENG,1413,1
+2025-04-30,639,Cobras,South Africa,ZA,1412,-6
+2025-04-30,257,Sharks,South Africa,ZA,1411,4
+2025-04-30,385,Selkirk,Scotland,GB-SCT,1411,-3
+2025-04-30,558,Grenoble FC,France,FR,1411,4
+2025-04-30,591,Valence Romans,France,FR,1411,-2
+2025-04-30,98,Bath,England,GB-ENG,1410,12
+2025-04-30,102,Harlequins,England,GB-ENG,1410,-8
+2025-04-30,842,Reds,,,1410,-3
+2025-04-30,552,Lyon,France,FR,1409,7
+2025-04-30,622,Universitatea Cluj,Romania,RO,1409,-9
+2025-04-30,568,Racing 92,France,FR,1408,6
+2025-04-30,286,Bedford Blues,England,GB-ENG,1406,2
+2025-04-30,562,US Oyonnax,France,FR,1406,-8
+2025-04-30,592,Carcassonne,France,FR,1405,5
+2025-04-30,167,Clermont,France,FR,1403,-5
+2025-04-30,277,Cross Keys,Wales,GB-WLS,1403,-1
+2025-04-30,585,Narbonne,France,FR,1403,-1
+2025-04-30,713,Nevers,France,FR,1401,-2
+2025-04-30,469,Ulster,,,1400,-13
+2025-04-30,753,Honda HEAT,Japan,JP,1400,-5
+2025-04-30,556,Castres Olympique,France,FR,1398,-1
+2025-04-30,712,Colomiers,France,FR,1397,7
+2025-04-30,860,Waratahs,,,1397,-1
+2025-04-30,733,St. Pauli,Germany,DE,1396,1
+2025-04-30,273,Bargoed,Wales,GB-WLS,1395,5
+2025-04-30,570,Mont-de-Marsan,France,FR,1394,-1
+2025-04-30,114,Cambridge,England,GB-ENG,1389,-8
+2025-04-30,561,Montpellier,France,FR,1388,-7
+2025-04-30,600,Angouleme,France,FR,1386,-1
+2025-04-30,511,CDUP,Portugal,PT,1385,3
+2025-04-30,90,Slavia,Czechia,CZ,1384,-2
+2025-04-30,38,West Harbour,Australia,AU,1383,-9
+2025-04-30,711,Beziers,France,FR,1383,-1
+2025-04-30,376,Glasgow Hawks,Scotland,GB-SCT,1382,2
+2025-04-30,589,Tarbes Pyrenees,France,FR,1380,-6
+2025-04-30,590,US Dax,France,FR,1378,-5
+2025-04-30,515,Montemor,Portugal,PT,1377,-2
+2025-04-30,593,Massy,France,FR,1376,-2
+2025-04-30,546,Aviron Bayonnais,France,FR,1373,-5
+2025-04-30,804,CR La Vila,Spain,ES,1373,-1
+2025-04-30,567,Montauban,France,FR,1368,-1
+2025-04-30,292,Hartpury University,England,GB-ENG,1363,5
+2025-04-30,252,Lions,South Africa,ZA,1362,-9
+2025-04-30,461,Benetton,,,1359,-3
+2025-04-30,550,CA Brive,France,FR,1358,9
+2025-04-30,285,Ampthill,England,GB-ENG,1356,2
+2025-04-30,710,Aurillac,France,FR,1356,-10
+2025-04-30,501,Rugby Lyons,Italy,IT,1354,-6
+2025-04-30,335,Mogliano,Italy,IT,1351,2
+2025-04-30,553,Stade Francais Paris,France,FR,1351,-4
+2025-04-30,571,CS Bourgoin-Jallieu,France,FR,1351,3
+2025-04-30,287,Caldy,England,GB-ENG,1336,-7
+2025-04-30,117,Connacht Eagles,,,1332,-12
+2025-04-30,121,Ospreys PS,,,1328,-8
+2025-04-30,557,Section Paloise,France,FR,1323,-10
+2025-04-30,554,USA Perpignan,France,FR,1318,-5
+2025-04-30,266,Neath,Wales,GB-WLS,1311,10
+2025-04-30,462,Cardiff Rugby,,,1299,8
+2025-04-30,295,Nottingham,England,GB-ENG,1292,-2
+2025-04-30,100,Falcons,England,GB-ENG,1291,-4
+2025-04-30,122,Scarlets PS,,,1288,7
+2025-04-30,545,Agen,France,FR,1283,-5
+2025-04-30,334,Lazio,Italy,IT,1227,1
+2025-04-30,463,Dragons,,,1096,-6
+2025-05-31,764,Wild Knights,Japan,JP,1635,-7
+2025-05-31,808,Valladolid RAC,Spain,ES,1616,-3
+2025-05-31,719,Frankfurt,Germany,DE,1613,4
+2025-05-31,723,Hannover 78,Germany,DE,1612,4
+2025-05-31,507,Belenenses,Portugal,PT,1610,6
+2025-05-31,466,Leinster,,,1593,-5
+2025-05-31,479,Rovigo,Italy,IT,1593,1
+2025-05-31,564,CSM Baia Mare,Romania,RO,1572,-1
+2025-05-31,783,Ogniwo Sopot,Poland,PL,1567,6
+2025-05-31,825,Crusaders,United States of America,US,1566,1
+2025-05-31,92,Tatra Smichov,Czechia,CZ,1564,5
+2025-05-31,784,Orkan Sochaczew,Poland,PL,1564,6
+2025-05-31,350,Gooi,Netherlands,NL,1560,-5
+2025-05-31,512,Direito,Portugal,PT,1559,-4
+2025-05-31,759,Suntory Sungoliath,Japan,JP,1559,-4
+2025-05-31,509,Cascais,Portugal,PT,1556,2
+2025-05-31,506,Agronomia,Portugal,PT,1555,8
+2025-05-31,89,Ricany,Czechia,CZ,1552,3
+2025-05-31,760,Toshiba Brave Lupus,Japan,JP,1552,5
+2025-05-31,361,RRC,Netherlands,NL,1550,9
+2025-05-31,758,Spears Kubota,Japan,JP,1550,7
+2025-05-31,8,Newman,Argentina,AR,1549,2
+2025-05-31,291,Ealing Trailfinders,England,GB-ENG,1549,5
+2025-05-31,722,Handschuhsheim,Germany,DE,1549,6
+2025-05-31,184,AIA Kutaisi,Georgia,GE,1548,-3
+2025-05-31,12,SIC,Argentina,AR,1542,-8
+2025-05-31,251,Chiefs,South Africa,ZA,1542,3
+2025-05-31,188,Batumi,Georgia,GE,1540,5
+2025-05-31,396,New England Free Jacks,United Kingdom,GB,1539,-5
+2025-05-31,572,El Salvador,Spain,ES,1539,4
+2025-05-31,802,Burgos,Spain,ES,1537,-4
+2025-05-31,91,Sparta,Czechia,CZ,1535,-6
+2025-05-31,265,Merthyr,Wales,GB-WLS,1535,-1
+2025-05-31,621,Steaua Bucuresti,Romania,RO,1535,4
+2025-05-31,33,Northern S.,Australia,AU,1533,-1
+2025-05-31,349,Eemland,Netherlands,NL,1533,-1
+2025-05-31,234,Enisey,Russia,RU,1531,2
+2025-05-31,356,LRC DIOK,Netherlands,NL,1530,1
+2025-05-31,641,Pampas XV,South Africa,ZA,1530,-3
+2025-05-31,730,Neuenheim,Germany,DE,1530,-3
+2025-05-31,352,Haagse,Netherlands,NL,1529,-1
+2025-05-31,799,Alcobendas,Spain,ES,1529,-3
+2025-05-31,1,Alumni,Argentina,AR,1528,-3
+2025-05-31,642,Penarol,South Africa,ZA,1525,-2
+2025-05-31,717,Berliner,Germany,DE,1524,2
+2025-05-31,6,Hindu,Argentina,AR,1521,-2
+2025-05-31,2,Belgrano,Argentina,AR,1519,2
+2025-05-31,640,Dogos XV,South Africa,ZA,1519,-2
+2025-05-31,720,Germania List,Germany,DE,1515,1
+2025-05-31,36,Sydney Uni,Australia,AU,1514,-11
+2025-05-31,71,Donau Wien,Austria,AT,1514,-3
+2025-05-31,29,Eastwood,Australia,AU,1509,2
+2025-05-31,244,Strela,Russia,RU,1508,2
+2025-05-31,500,Emilia,Italy,IT,1508,-7
+2025-05-31,480,SCM Timisoara,Romania,RO,1507,3
+2025-05-31,516,Tecnico,Portugal,PT,1507,-1
+2025-05-31,619,Dinamo Bucuresti,Romania,RO,1507,-2
+2025-05-31,391,San Diego Legion,United States of America,US,1505,-10
+2025-05-31,755,Kobe Steel,Japan,JP,1505,2
+2025-05-31,235,Krasny Yar Krasnoyarsk,Russia,RU,1503,2
+2025-05-31,348,Dukes,Netherlands,NL,1503,3
+2025-05-31,594,Niort,France,FR,1502,
+2025-05-31,392,Seattle Seawolves,United States of America,US,1499,5
+2025-05-31,84,Blues,Canada,CA,1497,1
+2025-05-31,34,Randwick,Australia,AU,1496,-5
+2025-05-31,645,Tarucas,South Africa,ZA,1496,6
+2025-05-31,269,Pontypridd,Wales,GB-WLS,1495,-3
+2025-05-31,766,Hurricanes,Japan,JP,1495,6
+2025-05-31,858,Brumbies,,,1495,1
+2025-05-31,37,Warringah,Australia,AU,1494,4
+2025-05-31,88,Praga,Czechia,CZ,1494,-2
+2025-05-31,353,Haarlem,Netherlands,NL,1492,2
+2025-05-31,5,CUBA,Argentina,AR,1491,-3
+2025-05-31,644,Yacare XV,South Africa,ZA,1491,-4
+2025-05-31,757,Shizuoka Blue Revs,Japan,JP,1490,2
+2025-05-31,643,Selknam,South Africa,ZA,1489,6
+2025-05-31,191,Kharebi Rustavi,Georgia,GE,1488,-2
+2025-05-31,762,Toyota Verblitz,Japan,JP,1483,-1
+2025-05-31,278,Llangennech,Wales,GB-WLS,1482,-4
+2025-05-31,282,Ystrad Rhondda,Wales,GB-WLS,1482,-3
+2025-05-31,807,UE Santboiana,Spain,ES,1482,-2
+2025-05-31,93,Vyskov,Czechia,CZ,1481,-2
+2025-05-31,404,Los Angeles,United States of America,US,1481,9
+2025-05-31,32,Manly,Australia,AU,1480,-4
+2025-05-31,596,Perigourdin,France,FR,1480,-4
+2025-05-31,4,CASI,Argentina,AR,1478,9
+2025-05-31,366,Hoek van Holland,Netherlands,NL,1478,2
+2025-05-31,402,Chicago Hounds,United States of America,US,1478,1
+2025-05-31,510,CDUL,Portugal,PT,1478,-4
+2025-05-31,809,Ciencias Sevilla,Spain,ES,1477,-2
+2025-05-31,780,Budowlani Lublin,Poland,PL,1476,-9
+2025-05-31,752,Canon Eagles,Japan,JP,1475,-5
+2025-05-31,785,Pogon Awenta Siedlce,Poland,PL,1475,8
+2025-05-31,28,Eastern Suburbs,Australia,AU,1473,11
+2025-05-31,280,Newbridge,Wales,GB-WLS,1470,-3
+2025-05-31,388,Houston SaberCats,United States of America,US,1470,1
+2025-05-31,729,Munchen,Germany,DE,1470,-3
+2025-05-31,249,Bulls,South Africa,ZA,1467,5
+2025-05-31,31,Hunter Wildfires,Australia,AU,1465,6
+2025-05-31,634,Rapid Bucuresti,Romania,RO,1465,-3
+2025-05-31,761,Toyota Industries,Japan,JP,1465,-1
+2025-05-31,14,La Plata,Argentina,AR,1463,-7
+2025-05-31,274,Bonymaen,Wales,GB-WLS,1463,2
+2025-05-31,582,Chambery,France,FR,1463,-3
+2025-05-31,245,Dynamo Moscow,Russia,RU,1462,6
+2025-05-31,472,Chinnor,England,GB-ENG,1462,-7
+2025-05-31,559,Stade Rochelais,France,FR,1462,4
+2025-05-31,397,Old Glory DC,United States of America,US,1461,6
+2025-05-31,731,RK 03 Berlin,Germany,DE,1461,-4
+2025-05-31,718,BSV 1892,Germany,DE,1460,-9
+2025-05-31,394,Utah Warriors,United States of America,US,1459,-1
+2025-05-31,508,Benfica,Portugal,PT,1459,-7
+2025-05-31,514,Stade Toulousain,France,FR,1459,-24
+2025-05-31,579,Albi,France,FR,1459,-3
+2025-05-31,803,Complutense Cisneros,Spain,ES,1457,6
+2025-05-31,281,Newcastle Emlyn,Wales,GB-WLS,1456,2
+2025-05-31,289,Coventry R.F.C,England,GB-ENG,1456,-6
+2025-05-31,390,NOLA Gold,United States of America,US,1456,-13
+2025-05-31,364,AAC,Netherlands,NL,1455,-6
+2025-05-31,778,Bialystok,Poland,PL,1455,-8
+2025-05-31,288,Cornish Pirates,England,GB-ENG,1453,3
+2025-05-31,598,Stade Langonnais,France,FR,1453,-2
+2025-05-31,343,Viadana,Italy,IT,1450,3
+2025-05-31,7,Los Tilos,Argentina,AR,1449,9
+2025-05-31,347,Castricumse,Netherlands,NL,1447,-7
+2025-05-31,779,Budowlani Lodz,Poland,PL,1447,-1
+2025-05-31,468,Stormers,South Africa,ZA,1446,-2
+2025-05-31,756,Mitsubishi Dynaboars,Japan,JP,1446,-5
+2025-05-31,240,VVA-Podmoskovye,Russia,RU,1445,-10
+2025-05-31,548,Bordeaux Begles,France,FR,1442,8
+2025-05-31,724,Heidelberger,Germany,DE,1442,-5
+2025-05-31,776,Arka Gdynia,Poland,PL,1442,-7
+2025-05-31,105,Northampton Saints,England,GB-ENG,1440,-4
+2025-05-31,725,Koln,Germany,DE,1438,-5
+2025-05-31,238,Metallurg Novokuznetsk,Russia,RU,1436,-12
+2025-05-31,782,Lechia Gdansk,Poland,PL,1436,-4
+2025-05-31,10,Regatas Bella Vista,Argentina,AR,1435,-5
+2025-05-31,99,Exeter Chiefs,England,GB-ENG,1432,-4
+2025-05-31,498,RC Toulonnais,France,FR,1432,-6
+2025-05-31,239,Slava Moscow,Russia,RU,1431,-5
+2025-05-31,465,Glasgow Warriors,,,1431,-5
+2025-05-31,801,Barcelona,Spain,ES,1429,-1
+2025-05-31,290,Doncaster,England,GB-ENG,1428,10
+2025-05-31,11,San Luis,Argentina,AR,1425,-10
+2025-05-31,721,Hamburger,Germany,DE,1425,2
+2025-05-31,3,Buenos Aires,Argentina,AR,1422,-5
+2025-05-31,728,Luxemburg,Germany,DE,1421,-2
+2025-05-31,27,Western Force,Australia,AU,1420,-10
+2025-05-31,257,Sharks,South Africa,ZA,1420,9
+2025-05-31,365,BRC,Netherlands,NL,1420,-6
+2025-05-31,101,Gloucester,England,GB-ENG,1419,1
+2025-05-31,110,Bristol,England,GB-ENG,1418,1
+2025-05-31,401,Anthem RC,United States of America,US,1418,-10
+2025-05-31,505,AA Coimbra,Portugal,PT,1418,3
+2025-05-31,859,Moana Pasifika,,,1418,1
+2025-05-31,35,Southern Districts,Australia,AU,1417,-13
+2025-05-31,358,Oisterwijk,Netherlands,NL,1417,-4
+2025-05-31,513,Sao Miguel,Portugal,PT,1417,-2
+2025-05-31,587,Stade Nicois,France,FR,1417,-1
+2025-05-31,821,Highlanders,,,1417,-9
+2025-05-31,106,Sale Sharks,England,GB-ENG,1416,3
+2025-05-31,39,Western Sydney,Australia,AU,1415,-3
+2025-05-31,98,Bath,England,GB-ENG,1415,5
+2025-05-31,286,Bedford Blues,England,GB-ENG,1415,9
+2025-05-31,714,Provence Rugby,France,FR,1413,-3
+2025-05-31,102,Harlequins,England,GB-ENG,1412,2
+2025-05-31,558,Grenoble FC,France,FR,1412,1
+2025-05-31,592,Carcassonne,France,FR,1412,7
+2025-05-31,591,Valence Romans,France,FR,1410,-1
+2025-05-31,842,Reds,,,1407,-3
+2025-05-31,562,US Oyonnax,France,FR,1405,-1
+2025-05-31,622,Universitatea Cluj,Romania,RO,1403,-6
+2025-05-31,639,Cobras,South Africa,ZA,1403,-9
+2025-05-31,167,Clermont,France,FR,1402,-1
+2025-05-31,568,Racing 92,France,FR,1402,-6
+2025-05-31,552,Lyon,France,FR,1401,-8
+2025-05-31,273,Bargoed,Wales,GB-WLS,1400,5
+2025-05-31,556,Castres Olympique,France,FR,1400,2
+2025-05-31,585,Narbonne,France,FR,1400,-3
+2025-05-31,753,Honda HEAT,Japan,JP,1399,-1
+2025-05-31,713,Nevers,France,FR,1396,-5
+2025-05-31,570,Mont-de-Marsan,France,FR,1393,-1
+2025-05-31,712,Colomiers,France,FR,1393,-4
+2025-05-31,561,Montpellier,France,FR,1391,3
+2025-05-31,860,Waratahs,,,1391,-6
+2025-05-31,469,Ulster,,,1390,-10
+2025-05-31,733,St. Pauli,Germany,DE,1389,-7
+2025-05-31,754,Kintetsu Liners,Japan,JP,1389,-5
+2025-05-31,511,CDUP,Portugal,PT,1384,-1
+2025-05-31,597,Rouen Normandie,France,FR,1384,1
+2025-05-31,600,Angouleme,France,FR,1384,-2
+2025-05-31,711,Beziers,France,FR,1382,-1
+2025-05-31,574,Vannes,France,FR,1381,-10
+2025-05-31,90,Slavia,Czechia,CZ,1380,-4
+2025-05-31,590,US Dax,France,FR,1377,-1
+2025-05-31,38,West Harbour,Australia,AU,1376,-7
+2025-05-31,114,Cambridge,England,GB-ENG,1376,-13
+2025-05-31,515,Montemor,Portugal,PT,1376,-1
+2025-05-31,567,Montauban,France,FR,1372,4
+2025-05-31,87,Dragon,Czechia,CZ,1371,3
+2025-05-31,710,Aurillac,France,FR,1361,5
+2025-05-31,461,Benetton,,,1360,1
+2025-05-31,252,Lions,South Africa,ZA,1358,-4
+2025-05-31,292,Hartpury University,England,GB-ENG,1355,-8
+2025-05-31,550,CA Brive,France,FR,1355,-3
+2025-05-31,285,Ampthill,England,GB-ENG,1348,-8
+2025-05-31,553,Stade Francais Paris,France,FR,1348,-3
+2025-05-31,464,Edinburgh Academical,Scotland,GB-SCT,1345,1
+2025-05-31,557,Section Paloise,France,FR,1332,9
+2025-05-31,117,Connacht Eagles,,,1328,-4
+2025-05-31,287,Caldy,England,GB-ENG,1327,-9
+2025-05-31,121,Ospreys PS,,,1319,-9
+2025-05-31,554,USA Perpignan,France,FR,1316,-2
+2025-05-31,266,Neath,Wales,GB-WLS,1310,-1
+2025-05-31,462,Cardiff Rugby,,,1293,-6
+2025-05-31,122,Scarlets PS,,,1289,1
+2025-05-31,295,Nottingham,England,GB-ENG,1288,-4
+2025-05-31,100,Falcons,England,GB-ENG,1287,-4
+2025-05-31,545,Agen,France,FR,1284,1
+2025-05-31,294,London Scottish,England,GB-ENG,1259,7
+2025-05-31,463,Dragons,,,1094,-2
+2025-05-31,470,Zebre,,,1067,-3
+2025-06-30,719,Frankfurt,Germany,DE,1615,2
+2025-06-30,507,Belenenses,Portugal,PT,1611,1
+2025-06-30,723,Hannover 78,Germany,DE,1609,-3
+2025-06-30,466,Leinster,,,1597,4
+2025-06-30,825,Crusaders,United States of America,US,1570,4
+2025-06-30,783,Ogniwo Sopot,Poland,PL,1568,1
+2025-06-30,784,Orkan Sochaczew,Poland,PL,1561,-3
+2025-06-30,509,Cascais,Portugal,PT,1558,2
+2025-06-30,512,Direito,Portugal,PT,1557,-2
+2025-06-30,760,Toshiba Brave Lupus,Japan,JP,1554,2
+2025-06-30,722,Handschuhsheim,Germany,DE,1553,4
+2025-06-30,8,Newman,Argentina,AR,1550,1
+2025-06-30,12,SIC,Argentina,AR,1548,6
+2025-06-30,758,Spears Kubota,Japan,JP,1548,-2
+2025-06-30,361,RRC,Netherlands,NL,1547,-3
+2025-06-30,396,New England Free Jacks,United Kingdom,GB,1546,7
+2025-06-30,572,El Salvador,Spain,ES,1540,1
+2025-06-30,251,Chiefs,South Africa,ZA,1539,-3
+2025-06-30,234,Enisey,Russia,RU,1537,6
+2025-06-30,91,Sparta,Czechia,CZ,1536,1
+2025-06-30,352,Haagse,Netherlands,NL,1532,3
+2025-06-30,642,Penarol,South Africa,ZA,1529,4
+2025-06-30,33,Northern S.,Australia,AU,1527,-6
+2025-06-30,641,Pampas XV,South Africa,ZA,1527,-3
+2025-06-30,2,Belgrano,Argentina,AR,1526,7
+2025-06-30,1,Alumni,Argentina,AR,1525,-3
+2025-06-30,872,British&Irish Lions,England,GB-ENG,1524,-2
+2025-06-30,640,Dogos XV,South Africa,ZA,1520,1
+2025-06-30,71,Donau Wien,Austria,AT,1516,2
+2025-06-30,244,Strela,Russia,RU,1515,7
+2025-06-30,6,Hindu,Argentina,AR,1513,-8
+2025-06-30,36,Sydney Uni,Australia,AU,1513,-1
+2025-06-30,720,Germania List,Germany,DE,1512,-3
+2025-06-30,29,Eastwood,Australia,AU,1510,1
+2025-06-30,391,San Diego Legion,United States of America,US,1507,2
+2025-06-30,243,Lokomotiv Penza,Russia,RU,1506,-4
+2025-06-30,818,Maori All Blacks,,,1506,2
+2025-06-30,199,Tsikara,Georgia,GE,1502,
+2025-06-30,235,Krasny Yar Krasnoyarsk,Russia,RU,1500,-3
+2025-06-30,530,Barbarians,,,1500,-2
+2025-06-30,84,Blues,Canada,CA,1498,1
+2025-06-30,367,USRS,Netherlands,NL,1497,
+2025-06-30,37,Warringah,Australia,AU,1496,2
+2025-06-30,392,Seattle Seawolves,United States of America,US,1496,-3
+2025-06-30,5,CUBA,Argentina,AR,1495,4
+2025-06-30,726,Leipzig,Germany,DE,1494,-2
+2025-06-30,34,Randwick,Australia,AU,1492,-4
+2025-06-30,766,Hurricanes,Japan,JP,1492,-3
+2025-06-30,88,Praga,Czechia,CZ,1491,-3
+2025-06-30,732,Rottweil,Germany,DE,1491,-2
+2025-06-30,643,Selknam,South Africa,ZA,1487,-2
+2025-06-30,28,Eastern Suburbs,Australia,AU,1481,8
+2025-06-30,32,Manly,Australia,AU,1481,1
+2025-06-30,402,Chicago Hounds,United States of America,US,1480,2
+2025-06-30,93,Vyskov,Czechia,CZ,1478,-3
+2025-06-30,785,Pogon Awenta Siedlce,Poland,PL,1477,2
+2025-06-30,198,Tao,Georgia,GE,1476,-2
+2025-06-30,404,Los Angeles,United States of America,US,1475,-6
+2025-06-30,405,Miami Sharks,United States of America,US,1475,-4
+2025-06-30,510,CDUL,Portugal,PT,1475,-3
+2025-06-30,388,Houston SaberCats,United States of America,US,1471,1
+2025-06-30,729,Munchen,Germany,DE,1468,-2
+2025-06-30,245,Dynamo Moscow,Russia,RU,1463,1
+2025-06-30,30,Gordon,Australia,AU,1461,7
+2025-06-30,31,Hunter Wildfires,Australia,AU,1460,-5
+2025-06-30,394,Utah Warriors,United States of America,US,1460,1
+2025-06-30,514,Stade Toulousain,France,FR,1460,1
+2025-06-30,559,Stade Rochelais,France,FR,1459,-3
+2025-06-30,582,Chambery,France,FR,1459,-4
+2025-06-30,14,La Plata,Argentina,AR,1458,-5
+2025-06-30,103,Leicester Tigers,England,GB-ENG,1458,-1
+2025-06-30,360,Utrechtse RC,Netherlands,NL,1458,-3
+2025-06-30,731,RK 03 Berlin,Germany,DE,1458,-3
+2025-06-30,364,AAC,Netherlands,NL,1457,2
+2025-06-30,397,Old Glory DC,United States of America,US,1457,-4
+2025-06-30,508,Benfica,Portugal,PT,1456,-3
+2025-06-30,803,Complutense Cisneros,Spain,ES,1455,-2
+2025-06-30,390,NOLA Gold,United States of America,US,1453,-3
+2025-06-30,781,Juvenia Krakow,Poland,PL,1450,2
+2025-06-30,724,Heidelberger,Germany,DE,1444,2
+2025-06-30,240,VVA-Podmoskovye,Russia,RU,1442,-3
+2025-06-30,7,Los Tilos,Argentina,AR,1440,-9
+2025-06-30,10,Regatas Bella Vista,Argentina,AR,1440,5
+2025-06-30,548,Bordeaux Begles,France,FR,1440,-2
+2025-06-30,776,Arka Gdynia,Poland,PL,1438,-4
+2025-06-30,498,RC Toulonnais,France,FR,1431,-1
+2025-06-30,239,Slava Moscow,Russia,RU,1429,-2
+2025-06-30,238,Metallurg Novokuznetsk,Russia,RU,1428,-8
+2025-06-30,465,Glasgow Warriors,,,1428,-3
+2025-06-30,728,Luxemburg,Germany,DE,1424,3
+2025-06-30,721,Hamburger,Germany,DE,1423,-2
+2025-06-30,365,BRC,Netherlands,NL,1422,2
+2025-06-30,11,San Luis,Argentina,AR,1419,-6
+2025-06-30,98,Bath,England,GB-ENG,1419,4
+2025-06-30,513,Sao Miguel,Portugal,PT,1419,2
+2025-06-30,27,Western Force,Australia,AU,1418,-2
+2025-06-30,257,Sharks,South Africa,ZA,1416,-4
+2025-06-30,401,Anthem RC,United States of America,US,1416,-2
+2025-06-30,110,Bristol,England,GB-ENG,1415,-3
+2025-06-30,106,Sale Sharks,England,GB-ENG,1414,-2
+2025-06-30,3,Buenos Aires,Argentina,AR,1413,-9
+2025-06-30,39,Western Sydney,Australia,AU,1413,-2
+2025-06-30,35,Southern Districts,Australia,AU,1410,-7
+2025-06-30,842,Reds,,,1406,-1
+2025-06-30,558,Grenoble FC,France,FR,1405,-7
+2025-06-30,568,Racing 92,France,FR,1404,2
+2025-06-30,167,Clermont,France,FR,1401,-1
+2025-06-30,522,Pumas,South Africa,ZA,1400,2
+2025-06-30,552,Lyon,France,FR,1396,-5
+2025-06-30,556,Castres Olympique,France,FR,1395,-5
+2025-06-30,561,Montpellier,France,FR,1388,-3
+2025-06-30,90,Slavia,Czechia,CZ,1383,3
+2025-06-30,574,Vannes,France,FR,1379,-2
+2025-06-30,546,Aviron Bayonnais,France,FR,1375,2
+2025-06-30,567,Montauban,France,FR,1375,3
+2025-06-30,38,West Harbour,Australia,AU,1370,-6
+2025-06-30,87,Dragon,Czechia,CZ,1370,-1
+2025-06-30,710,Aurillac,France,FR,1364,3
+2025-06-30,553,Stade Francais Paris,France,FR,1350,2
+2025-06-30,557,Section Paloise,France,FR,1335,3
+2025-06-30,554,USA Perpignan,France,FR,1322,6
+2025-07-31,719,Frankfurt,Germany,DE,1616,1
+2025-07-31,8,Newman,Argentina,AR,1554,4
+2025-07-31,722,Handschuhsheim,Germany,DE,1551,-2
+2025-07-31,12,SIC,Argentina,AR,1547,-1
+2025-07-31,872,British&Irish Lions,England,GB-ENG,1538,14
+2025-07-31,33,Northern S.,Australia,AU,1534,7
+2025-07-31,2,Belgrano,Argentina,AR,1529,3
+2025-07-31,1,Alumni,Argentina,AR,1518,-7
+2025-07-31,6,Hindu,Argentina,AR,1516,3
+2025-07-31,36,Sydney Uni,Australia,AU,1511,-2
+2025-07-31,29,Eastwood,Australia,AU,1507,-3
+2025-07-31,818,Maori All Blacks,,,1502,-4
+2025-07-31,37,Warringah,Australia,AU,1499,3
+2025-07-31,873,First Nations & Pasifika XV,,,1497,
+2025-07-31,874,Invitational AU & NZ,,,1497,
+2025-07-31,34,Randwick,Australia,AU,1495,3
+2025-07-31,5,CUBA,Argentina,AR,1494,-1
+2025-07-31,858,Brumbies,,,1492,-3
+2025-07-31,696,Auckland,New Zealand,NZ,1491,-3
+2025-07-31,28,Eastern Suburbs,Australia,AU,1488,7
+2025-07-31,4,CASI,Argentina,AR,1481,3
+2025-07-31,32,Manly,Australia,AU,1475,-6
+2025-07-31,249,Bulls,South Africa,ZA,1472,5
+2025-07-31,706,Waikato,New Zealand,NZ,1472,3
+2025-07-31,31,Hunter Wildfires,Australia,AU,1463,3
+2025-07-31,14,La Plata,Argentina,AR,1453,-5
+2025-07-31,30,Gordon,Australia,AU,1451,-10
+2025-07-31,248,Boland Cavaliers,South Africa,ZA,1451,3
+2025-07-31,7,Los Tilos,Argentina,AR,1441,1
+2025-07-31,10,Regatas Bella Vista,Argentina,AR,1436,-4
+2025-07-31,258,Western Province,South Africa,ZA,1428,-6
+2025-07-31,11,San Luis,Argentina,AR,1413,-6
+2025-07-31,257,Sharks,South Africa,ZA,1410,-6
+2025-07-31,39,Western Sydney,Australia,AU,1408,-5
+2025-07-31,35,Southern Districts,Australia,AU,1405,-5
+2025-07-31,842,Reds,,,1404,-2
+2025-07-31,522,Pumas,South Africa,ZA,1403,3
+2025-07-31,860,Waratahs,,,1389,-2
+2025-07-31,520,Griquas,South Africa,ZA,1386,-5
+2025-07-31,250,Cheetahs,South Africa,ZA,1384,-1
+2025-07-31,38,West Harbour,Australia,AU,1363,-7
+2025-07-31,252,Lions,South Africa,ZA,1362,4
+2025-08-31,373,Ayr,Scotland,GB-SCT,1584,3
+2025-08-31,564,CSM Baia Mare,Romania,RO,1575,3
+2025-08-31,783,Ogniwo Sopot,Poland,PL,1571,3
+2025-08-31,784,Orkan Sochaczew,Poland,PL,1564,3
+2025-08-31,8,Newman,Argentina,AR,1560,6
+2025-08-31,698,Canterbury,New Zealand,NZ,1557,8
+2025-08-31,375,Currie,Scotland,GB-SCT,1555,2
+2025-08-31,12,SIC,Argentina,AR,1554,7
+2025-08-31,168,French Barbarians 7s,France,FR,1540,2
+2025-08-31,234,Enisey,Russia,RU,1539,2
+2025-08-31,33,Northern S.,Australia,AU,1537,3
+2025-08-31,164,Bordeaux Begles 7s,France,FR,1536,18
+2025-08-31,2,Belgrano,Argentina,AR,1535,6
+2025-08-31,872,British&Irish Lions,England,GB-ENG,1535,-3
+2025-08-31,383,Watsonians,Scotland,GB-SCT,1531,3
+2025-08-31,621,Steaua Bucuresti,Romania,RO,1531,-4
+2025-08-31,175,Section Paloise 7s,France,FR,1529,-23
+2025-08-31,381,Melrose,Scotland,GB-SCT,1524,-1
+2025-08-31,532,Wellington,New Zealand,NZ,1523,-7
+2025-08-31,705,Tasman,New Zealand,NZ,1521,3
+2025-08-31,480,SCM Timisoara,Romania,RO,1514,7
+2025-08-31,244,Strela,Russia,RU,1513,-2
+2025-08-31,1,Alumni,Argentina,AR,1512,-6
+2025-08-31,235,Krasny Yar Krasnoyarsk,Russia,RU,1511,11
+2025-08-31,6,Hindu,Argentina,AR,1506,-10
+2025-08-31,704,Taranaki,New Zealand,NZ,1506,4
+2025-08-31,36,Sydney Uni,Australia,AU,1505,-6
+2025-08-31,37,Warringah,Australia,AU,1505,6
+2025-08-31,619,Dinamo Bucuresti,Romania,RO,1503,-4
+2025-08-31,29,Eastwood,Australia,AU,1502,-5
+2025-08-31,603,Nissa,France,FR,1497,
+2025-08-31,34,Randwick,Australia,AU,1496,1
+2025-08-31,777,AZS AWF Warszawa,Poland,PL,1496,
+2025-08-31,377,Hawick,Scotland,GB-SCT,1491,-7
+2025-08-31,178,Montauban 7s,France,FR,1490,
+2025-08-31,5,CUBA,Argentina,AR,1486,-8
+2025-08-31,173,Racing 92 7s,France,FR,1485,-3
+2025-08-31,4,CASI,Argentina,AR,1484,3
+2025-08-31,596,Perigourdin,France,FR,1484,4
+2025-08-31,707,Heriots 2,Scotland,GB-SCT,1482,-5
+2025-08-31,696,Auckland,New Zealand,NZ,1480,-11
+2025-08-31,170,Lyon 7s,France,FR,1476,-7
+2025-08-31,785,Pogon Awenta Siedlce,Poland,PL,1474,-3
+2025-08-31,32,Manly,Australia,AU,1473,-2
+2025-08-31,700,Hawke's Bay,New Zealand,NZ,1472,-1
+2025-08-31,706,Waikato,New Zealand,NZ,1470,-2
+2025-08-31,780,Budowlani Lublin,Poland,PL,1470,-6
+2025-08-31,595,Ol. Marcquois,France,FR,1466,2
+2025-08-31,172,Montpellier 7s,France,FR,1463,10
+2025-08-31,177,Stade Toulousain 7s,France,FR,1463,-4
+2025-08-31,634,Rapid Bucuresti,Romania,RO,1460,-5
+2025-08-31,176,Stade Francais Paris 7s,France,FR,1458,-21
+2025-08-31,579,Albi,France,FR,1457,-2
+2025-08-31,31,Hunter Wildfires,Australia,AU,1456,-7
+2025-08-31,30,Gordon,Australia,AU,1455,4
+2025-08-31,174,RC Toulonnais 7s,France,FR,1455,5
+2025-08-31,781,Juvenia Krakow,Poland,PL,1455,5
+2025-08-31,778,Bialystok,Poland,PL,1451,-4
+2025-08-31,248,Boland Cavaliers,South Africa,ZA,1450,-1
+2025-08-31,249,Bulls,South Africa,ZA,1450,-22
+2025-08-31,779,Budowlani Lodz,Poland,PL,1448,1
+2025-08-31,7,Los Tilos,Argentina,AR,1447,6
+2025-08-31,14,La Plata,Argentina,AR,1447,-6
+2025-08-31,179,USA Perpignan 7s,France,FR,1444,-2
+2025-08-31,226,North Otago,New Zealand,NZ,1444,2
+2025-08-31,776,Arka Gdynia,Poland,PL,1442,4
+2025-08-31,586,Rennes,France,FR,1441,-1
+2025-08-31,853,GHA RFC,Scotland,GB-SCT,1436,5
+2025-08-31,581,Bressane,France,FR,1433,-3
+2025-08-31,782,Lechia Gdansk,Poland,PL,1431,-5
+2025-08-31,498,RC Toulonnais,France,FR,1430,-1
+2025-08-31,240,VVA-Podmoskovye,Russia,RU,1428,-14
+2025-08-31,239,Slava Moscow,Russia,RU,1423,-6
+2025-08-31,238,Metallurg Novokuznetsk,Russia,RU,1422,-6
+2025-08-31,702,North Harbour,New Zealand,NZ,1421,-14
+2025-08-31,699,Counties Manukau,New Zealand,NZ,1420,-12
+2025-08-31,169,La Rochelle 7s,France,FR,1419,-19
+2025-08-31,588,Suresnes,France,FR,1416,2
+2025-08-31,163,Aviron Bayonnais 7s,France,FR,1415,-14
+2025-08-31,591,Valence Romans,France,FR,1412,2
+2025-08-31,714,Provence Rugby,France,FR,1410,-3
+2025-08-31,11,San Luis,Argentina,AR,1409,-4
+2025-08-31,35,Southern Districts,Australia,AU,1409,4
+2025-08-31,520,Griquas,South Africa,ZA,1409,23
+2025-08-31,592,Carcassonne,France,FR,1409,-3
+2025-08-31,558,Grenoble FC,France,FR,1408,3
+2025-08-31,385,Selkirk,Scotland,GB-SCT,1407,-4
+2025-08-31,3,Buenos Aires,Argentina,AR,1405,-8
+2025-08-31,39,Western Sydney,Australia,AU,1404,-4
+2025-08-31,257,Sharks,South Africa,ZA,1402,-8
+2025-08-31,562,US Oyonnax,France,FR,1402,-3
+2025-08-31,585,Narbonne,France,FR,1402,2
+2025-08-31,258,Western Province,South Africa,ZA,1400,-28
+2025-08-31,622,Universitatea Cluj,Romania,RO,1399,-4
+2025-08-31,713,Nevers,France,FR,1397,1
+2025-08-31,522,Pumas,South Africa,ZA,1396,-7
+2025-08-31,712,Colomiers,France,FR,1396,3
+2025-08-31,250,Cheetahs,South Africa,ZA,1394,10
+2025-08-31,167,Clermont,France,FR,1393,-8
+2025-08-31,570,Mont-de-Marsan,France,FR,1390,-3
+2025-08-31,166,Castres Olympique 7s,France,FR,1389,-21
+2025-08-31,600,Angouleme,France,FR,1386,2
+2025-08-31,597,Rouen Normandie,France,FR,1381,-3
+2025-08-31,376,Glasgow Hawks,Scotland,GB-SCT,1379,-3
+2025-08-31,703,Northland,New Zealand,NZ,1379,3
+2025-08-31,711,Beziers,France,FR,1379,-3
+2025-08-31,590,US Dax,France,FR,1375,-2
+2025-08-31,701,Manawatu,New Zealand,NZ,1372,-1
+2025-08-31,593,Massy,France,FR,1371,-5
+2025-08-31,252,Lions,South Africa,ZA,1369,7
+2025-08-31,710,Aurillac,France,FR,1366,2
+2025-08-31,38,West Harbour,Australia,AU,1358,-5
+2025-08-31,550,CA Brive,France,FR,1354,-1
+2025-08-31,571,CS Bourgoin-Jallieu,France,FR,1352,1
+2025-08-31,547,Biarritz Olympique,France,FR,1345,2
+2025-08-31,531,Southland,New Zealand,NZ,1341,4
+2025-08-31,545,Agen,France,FR,1282,-2
+2025-09-30,719,Frankfurt,Germany,DE,1621,5
+2025-09-30,808,Valladolid RAC,Spain,ES,1618,2
+2025-09-30,723,Hannover 78,Germany,DE,1610,1
+2025-09-30,373,Ayr,Scotland,GB-SCT,1590,6
+2025-09-30,466,Leinster,,,1590,-7
+2025-09-30,564,CSM Baia Mare,Romania,RO,1577,2
+2025-09-30,783,Ogniwo Sopot,Poland,PL,1572,1
+2025-09-30,8,Newman,Argentina,AR,1565,5
+2025-09-30,784,Orkan Sochaczew,Poland,PL,1562,-2
+2025-09-30,375,Currie,Scotland,GB-SCT,1556,1
+2025-09-30,698,Canterbury,New Zealand,NZ,1555,-2
+2025-09-30,722,Handschuhsheim,Germany,DE,1552,1
+2025-09-30,184,AIA Kutaisi,Georgia,GE,1549,1
+2025-09-30,188,Batumi,Georgia,GE,1547,7
+2025-09-30,234,Enisey,Russia,RU,1540,1
+2025-09-30,265,Merthyr,Wales,GB-WLS,1538,3
+2025-09-30,802,Burgos,Spain,ES,1538,1
+2025-09-30,572,El Salvador,Spain,ES,1537,-3
+2025-09-30,730,Neuenheim,Germany,DE,1537,7
+2025-09-30,799,Alcobendas,Spain,ES,1530,1
+2025-09-30,621,Steaua Bucuresti,Romania,RO,1528,-3
+2025-09-30,2,Belgrano,Argentina,AR,1527,-8
+2025-09-30,383,Watsonians,Scotland,GB-SCT,1526,-5
+2025-09-30,193,Lelo Tbilisi,Georgia,GE,1520,-2
+2025-09-30,381,Melrose,Scotland,GB-SCT,1515,-9
+2025-09-30,532,Wellington,New Zealand,NZ,1515,-8
+2025-09-30,244,Strela,Russia,RU,1514,1
+2025-09-30,717,Berliner,Germany,DE,1514,-10
+2025-09-30,705,Tasman,New Zealand,NZ,1513,-8
+2025-09-30,480,SCM Timisoara,Romania,RO,1511,-3
+2025-09-30,500,Emilia,Italy,IT,1511,3
+2025-09-30,243,Lokomotiv Penza,Russia,RU,1509,3
+2025-09-30,720,Germania List,Germany,DE,1508,-4
+2025-09-30,1,Alumni,Argentina,AR,1507,-5
+2025-09-30,619,Dinamo Bucuresti,Romania,RO,1506,3
+2025-09-30,283,Beddau,Wales,GB-WLS,1505,
+2025-09-30,746,Parabiago,Italy,IT,1505,
+2025-09-30,704,Taranaki,New Zealand,NZ,1503,-3
+2025-09-30,269,Pontypridd,Wales,GB-WLS,1501,6
+2025-09-30,603,Nissa,France,FR,1500,3
+2025-09-30,113,Newcastle Red Bulls,England,GB-ENG,1499,
+2025-09-30,199,Tsikara,Georgia,GE,1499,-3
+2025-09-30,185,Ares Kutaisi,Georgia,GE,1498,8
+2025-09-30,745,AN Francescato,Italy,IT,1494,
+2025-09-30,504,Biella,Italy,IT,1493,
+2025-09-30,284,Llanelli Wanderers,Wales,GB-WLS,1491,
+2025-09-30,777,AZS AWF Warszawa,Poland,PL,1491,-5
+2025-09-30,4,CASI,Argentina,AR,1490,6
+2025-09-30,377,Hawick,Scotland,GB-SCT,1488,-3
+2025-09-30,191,Kharebi Rustavi,Georgia,GE,1486,-2
+2025-09-30,596,Perigourdin,France,FR,1482,-2
+2025-09-30,282,Ystrad Rhondda,Wales,GB-WLS,1481,-1
+2025-09-30,807,UE Santboiana,Spain,ES,1480,-2
+2025-09-30,5,CUBA,Argentina,AR,1478,-8
+2025-09-30,696,Auckland,New Zealand,NZ,1478,-2
+2025-09-30,275,Brecon,Wales,GB-WLS,1477,-10
+2025-09-30,785,Pogon Awenta Siedlce,Poland,PL,1477,3
+2025-09-30,700,Hawke's Bay,New Zealand,NZ,1476,4
+2025-09-30,276,Cardiff Met University,Wales,GB-WLS,1475,-1
+2025-09-30,780,Budowlani Lublin,Poland,PL,1475,5
+2025-09-30,809,Ciencias Sevilla,Spain,ES,1475,-2
+2025-09-30,278,Llangennech,Wales,GB-WLS,1473,-9
+2025-09-30,800,AMPO Ordizia,Spain,ES,1472,1
+2025-09-30,192,Khvamli Tbilisi,Georgia,GE,1471,-1
+2025-09-30,729,Munchen,Germany,DE,1471,3
+2025-09-30,706,Waikato,New Zealand,NZ,1468,-2
+2025-09-30,245,Dynamo Moscow,Russia,RU,1465,2
+2025-09-30,103,Leicester Tigers,England,GB-ENG,1463,5
+2025-09-30,514,Stade Toulousain,France,FR,1461,1
+2025-09-30,579,Albi,France,FR,1461,4
+2025-09-30,634,Rapid Bucuresti,Romania,RO,1461,1
+2025-09-30,559,Stade Rochelais,France,FR,1458,-1
+2025-09-30,781,Juvenia Krakow,Poland,PL,1457,2
+2025-09-30,803,Complutense Cisneros,Spain,ES,1457,2
+2025-09-30,595,Ol. Marcquois,France,FR,1456,-10
+2025-09-30,249,Bulls,South Africa,ZA,1455,5
+2025-09-30,201,Jiki Gori,Georgia,GE,1453,-6
+2025-09-30,107,Saracens,England,GB-ENG,1452,-9
+2025-09-30,226,North Otago,New Zealand,NZ,1452,8
+2025-09-30,468,Stormers,South Africa,ZA,1452,6
+2025-09-30,467,Munster,,,1450,3
+2025-09-30,697,Bay of Plenty,New Zealand,NZ,1450,4
+2025-09-30,7,Los Tilos,Argentina,AR,1449,2
+2025-09-30,779,Budowlani Lodz,Poland,PL,1447,-1
+2025-09-30,778,Bialystok,Poland,PL,1445,-6
+2025-09-30,14,La Plata,Argentina,AR,1444,-3
+2025-09-30,105,Northampton Saints,England,GB-ENG,1444,4
+2025-09-30,853,GHA RFC,Scotland,GB-SCT,1441,5
+2025-09-30,248,Boland Cavaliers,South Africa,ZA,1438,-12
+2025-09-30,724,Heidelberger,Germany,DE,1438,-6
+2025-09-30,548,Bordeaux Begles,France,FR,1437,-3
+2025-09-30,586,Rennes,France,FR,1436,-5
+2025-09-30,499,Colorno,Italy,IT,1435,-5
+2025-09-30,581,Bressane,France,FR,1435,2
+2025-09-30,10,Regatas Bella Vista,Argentina,AR,1432,-4
+2025-09-30,465,Glasgow Warriors,,,1431,3
+2025-09-30,498,RC Toulonnais,France,FR,1431,1
+2025-09-30,782,Lechia Gdansk,Poland,PL,1428,-3
+2025-09-30,699,Counties Manukau,New Zealand,NZ,1427,7
+2025-09-30,801,Barcelona,Spain,ES,1426,-3
+2025-09-30,239,Slava Moscow,Russia,RU,1424,1
+2025-09-30,190,Kazbegi,Georgia,GE,1423,-9
+2025-09-30,240,VVA-Podmoskovye,Russia,RU,1421,-7
+2025-09-30,333,Fiamme Oro,Italy,IT,1421,-4
+2025-09-30,106,Sale Sharks,England,GB-ENG,1420,6
+2025-09-30,728,Luxemburg,Germany,DE,1420,-4
+2025-09-30,503,Vicenza,Italy,IT,1419,4
+2025-09-30,110,Bristol,England,GB-ENG,1417,2
+2025-09-30,588,Suresnes,France,FR,1417,1
+2025-09-30,98,Bath,England,GB-ENG,1415,-4
+2025-09-30,101,Gloucester,England,GB-ENG,1414,-5
+2025-09-30,238,Metallurg Novokuznetsk,Russia,RU,1414,-8
+2025-09-30,11,San Luis,Argentina,AR,1412,3
+2025-09-30,520,Griquas,South Africa,ZA,1411,2
+2025-09-30,702,North Harbour,New Zealand,NZ,1411,-10
+2025-09-30,591,Valence Romans,France,FR,1410,-2
+2025-09-30,186,Armia Tbilisi,Georgia,GE,1407,-9
+2025-09-30,568,Racing 92,France,FR,1407,3
+2025-09-30,714,Provence Rugby,France,FR,1407,-3
+2025-09-30,558,Grenoble FC,France,FR,1406,-2
+2025-09-30,592,Carcassonne,France,FR,1406,-3
+2025-09-30,258,Western Province,South Africa,ZA,1404,4
+2025-09-30,3,Buenos Aires,Argentina,AR,1403,-2
+2025-09-30,257,Sharks,South Africa,ZA,1401,-1
+2025-09-30,277,Cross Keys,Wales,GB-WLS,1401,-2
+2025-09-30,562,US Oyonnax,France,FR,1401,-1
+2025-09-30,385,Selkirk,Scotland,GB-SCT,1400,-7
+2025-09-30,102,Harlequins,England,GB-ENG,1399,-13
+2025-09-30,712,Colomiers,France,FR,1399,3
+2025-09-30,273,Bargoed,Wales,GB-WLS,1398,-2
+2025-09-30,552,Lyon,France,FR,1398,2
+2025-09-30,622,Universitatea Cluj,Romania,RO,1397,-2
+2025-09-30,713,Nevers,France,FR,1395,-2
+2025-09-30,469,Ulster,,,1391,1
+2025-09-30,522,Pumas,South Africa,ZA,1391,-5
+2025-09-30,556,Castres Olympique,France,FR,1389,-6
+2025-09-30,167,Clermont,France,FR,1387,-6
+2025-09-30,250,Cheetahs,South Africa,ZA,1385,-9
+2025-09-30,561,Montpellier,France,FR,1384,-4
+2025-09-30,703,Northland,New Zealand,NZ,1384,5
+2025-09-30,570,Mont-de-Marsan,France,FR,1383,-7
+2025-09-30,574,Vannes,France,FR,1383,4
+2025-09-30,600,Angouleme,France,FR,1380,-6
+2025-09-30,546,Aviron Bayonnais,France,FR,1379,4
+2025-09-30,597,Rouen Normandie,France,FR,1378,-3
+2025-09-30,711,Beziers,France,FR,1377,-2
+2025-09-30,593,Massy,France,FR,1374,3
+2025-09-30,804,CR La Vila,Spain,ES,1371,-2
+2025-09-30,590,US Dax,France,FR,1370,-5
+2025-09-30,701,Manawatu,New Zealand,NZ,1367,-5
+2025-09-30,252,Lions,South Africa,ZA,1366,-3
+2025-09-30,567,Montauban,France,FR,1366,-9
+2025-09-30,710,Aurillac,France,FR,1361,-5
+2025-09-30,501,Rugby Lyons,Italy,IT,1360,6
+2025-09-30,550,CA Brive,France,FR,1358,4
+2025-09-30,461,Benetton,,,1355,-5
+2025-09-30,553,Stade Francais Paris,France,FR,1349,-1
+2025-09-30,571,CS Bourgoin-Jallieu,France,FR,1348,-4
+2025-09-30,547,Biarritz Olympique,France,FR,1341,-4
+2025-09-30,557,Section Paloise,France,FR,1340,5
+2025-09-30,464,Edinburgh Academical,Scotland,GB-SCT,1337,-8
+2025-09-30,531,Southland,New Zealand,NZ,1333,-8
+2025-09-30,117,Connacht Eagles,,,1332,4
+2025-09-30,121,Ospreys PS,,,1316,-3
+2025-09-30,266,Neath,Wales,GB-WLS,1316,6
+2025-09-30,554,USA Perpignan,France,FR,1312,-10
+2025-09-30,462,Cardiff Rugby,,,1298,5
+2025-09-30,545,Agen,France,FR,1293,11
+2025-09-30,122,Scarlets PS,,,1285,-4
+2025-09-30,463,Dragons,,,1092,-2
+2025-09-30,470,Zebre,,,1074,7
+2025-10-31,719,Frankfurt,Germany,DE,1625,4
+2025-10-31,808,Valladolid RAC,Spain,ES,1617,-1
+2025-10-31,723,Hannover 78,Germany,DE,1609,-1
+2025-10-31,479,Rovigo,Italy,IT,1597,4
+2025-10-31,373,Ayr,Scotland,GB-SCT,1593,3
+2025-10-31,466,Leinster,,,1577,-13
+2025-10-31,783,Ogniwo Sopot,Poland,PL,1574,2
+2025-10-31,478,Petrarca Padova,Italy,IT,1570,-6
+2025-10-31,784,Orkan Sochaczew,Poland,PL,1565,3
+2025-10-31,698,Canterbury,New Zealand,NZ,1559,4
+2025-10-31,291,Ealing Trailfinders,England,GB-ENG,1555,6
+2025-10-31,375,Currie,Scotland,GB-SCT,1553,-3
+2025-10-31,722,Handschuhsheim,Germany,DE,1548,-4
+2025-10-31,188,Batumi,Georgia,GE,1546,-1
+2025-10-31,265,Merthyr,Wales,GB-WLS,1543,5
+2025-10-31,730,Neuenheim,Germany,DE,1542,5
+2025-10-31,234,Enisey,Russia,RU,1538,-2
+2025-10-31,802,Burgos,Spain,ES,1536,-2
+2025-10-31,383,Watsonians,Scotland,GB-SCT,1530,4
+2025-10-31,799,Alcobendas,Spain,ES,1526,-4
+2025-10-31,2,Belgrano,Argentina,AR,1523,-4
+2025-10-31,500,Emilia,Italy,IT,1520,9
+2025-10-31,244,Strela,Russia,RU,1517,3
+2025-10-31,193,Lelo Tbilisi,Georgia,GE,1515,-5
+2025-10-31,381,Melrose,Scotland,GB-SCT,1512,-3
+2025-10-31,1,Alumni,Argentina,AR,1511,4
+2025-10-31,243,Lokomotiv Penza,Russia,RU,1511,2
+2025-10-31,532,Wellington,New Zealand,NZ,1511,-4
+2025-10-31,283,Beddau,Wales,GB-WLS,1509,4
+2025-10-31,746,Parabiago,Italy,IT,1507,2
+2025-10-31,235,Krasny Yar Krasnoyarsk,Russia,RU,1506,-5
+2025-10-31,269,Pontypridd,Wales,GB-WLS,1506,5
+2025-10-31,705,Tasman,New Zealand,NZ,1506,-7
+2025-10-31,717,Berliner,Germany,DE,1506,-8
+2025-10-31,814,Liceo Frances,Spain,ES,1501,
+2025-10-31,185,Ares Kutaisi,Georgia,GE,1500,2
+2025-10-31,720,Germania List,Germany,DE,1500,-8
+2025-10-31,199,Tsikara,Georgia,GE,1498,-1
+2025-10-31,704,Taranaki,New Zealand,NZ,1498,-5
+2025-10-31,302,Lusitanos,,,1497,10
+2025-10-31,603,Nissa,France,FR,1497,-3
+2025-10-31,777,AZS AWF Warszawa,Poland,PL,1490,-1
+2025-10-31,284,Llanelli Wanderers,Wales,GB-WLS,1488,-3
+2025-10-31,745,AN Francescato,Italy,IT,1488,-6
+2025-10-31,4,CASI,Argentina,AR,1487,-3
+2025-10-31,377,Hawick,Scotland,GB-SCT,1485,-3
+2025-10-31,707,Heriots 2,Scotland,GB-SCT,1484,2
+2025-10-31,191,Kharebi Rustavi,Georgia,GE,1483,-3
+2025-10-31,5,CUBA,Argentina,AR,1481,3
+2025-10-31,785,Pogon Awenta Siedlce,Poland,PL,1481,4
+2025-10-31,113,Newcastle Red Bulls,England,GB-ENG,1480,-19
+2025-10-31,596,Perigourdin,France,FR,1480,-2
+2025-10-31,780,Budowlani Lublin,Poland,PL,1479,4
+2025-10-31,807,UE Santboiana,Spain,ES,1479,-1
+2025-10-31,282,Ystrad Rhondda,Wales,GB-WLS,1478,-3
+2025-10-31,300,Castilla y Leon Iberians,,,1478,12
+2025-10-31,303,Romanian Wolves,,,1478,-19
+2025-10-31,700,Hawke's Bay,New Zealand,NZ,1478,2
+2025-10-31,504,Biella,Italy,IT,1476,-17
+2025-10-31,696,Auckland,New Zealand,NZ,1475,-3
+2025-10-31,276,Cardiff Met University,Wales,GB-WLS,1472,-3
+2025-10-31,278,Llangennech,Wales,GB-WLS,1472,-1
+2025-10-31,275,Brecon,Wales,GB-WLS,1471,-6
+2025-10-31,103,Leicester Tigers,England,GB-ENG,1470,7
+2025-10-31,279,Narberth RFC,Wales,GB-WLS,1468,-1
+2025-10-31,192,Khvamli Tbilisi,Georgia,GE,1467,-4
+2025-10-31,280,Newbridge,Wales,GB-WLS,1467,-3
+2025-10-31,579,Albi,France,FR,1467,6
+2025-10-31,245,Dynamo Moscow,Russia,RU,1466,1
+2025-10-31,706,Waikato,New Zealand,NZ,1466,-2
+2025-10-31,800,AMPO Ordizia,Spain,ES,1466,-6
+2025-10-31,708,Kelso,Scotland,GB-SCT,1464,-6
+2025-10-31,467,Munster,,,1463,13
+2025-10-31,729,Munchen,Germany,DE,1463,-8
+2025-10-31,468,Stormers,South Africa,ZA,1462,10
+2025-10-31,582,Chambery,France,FR,1462,3
+2025-10-31,514,Stade Toulousain,France,FR,1459,-2
+2025-10-31,226,North Otago,New Zealand,NZ,1457,5
+2025-10-31,305,Bohemia Rugby Warriors,,,1455,5
+2025-10-31,472,Chinnor,England,GB-ENG,1455,-7
+2025-10-31,559,Stade Rochelais,France,FR,1455,-3
+2025-10-31,105,Northampton Saints,England,GB-ENG,1453,9
+2025-10-31,249,Bulls,South Africa,ZA,1453,-2
+2025-10-31,697,Bay of Plenty,New Zealand,NZ,1453,3
+2025-10-31,781,Juvenia Krakow,Poland,PL,1452,-5
+2025-10-31,803,Complutense Cisneros,Spain,ES,1452,-5
+2025-10-31,201,Jiki Gori,Georgia,GE,1451,-2
+2025-10-31,301,Delta,,,1451,-4
+2025-10-31,107,Saracens,England,GB-ENG,1450,-2
+2025-10-31,289,Coventry R.F.C,England,GB-ENG,1450,-6
+2025-10-31,595,Ol. Marcquois,France,FR,1450,-6
+2025-10-31,7,Los Tilos,Argentina,AR,1448,-1
+2025-10-31,288,Cornish Pirates,England,GB-ENG,1446,-7
+2025-10-31,724,Heidelberger,Germany,DE,1445,7
+2025-10-31,548,Bordeaux Begles,France,FR,1440,3
+2025-10-31,778,Bialystok,Poland,PL,1440,-5
+2025-10-31,14,La Plata,Argentina,AR,1439,-5
+2025-10-31,299,Brussels Devils,,,1438,-16
+2025-10-31,776,Arka Gdynia,Poland,PL,1438,-4
+2025-10-31,99,Exeter Chiefs,England,GB-ENG,1435,3
+2025-10-31,10,Regatas Bella Vista,Argentina,AR,1433,1
+2025-10-31,333,Fiamme Oro,Italy,IT,1433,12
+2025-10-31,465,Glasgow Warriors,,,1433,2
+2025-10-31,586,Rennes,France,FR,1433,-3
+2025-10-31,853,GHA RFC,Scotland,GB-SCT,1432,-9
+2025-10-31,581,Bressane,France,FR,1431,-4
+2025-10-31,498,RC Toulonnais,France,FR,1429,-2
+2025-10-31,190,Kazbegi,Georgia,GE,1428,5
+2025-10-31,699,Counties Manukau,New Zealand,NZ,1428,1
+2025-10-31,98,Bath,England,GB-ENG,1424,9
+2025-10-31,290,Doncaster,England,GB-ENG,1424,-4
+2025-10-31,728,Luxemburg,Germany,DE,1424,4
+2025-10-31,782,Lechia Gdansk,Poland,PL,1424,-4
+2025-10-31,801,Barcelona,Spain,ES,1423,-3
+2025-10-31,503,Vicenza,Italy,IT,1420,1
+2025-10-31,286,Bedford Blues,England,GB-ENG,1416,1
+2025-10-31,106,Sale Sharks,England,GB-ENG,1415,-5
+2025-10-31,591,Valence Romans,France,FR,1412,2
+2025-10-31,702,North Harbour,New Zealand,NZ,1412,1
+2025-10-31,110,Bristol,England,GB-ENG,1410,-7
+2025-10-31,238,Metallurg Novokuznetsk,Russia,RU,1410,-4
+2025-10-31,588,Suresnes,France,FR,1410,-7
+2025-10-31,714,Provence Rugby,France,FR,1409,2
+2025-10-31,11,San Luis,Argentina,AR,1408,-4
+2025-10-31,585,Narbonne,France,FR,1407,5
+2025-10-31,186,Armia Tbilisi,Georgia,GE,1405,-2
+2025-10-31,568,Racing 92,France,FR,1405,-2
+2025-10-31,3,Buenos Aires,Argentina,AR,1404,1
+2025-10-31,101,Gloucester,England,GB-ENG,1404,-10
+2025-10-31,712,Colomiers,France,FR,1402,3
+2025-10-31,385,Selkirk,Scotland,GB-SCT,1401,1
+2025-10-31,273,Bargoed,Wales,GB-WLS,1400,2
+2025-10-31,558,Grenoble FC,France,FR,1399,-7
+2025-10-31,592,Carcassonne,France,FR,1397,-9
+2025-10-31,469,Ulster,,,1395,4
+2025-10-31,277,Cross Keys,Wales,GB-WLS,1394,-7
+2025-10-31,562,US Oyonnax,France,FR,1394,-7
+2025-10-31,713,Nevers,France,FR,1394,-1
+2025-10-31,556,Castres Olympique,France,FR,1392,3
+2025-10-31,574,Vannes,France,FR,1392,9
+2025-10-31,552,Lyon,France,FR,1391,-7
+2025-10-31,167,Clermont,France,FR,1390,3
+2025-10-31,257,Sharks,South Africa,ZA,1390,-11
+2025-10-31,561,Montpellier,France,FR,1383,-1
+2025-10-31,570,Mont-de-Marsan,France,FR,1382,-1
+2025-10-31,703,Northland,New Zealand,NZ,1382,-2
+2025-10-31,376,Glasgow Hawks,Scotland,GB-SCT,1380,1
+2025-10-31,804,CR La Vila,Spain,ES,1380,9
+2025-10-31,597,Rouen Normandie,France,FR,1379,1
+2025-10-31,600,Angouleme,France,FR,1379,-1
+2025-10-31,546,Aviron Bayonnais,France,FR,1378,-1
+2025-10-31,711,Beziers,France,FR,1370,-7
+2025-10-31,701,Manawatu,New Zealand,NZ,1365,-2
+2025-10-31,710,Aurillac,France,FR,1365,4
+2025-10-31,114,Cambridge,England,GB-ENG,1364,-12
+2025-10-31,590,US Dax,France,FR,1363,-7
+2025-10-31,252,Lions,South Africa,ZA,1360,-6
+2025-10-31,292,Hartpury University,England,GB-ENG,1360,5
+2025-10-31,567,Montauban,France,FR,1360,-6
+2025-10-31,461,Benetton,,,1354,-1
+2025-10-31,553,Stade Francais Paris,France,FR,1354,5
+2025-10-31,550,CA Brive,France,FR,1352,-6
+2025-10-31,501,Rugby Lyons,Italy,IT,1351,-9
+2025-10-31,285,Ampthill,England,GB-ENG,1347,-1
+2025-10-31,571,CS Bourgoin-Jallieu,France,FR,1346,-2
+2025-10-31,335,Mogliano,Italy,IT,1344,-7
+2025-10-31,547,Biarritz Olympique,France,FR,1343,2
+2025-10-31,557,Section Paloise,France,FR,1341,1
+2025-10-31,287,Caldy,England,GB-ENG,1334,7
+2025-10-31,464,Edinburgh Academical,Scotland,GB-SCT,1332,-5
+2025-10-31,531,Southland,New Zealand,NZ,1331,-2
+2025-10-31,117,Connacht Eagles,,,1318,-14
+2025-10-31,109,Worcester Warriors,England,GB-ENG,1306,2
+2025-10-31,121,Ospreys PS,,,1306,-10
+2025-10-31,296,Richmond,England,GB-ENG,1306,-4
+2025-10-31,462,Cardiff Rugby,,,1305,7
+2025-10-31,554,USA Perpignan,France,FR,1303,-9
+2025-10-31,295,Nottingham,England,GB-ENG,1292,4
+2025-10-31,122,Scarlets PS,,,1274,-11
+2025-10-31,294,London Scottish,England,GB-ENG,1253,-6
+2025-10-31,470,Zebre,,,1077,3
+2025-11-30,719,Frankfurt,Germany,DE,1629,4
+2025-11-30,808,Valladolid RAC,Spain,ES,1619,2
+2025-11-30,507,Belenenses,Portugal,PT,1612,1
+2025-11-30,723,Hannover 78,Germany,DE,1607,-2
+2025-11-30,373,Ayr,Scotland,GB-SCT,1596,3
+2025-11-30,479,Rovigo,Italy,IT,1583,-14
+2025-11-30,478,Petrarca Padova,Italy,IT,1582,12
+2025-11-30,466,Leinster,,,1578,1
+2025-11-30,783,Ogniwo Sopot,Poland,PL,1576,2
+2025-11-30,8,Newman,Argentina,AR,1567,2
+2025-11-30,784,Orkan Sochaczew,Poland,PL,1567,2
+2025-11-30,291,Ealing Trailfinders,England,GB-ENG,1559,4
+2025-11-30,509,Cascais,Portugal,PT,1559,1
+2025-11-30,512,Direito,Portugal,PT,1559,2
+2025-11-30,375,Currie,Scotland,GB-SCT,1555,2
+2025-11-30,506,Agronomia,Portugal,PT,1553,-2
+2025-11-30,12,SIC,Argentina,AR,1552,-2
+2025-11-30,265,Merthyr,Wales,GB-WLS,1549,6
+2025-11-30,722,Handschuhsheim,Germany,DE,1547,-1
+2025-11-30,188,Batumi,Georgia,GE,1545,-1
+2025-11-30,730,Neuenheim,Germany,DE,1540,-2
+2025-11-30,802,Burgos,Spain,ES,1540,4
+2025-11-30,572,El Salvador,Spain,ES,1535,-2
+2025-11-30,799,Alcobendas,Spain,ES,1529,3
+2025-11-30,383,Watsonians,Scotland,GB-SCT,1528,-2
+2025-11-30,500,Emilia,Italy,IT,1513,-7
+2025-11-30,381,Melrose,Scotland,GB-SCT,1510,-2
+2025-11-30,720,Germania List,Germany,DE,1506,6
+2025-11-30,269,Pontypridd,Wales,GB-WLS,1504,-2
+2025-11-30,516,Tecnico,Portugal,PT,1503,-4
+2025-11-30,185,Ares Kutaisi,Georgia,GE,1501,1
+2025-11-30,717,Berliner,Germany,DE,1501,-5
+2025-11-30,746,Parabiago,Italy,IT,1498,-9
+2025-11-30,519,Santarem,Portugal,PT,1497,
+2025-11-30,530,Barbarians,,,1497,-3
+2025-11-30,814,Liceo Frances,Spain,ES,1496,-5
+2025-11-30,199,Tsikara,Georgia,GE,1495,-3
+2025-11-30,603,Nissa,France,FR,1493,-4
+2025-11-30,777,AZS AWF Warszawa,Poland,PL,1487,-3
+2025-11-30,191,Kharebi Rustavi,Georgia,GE,1486,3
+2025-11-30,596,Perigourdin,France,FR,1486,6
+2025-11-30,785,Pogon Awenta Siedlce,Poland,PL,1484,3
+2025-11-30,284,Llanelli Wanderers,Wales,GB-WLS,1483,-5
+2025-11-30,282,Ystrad Rhondda,Wales,GB-WLS,1482,4
+2025-11-30,377,Hawick,Scotland,GB-SCT,1482,-3
+2025-11-30,745,AN Francescato,Italy,IT,1478,-10
+2025-11-30,113,Newcastle Red Bulls,England,GB-ENG,1477,-3
+2025-11-30,510,CDUL,Portugal,PT,1477,2
+2025-11-30,103,Leicester Tigers,England,GB-ENG,1476,6
+2025-11-30,780,Budowlani Lublin,Poland,PL,1476,-3
+2025-11-30,807,UE Santboiana,Spain,ES,1474,-5
+2025-11-30,809,Ciencias Sevilla,Spain,ES,1474,-1
+2025-11-30,278,Llangennech,Wales,GB-WLS,1471,-1
+2025-11-30,579,Albi,France,FR,1469,2
+2025-11-30,468,Stormers,South Africa,ZA,1467,5
+2025-11-30,275,Brecon,Wales,GB-WLS,1466,-5
+2025-11-30,504,Biella,Italy,IT,1466,-10
+2025-11-30,192,Khvamli Tbilisi,Georgia,GE,1465,-2
+2025-11-30,280,Newbridge,Wales,GB-WLS,1465,-2
+2025-11-30,279,Narberth RFC,Wales,GB-WLS,1463,-5
+2025-11-30,514,Stade Toulousain,France,FR,1463,4
+2025-11-30,582,Chambery,France,FR,1463,1
+2025-11-30,276,Cardiff Met University,Wales,GB-WLS,1461,-11
+2025-11-30,472,Chinnor,England,GB-ENG,1461,6
+2025-11-30,800,AMPO Ordizia,Spain,ES,1461,-5
+2025-11-30,508,Benfica,Portugal,PT,1458,2
+2025-11-30,729,Munchen,Germany,DE,1458,-5
+2025-11-30,467,Munster,,,1457,-6
+2025-11-30,107,Saracens,England,GB-ENG,1455,5
+2025-11-30,343,Viadana,Italy,IT,1452,2
+2025-11-30,288,Cornish Pirates,England,GB-ENG,1450,4
+2025-11-30,781,Juvenia Krakow,Poland,PL,1450,-2
+2025-11-30,289,Coventry R.F.C,England,GB-ENG,1447,-3
+2025-11-30,499,Colorno,Italy,IT,1446,11
+2025-11-30,559,Stade Rochelais,France,FR,1446,-9
+2025-11-30,249,Bulls,South Africa,ZA,1445,-8
+2025-11-30,779,Budowlani Lodz,Poland,PL,1445,-2
+2025-11-30,201,Jiki Gori,Georgia,GE,1444,-7
+2025-11-30,595,Ol. Marcquois,France,FR,1444,-6
+2025-11-30,724,Heidelberger,Germany,DE,1444,-1
+2025-11-30,105,Northampton Saints,England,GB-ENG,1442,-11
+2025-11-30,778,Bialystok,Poland,PL,1442,2
+2025-11-30,776,Arka Gdynia,Poland,PL,1440,2
+2025-11-30,503,Vicenza,Italy,IT,1436,16
+2025-11-30,548,Bordeaux Begles,France,FR,1435,-5
+2025-11-30,498,RC Toulonnais,France,FR,1431,2
+2025-11-30,586,Rennes,France,FR,1431,-2
+2025-11-30,333,Fiamme Oro,Italy,IT,1427,-6
+2025-11-30,581,Bressane,France,FR,1427,-4
+2025-11-30,98,Bath,England,GB-ENG,1426,2
+2025-11-30,465,Glasgow Warriors,,,1426,-7
+2025-11-30,801,Barcelona,Spain,ES,1426,3
+2025-11-30,513,Sao Miguel,Portugal,PT,1422,3
+2025-11-30,290,Doncaster,England,GB-ENG,1421,-3
+2025-11-30,190,Kazbegi,Georgia,GE,1420,-8
+2025-11-30,782,Lechia Gdansk,Poland,PL,1419,-5
+2025-11-30,591,Valence Romans,France,FR,1418,6
+2025-11-30,728,Luxemburg,Germany,DE,1418,-6
+2025-11-30,286,Bedford Blues,England,GB-ENG,1417,1
+2025-11-30,505,AA Coimbra,Portugal,PT,1416,-2
+2025-11-30,101,Gloucester,England,GB-ENG,1415,11
+2025-11-30,714,Provence Rugby,France,FR,1415,6
+2025-11-30,186,Armia Tbilisi,Georgia,GE,1413,8
+2025-11-30,110,Bristol,England,GB-ENG,1407,-3
+2025-11-30,106,Sale Sharks,England,GB-ENG,1404,-11
+2025-11-30,568,Racing 92,France,FR,1403,-2
+2025-11-30,273,Bargoed,Wales,GB-WLS,1401,1
+2025-11-30,588,Suresnes,France,FR,1401,-9
+2025-11-30,562,US Oyonnax,France,FR,1400,6
+2025-11-30,469,Ulster,,,1398,3
+2025-11-30,712,Colomiers,France,FR,1398,-4
+2025-11-30,385,Selkirk,Scotland,GB-SCT,1397,-4
+2025-11-30,277,Cross Keys,Wales,GB-WLS,1396,2
+2025-11-30,556,Castres Olympique,France,FR,1393,1
+2025-11-30,574,Vannes,France,FR,1393,1
+2025-11-30,713,Nevers,France,FR,1392,-2
+2025-11-30,167,Clermont,France,FR,1391,1
+2025-11-30,592,Carcassonne,France,FR,1389,-8
+2025-11-30,552,Lyon,France,FR,1388,-3
+2025-11-30,102,Harlequins,England,GB-ENG,1387,-12
+2025-11-30,257,Sharks,South Africa,ZA,1384,-6
+2025-11-30,561,Montpellier,France,FR,1384,1
+2025-11-30,511,CDUP,Portugal,PT,1381,-3
+2025-11-30,593,Massy,France,FR,1381,7
+2025-11-30,546,Aviron Bayonnais,France,FR,1380,2
+2025-11-30,376,Glasgow Hawks,Scotland,GB-SCT,1377,-3
+2025-11-30,600,Angouleme,France,FR,1377,-2
+2025-11-30,515,Montemor,Portugal,PT,1374,-2
+2025-11-30,597,Rouen Normandie,France,FR,1374,-5
+2025-11-30,570,Mont-de-Marsan,France,FR,1373,-9
+2025-11-30,590,US Dax,France,FR,1369,6
+2025-11-30,711,Beziers,France,FR,1368,-2
+2025-11-30,252,Lions,South Africa,ZA,1366,6
+2025-11-30,710,Aurillac,France,FR,1363,-2
+2025-11-30,550,CA Brive,France,FR,1354,2
+2025-11-30,567,Montauban,France,FR,1354,-6
+2025-11-30,553,Stade Francais Paris,France,FR,1352,-2
+2025-11-30,114,Cambridge,England,GB-ENG,1351,-13
+2025-11-30,461,Benetton,,,1350,-4
+2025-11-30,557,Section Paloise,France,FR,1349,8
+2025-11-30,571,CS Bourgoin-Jallieu,France,FR,1349,3
+2025-11-30,501,Rugby Lyons,Italy,IT,1342,-9
+2025-11-30,335,Mogliano,Italy,IT,1341,-3
+2025-11-30,547,Biarritz Olympique,France,FR,1339,-4
+2025-11-30,285,Ampthill,England,GB-ENG,1338,-9
+2025-11-30,464,Edinburgh Academical,Scotland,GB-SCT,1335,3
+2025-11-30,287,Caldy,England,GB-ENG,1325,-9
+2025-11-30,117,Connacht Eagles,,,1323,5
+2025-11-30,266,Neath,Wales,GB-WLS,1322,6
+2025-11-30,109,Worcester Warriors,England,GB-ENG,1314,8
+2025-11-30,296,Richmond,England,GB-ENG,1307,1
+2025-11-30,462,Cardiff Rugby,,,1307,2
+2025-11-30,121,Ospreys PS,,,1301,-5
+2025-11-30,554,USA Perpignan,France,FR,1296,-7
+2025-11-30,295,Nottingham,England,GB-ENG,1291,-1
+2025-11-30,545,Agen,France,FR,1287,-6
+2025-11-30,122,Scarlets PS,,,1280,6
+2025-11-30,294,London Scottish,England,GB-ENG,1249,-4
+2025-11-30,463,Dragons,,,1091,-1
+2025-11-30,470,Zebre,,,1074,-3
+2025-12-31,764,Wild Knights,Japan,JP,1639,4
+2025-12-31,719,Frankfurt,Germany,DE,1631,2
+2025-12-31,723,Hannover 78,Germany,DE,1604,-3
+2025-12-31,373,Ayr,Scotland,GB-SCT,1599,3
+2025-12-31,466,Leinster,,,1588,10
+2025-12-31,479,Rovigo,Italy,IT,1586,3
+2025-12-31,478,Petrarca Padova,Italy,IT,1584,2
+2025-12-31,291,Ealing Trailfinders,England,GB-ENG,1564,5
+2025-12-31,509,Cascais,Portugal,PT,1563,4
+2025-12-31,512,Direito,Portugal,PT,1562,3
+2025-12-31,760,Toshiba Brave Lupus,Japan,JP,1555,1
+2025-12-31,375,Currie,Scotland,GB-SCT,1554,-1
+2025-12-31,184,AIA Kutaisi,Georgia,GE,1553,4
+2025-12-31,758,Spears Kubota,Japan,JP,1553,5
+2025-12-31,265,Merthyr,Wales,GB-WLS,1551,2
+2025-12-31,722,Handschuhsheim,Germany,DE,1549,2
+2025-12-31,188,Batumi,Georgia,GE,1548,3
+2025-12-31,506,Agronomia,Portugal,PT,1548,-5
+2025-12-31,730,Neuenheim,Germany,DE,1541,1
+2025-12-31,383,Watsonians,Scotland,GB-SCT,1525,-3
+2025-12-31,500,Emilia,Italy,IT,1512,-1
+2025-12-31,283,Beddau,Wales,GB-WLS,1511,2
+2025-12-31,193,Lelo Tbilisi,Georgia,GE,1510,-5
+2025-12-31,298,Black Lion,,,1509,-16
+2025-12-31,269,Pontypridd,Wales,GB-WLS,1508,4
+2025-12-31,755,Kobe Steel,Japan,JP,1506,1
+2025-12-31,381,Melrose,Scotland,GB-SCT,1505,-5
+2025-12-31,720,Germania List,Germany,DE,1503,-3
+2025-12-31,185,Ares Kutaisi,Georgia,GE,1500,-1
+2025-12-31,516,Tecnico,Portugal,PT,1500,-3
+2025-12-31,717,Berliner,Germany,DE,1496,-5
+2025-12-31,302,Lusitanos,,,1495,-2
+2025-12-31,603,Nissa,France,FR,1495,2
+2025-12-31,199,Tsikara,Georgia,GE,1494,-1
+2025-12-31,191,Kharebi Rustavi,Georgia,GE,1491,5
+2025-12-31,519,Santarem,Portugal,PT,1489,-8
+2025-12-31,300,Castilla y Leon Iberians,,,1486,8
+2025-12-31,757,Shizuoka Blue Revs,Japan,JP,1486,-4
+2025-12-31,377,Hawick,Scotland,GB-SCT,1485,3
+2025-12-31,596,Perigourdin,France,FR,1485,-1
+2025-12-31,762,Toyota Verblitz,Japan,JP,1480,-3
+2025-12-31,282,Ystrad Rhondda,Wales,GB-WLS,1479,-3
+2025-12-31,113,Newcastle Red Bulls,England,GB-ENG,1476,-1
+2025-12-31,284,Llanelli Wanderers,Wales,GB-WLS,1476,-7
+2025-12-31,468,Stormers,South Africa,ZA,1476,9
+2025-12-31,510,CDUL,Portugal,PT,1476,-1
+2025-12-31,278,Llangennech,Wales,GB-WLS,1472,1
+2025-12-31,579,Albi,France,FR,1472,3
+2025-12-31,708,Kelso,Scotland,GB-SCT,1469,5
+2025-12-31,508,Benfica,Portugal,PT,1468,10
+2025-12-31,763,Urayasu D-Rocks,Japan,JP,1468,4
+2025-12-31,303,Romanian Wolves,,,1467,-11
+2025-12-31,752,Canon Eagles,Japan,JP,1466,-9
+2025-12-31,103,Leicester Tigers,England,GB-ENG,1464,-12
+2025-12-31,514,Stade Toulousain,France,FR,1464,1
+2025-12-31,472,Chinnor,England,GB-ENG,1463,2
+2025-12-31,280,Newbridge,Wales,GB-WLS,1462,-3
+2025-12-31,504,Biella,Italy,IT,1460,-6
+2025-12-31,729,Munchen,Germany,DE,1460,2
+2025-12-31,192,Khvamli Tbilisi,Georgia,GE,1459,-6
+2025-12-31,275,Brecon,Wales,GB-WLS,1458,-8
+2025-12-31,276,Cardiff Met University,Wales,GB-WLS,1457,-4
+2025-12-31,582,Chambery,France,FR,1457,-6
+2025-12-31,343,Viadana,Italy,IT,1456,4
+2025-12-31,105,Northampton Saints,England,GB-ENG,1453,11
+2025-12-31,289,Coventry R.F.C,England,GB-ENG,1453,6
+2025-12-31,467,Munster,,,1453,-4
+2025-12-31,107,Saracens,England,GB-ENG,1451,-4
+2025-12-31,301,Delta,,,1449,-2
+2025-12-31,299,Brussels Devils,,,1447,9
+2025-12-31,724,Heidelberger,Germany,DE,1446,2
+2025-12-31,305,Bohemia Rugby Warriors,,,1444,-11
+2025-12-31,559,Stade Rochelais,France,FR,1444,-2
+2025-12-31,756,Mitsubishi Dynaboars,Japan,JP,1444,-2
+2025-12-31,99,Exeter Chiefs,England,GB-ENG,1442,7
+2025-12-31,465,Glasgow Warriors,,,1441,15
+2025-12-31,548,Bordeaux Begles,France,FR,1441,6
+2025-12-31,201,Jiki Gori,Georgia,GE,1440,-4
+2025-12-31,288,Cornish Pirates,England,GB-ENG,1440,-10
+2025-12-31,595,Ol. Marcquois,France,FR,1440,-4
+2025-12-31,499,Colorno,Italy,IT,1435,-11
+2025-12-31,333,Fiamme Oro,Italy,IT,1432,5
+2025-12-31,503,Vicenza,Italy,IT,1429,-7
+2025-12-31,581,Bressane,France,FR,1429,2
+2025-12-31,751,Black Rams,Japan,JP,1429,-2
+2025-12-31,498,RC Toulonnais,France,FR,1428,-3
+2025-12-31,249,Bulls,South Africa,ZA,1427,-18
+2025-12-31,98,Bath,England,GB-ENG,1425,-1
+2025-12-31,586,Rennes,France,FR,1425,-6
+2025-12-31,513,Sao Miguel,Portugal,PT,1424,2
+2025-12-31,286,Bedford Blues,England,GB-ENG,1423,6
+2025-12-31,591,Valence Romans,France,FR,1419,1
+2025-12-31,186,Armia Tbilisi,Georgia,GE,1418,5
+2025-12-31,110,Bristol,England,GB-ENG,1417,10
+2025-12-31,190,Kazbegi,Georgia,GE,1416,-4
+2025-12-31,290,Doncaster,England,GB-ENG,1415,-6
+2025-12-31,728,Luxemburg,Germany,DE,1415,-3
+2025-12-31,714,Provence Rugby,France,FR,1411,-4
+2025-12-31,505,AA Coimbra,Portugal,PT,1410,-6
+2025-12-31,585,Narbonne,France,FR,1410,3
+2025-12-31,101,Gloucester,England,GB-ENG,1408,-7
+2025-12-31,106,Sale Sharks,England,GB-ENG,1403,-1
+2025-12-31,277,Cross Keys,Wales,GB-WLS,1401,5
+2025-12-31,562,US Oyonnax,France,FR,1401,1
+2025-12-31,588,Suresnes,France,FR,1400,-1
+2025-12-31,712,Colomiers,France,FR,1399,1
+2025-12-31,568,Racing 92,France,FR,1398,-5
+2025-12-31,469,Ulster,,,1397,-1
+2025-12-31,558,Grenoble FC,France,FR,1396,-3
+2025-12-31,713,Nevers,France,FR,1394,2
+2025-12-31,753,Honda HEAT,Japan,JP,1393,-6
+2025-12-31,385,Selkirk,Scotland,GB-SCT,1392,-5
+2025-12-31,556,Castres Olympique,France,FR,1391,-2
+2025-12-31,561,Montpellier,France,FR,1391,7
+2025-12-31,257,Sharks,South Africa,ZA,1389,5
+2025-12-31,592,Carcassonne,France,FR,1385,-4
+2025-12-31,102,Harlequins,England,GB-ENG,1383,-4
+2025-12-31,593,Massy,France,FR,1382,1
+2025-12-31,167,Clermont,France,FR,1380,-11
+2025-12-31,511,CDUP,Portugal,PT,1380,-1
+2025-12-31,600,Angouleme,France,FR,1378,1
+2025-12-31,597,Rouen Normandie,France,FR,1377,3
+2025-12-31,376,Glasgow Hawks,Scotland,GB-SCT,1375,-2
+2025-12-31,250,Cheetahs,South Africa,ZA,1374,-11
+2025-12-31,546,Aviron Bayonnais,France,FR,1370,-10
+2025-12-31,552,Lyon,France,FR,1370,-18
+2025-12-31,515,Montemor,Portugal,PT,1369,-5
+2025-12-31,570,Mont-de-Marsan,France,FR,1369,-4
+2025-12-31,590,US Dax,France,FR,1367,-2
+2025-12-31,711,Beziers,France,FR,1365,-3
+2025-12-31,710,Aurillac,France,FR,1364,1
+2025-12-31,292,Hartpury University,England,GB-ENG,1361,1
+2025-12-31,461,Benetton,,,1361,11
+2025-12-31,553,Stade Francais Paris,France,FR,1358,6
+2025-12-31,252,Lions,South Africa,ZA,1353,-13
+2025-12-31,550,CA Brive,France,FR,1352,-2
+2025-12-31,335,Mogliano,Italy,IT,1346,5
+2025-12-31,571,CS Bourgoin-Jallieu,France,FR,1345,-4
+2025-12-31,114,Cambridge,England,GB-ENG,1344,-7
+2025-12-31,557,Section Paloise,France,FR,1344,-5
+2025-12-31,285,Ampthill,England,GB-ENG,1341,3
+2025-12-31,501,Rugby Lyons,Italy,IT,1338,-4
+2025-12-31,547,Biarritz Olympique,France,FR,1336,-3
+2025-12-31,567,Montauban,France,FR,1334,-20
+2025-12-31,464,Edinburgh Academical,Scotland,GB-SCT,1327,-8
+2025-12-31,266,Neath,Wales,GB-WLS,1323,1
+2025-12-31,287,Caldy,England,GB-ENG,1322,-3
+2025-12-31,109,Worcester Warriors,England,GB-ENG,1315,1
+2025-12-31,121,Ospreys PS,,,1312,11
+2025-12-31,117,Connacht Eagles,,,1311,-12
+2025-12-31,462,Cardiff Rugby,,,1303,-4
+2025-12-31,296,Richmond,England,GB-ENG,1298,-9
+2025-12-31,295,Nottingham,England,GB-ENG,1295,4
+2025-12-31,554,USA Perpignan,France,FR,1293,-3
+2025-12-31,545,Agen,France,FR,1290,3
+2025-12-31,122,Scarlets PS,,,1272,-8
+2025-12-31,294,London Scottish,England,GB-ENG,1247,-2
+2025-12-31,463,Dragons,,,1102,11
+2025-12-31,470,Zebre,,,1075,1

@@ -18,7 +18,8 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional
 
 from ..data.sources.auto_draft import auto_draft_team
-from ..data.sources.club_registry import LEAGUE_DISPLAY_NAMES
+from ..data.sources.club_registry import CLUBS_BY_CODE, LEAGUE_DISPLAY_NAMES
+from ..data.sources.club_strength import club_legacy_rating
 from ..data.sources.nations_championship_2026 import NORTH_POOL, SOUTH_POOL
 from ..engine.match_engine import MatchEngine, MatchResult
 from ..models.player import Player
@@ -26,7 +27,7 @@ from ..models.position import Position
 from ..models.team import Lineup, Team
 from .availability import TournamentAvailability
 from .fixtures import Fixture, knockout_bracket, next_knockout_round, pool_stage, round_robin
-from .rankings import TeamRankingTracker
+from .rankings import TeamRankingTracker, blended_national_rating
 from .real_fixtures import (
     RealFixture, load_real_club_fixtures, load_real_fixtures, split_regular_season_and_playoffs,
 )
@@ -130,6 +131,7 @@ class Tournament:
         my_team: Optional[str] = None, pause_hook=None, on_match_played=None,
         rankings: Optional[TeamRankingTracker] = None, is_world_cup: bool = False,
         availability: Optional[TournamentAvailability] = None, historical: bool = False,
+        club_code_by_name: Optional[Dict[str, str]] = None,
     ):
         """`my_team`/`pause_hook` support an interactive tournament: when a
         fixture involves `my_team`, instead of auto-simulating it with
@@ -174,6 +176,12 @@ class Tournament:
         # dishonest for a historical replay.
         self.rankings = rankings if rankings is not None else TeamRankingTracker(use_real_seed=not historical)
         self.is_world_cup = is_world_cup
+        # Fixture-side name -> real club registry code, only ever set by
+        # `run_real_club` - tells `_play` which fixtures are club matches
+        # so it can use `club_strength.club_legacy_rating` (squad power +
+        # %capped internationals + European Cup record) instead of the
+        # nation-only `rankings`/squad-quality blend below.
+        self.club_code_by_name = club_code_by_name
         # Live progress, updated as the tournament runs (not just at the
         # end) - the web layer reads these after every `on_match_played`
         # call to show a current standings table / knockout stage while an
@@ -313,6 +321,18 @@ class Tournament:
         self._pending_condition[name] = condition
         return team
 
+    def _legacy_rating_for(self, name: str, team: Team) -> float:
+        """The `MatchEngine.team_legacy_rating` value for one fixture side
+        - a real club (`self.club_code_by_name` set for this name) gets
+        `club_strength.club_legacy_rating`'s squad+%capped+European-Cup
+        blend; everything else (a union, a historical XV, Legends, a
+        user's own custom side) gets the real ranking snapshot blended
+        with this match's own squad quality (`blended_national_rating`)."""
+        club_code = (self.club_code_by_name or {}).get(name)
+        if club_code is not None:
+            return club_legacy_rating(club_code, team)
+        return blended_national_rating(self.rankings.rating(name), team.lineup.squad_quality_score())
+
     def _play(
         self, home_name: str, away_name: str, seed: Optional[int],
         home_advantage_for: Optional[str] = None, decide_winner: bool = False,
@@ -345,7 +365,10 @@ class Tournament:
         # `_team_legacy_edge`). Auto-simmed fixtures only - a human-played
         # fixture goes through `pause_hook`'s own separate live-engine
         # construction in `webapp.py`, not wired in here.
-        team_legacy_rating = {home_name: self.rankings.rating(home_name), away_name: self.rankings.rating(away_name)}
+        team_legacy_rating = {
+            home_name: self._legacy_rating_for(home_name, home_team),
+            away_name: self._legacy_rating_for(away_name, away_team),
+        }
         # Combined starting-condition map (id(player) -> condition) for
         # whichever side(s) played a previous match recently enough to carry
         # a rest penalty - `_resolve_team_for_match` now populates this for
@@ -599,6 +622,12 @@ class Tournament:
             round_idx for round_idx, rnd in enumerate(playoff_rounds) for _ in rnd
         ]
         team_names = sorted({f.home for f in real_fixtures} | {f.away for f in real_fixtures})
+        # Tells `_play`/`_legacy_rating_for` these fixture-side names are
+        # real clubs, not unions - routes them to `club_strength.
+        # club_legacy_rating` instead of the nation ranking/squad blend.
+        self.club_code_by_name = {
+            entry.name: code for code, entry in CLUBS_BY_CODE.items() if entry.name in team_names
+        }
         standings = Standings(team_names)
         self.current_stage = league_key.replace("_", " ").title()
         self.current_standings = standings

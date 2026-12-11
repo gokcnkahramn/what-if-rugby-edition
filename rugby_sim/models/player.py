@@ -22,6 +22,17 @@ class Player:
     # `contract_years_left`: 0 means free agent, 1-3 means under contract.
     contract_years_left: Optional[int] = None
     salary: Optional[float] = None  # club's own league currency, heuristic (see transfers.py)
+    # Real current CLUB, when actually known (confirmed live: a national
+    # team's own Wikipedia "Current squad" template has a `club=` field
+    # alongside each player's name/position - see `wikipedia_squad.py`).
+    # `nation` already does double duty as "whichever squad this Player was
+    # drafted from" for a domestic CLUB pool (see `club_pool_builder.py`'s
+    # own "club identity carried in `nation`" note) - `club` is for the
+    # OTHER, more common case: a NATIONAL-team player whose real current
+    # club is also known, so a display (e.g. Player of the Match) can show
+    # both instead of only ever one. None whenever this wasn't captured -
+    # never guessed/invented.
+    club: Optional[str] = None
 
     def rating_at(self, position: Position) -> float:
         """0-100 'fit' rating for playing this player at `position`.

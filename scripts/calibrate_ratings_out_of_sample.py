@@ -49,7 +49,7 @@ from rugby_sim.models.team import Team
 
 RATINGS_SEASON = "2023"  # season whose real stats build the player ratings
 EVAL_SEASON = "2024"  # season whose real results we predict (never touches ratings)
-RUNS_PER_FIXTURE = 11  # odd, so the modal-vote tie-break below is rare
+RUNS_PER_FIXTURE = 21  # odd, so the modal-vote tie-break below is rare (raised from 11 to cut seed noise)
 
 # Union short codes used by `build_union_pool`, mapped to the display name
 # used in the real results table below.
@@ -100,7 +100,8 @@ def main() -> None:
         teams[nation] = Team(name=nation, short_code=code, lineup=lineup)
         print(f"  {nation}: {len(pool)} players in pool, lineup valid: {lineup.validate() == []}")
 
-    correct = 0
+    modal_correct = 0
+    win_rate_sum = 0.0
     total = len(REAL_RESULTS)
     print(f"\nSimulating {total} real {EVAL_SEASON} fixtures x {RUNS_PER_FIXTURE} runs each...\n")
 
@@ -114,17 +115,22 @@ def main() -> None:
             outcomes[w.name if w else "draw"] += 1
         predicted, votes = outcomes.most_common(1)[0]
         hit = predicted == actual
-        correct += hit
+        modal_correct += hit
+        fixture_win_rate = outcomes.get(actual, 0) / RUNS_PER_FIXTURE
+        win_rate_sum += fixture_win_rate
         mark = "OK" if hit else "MISS"
         print(
             f"[{mark}] {home} vs {away}: real={actual} (real {hs}-{as_}), "
-            f"predicted={predicted} ({votes}/{RUNS_PER_FIXTURE} runs) -> {dict(outcomes)}"
+            f"predicted={predicted} ({votes}/{RUNS_PER_FIXTURE} runs) -> {dict(outcomes)}, "
+            f"win-rate for real winner={fixture_win_rate:.0%}"
         )
 
+    mc_accuracy = 100 * win_rate_sum / total
     print(
-        f"\nOut-of-sample calibration ({RATINGS_SEASON} ratings -> {EVAL_SEASON} real "
-        f"results): {correct}/{total} correct winners picked ({100 * correct / total:.0f}%)."
+        f"\nOut-of-sample calibration ({RATINGS_SEASON} ratings -> {EVAL_SEASON} real results):"
     )
+    print(f"  Monte Carlo win-rate accuracy (headline): {mc_accuracy:.1f}%")
+    print(f"  Modal-vote accuracy (legacy): {modal_correct}/{total} ({100 * modal_correct / total:.0f}%)")
     print(
         "Unlike calibrate_ratings.py, this number is genuinely leakage-free: "
         f"none of the real {EVAL_SEASON} match outcomes being predicted contributed "

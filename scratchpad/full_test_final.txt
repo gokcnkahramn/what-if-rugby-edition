@@ -1,0 +1,122 @@
+........................................................................ [ 15%]
+...............................F....F.....................F...F......... [ 30%]
+........................................................................ [ 45%]
+........................................................................ [ 60%]
+........................................................................ [ 75%]
+.................F...................................................... [ 90%]
+..................F...........................                           [100%]
+================================== FAILURES ===================================
+_ test_competition_logo_pages_cover_every_real_round_robin_competition_except_the_two_with_no_usable_logo _
+
+    def test_competition_logo_pages_cover_every_real_round_robin_competition_except_the_two_with_no_usable_logo():
+        from rugby_sim.tournament.real_fixtures import list_tournaments
+    
+        covered_or_known_missing = set(competition_logos.COMPETITION_LOGO_PAGES) | {
+            "autumn_nations_series", "rugby_europe_championship",
+        }
+>       assert set(list_tournaments()) <= covered_or_known_missing
+E       AssertionError: assert {'autumn_nati...ionship', ...} <= {'autumn_nati...iership', ...}
+E         
+E         Extra items in the left set:
+E         'international_test_matches'
+
+tests\test_competition_logos.py:32: AssertionError
+________________ test_union_pool_has_no_duplicate_player_names ________________
+
+    def test_union_pool_has_no_duplicate_player_names():
+        # Regression test: rugbydata occasionally tracks the same real person
+        # under two different player_ids (confirmed for Wales's Ellis Mee -
+        # 6 caps under one id, 1 under another). build_union_pool must collapse
+        # these to a single entry (keeping the one with more caps) so a drafted
+        # lineup can never end up with "the same player" in two slots.
+        pool = wales_pool(season="2026")
+        names = [p.name for p in pool]
+>       assert len(names) == len(set(names))
+E       AssertionError: assert 31 == 28
+E        +  where 31 = len(['Tomas Francis', 'Kieran Hardy', 'Tomos Williams', 'James Botham', 'Sam Costelow', 'Louis Rees-Zammit', ...])
+E        +  and   28 = len({'Aaron Wainwright', 'Adam Beard', 'Alex Mann', 'Archie Griffin', 'Ben Carter', 'Ben Thomas', ...})
+E        +    where {'Aaron Wainwright', 'Adam Beard', 'Alex Mann', 'Archie Griffin', 'Ben Carter', 'Ben Thomas', ...} = set(['Tomas Francis', 'Kieran Hardy', 'Tomos Williams', 'James Botham', 'Sam Costelow', 'Louis Rees-Zammit', ...])
+
+tests\test_data_pipeline.py:97: AssertionError
+_____________________ test_available_years_includes_2026 ______________________
+
+    def test_available_years_includes_2026():
+>       assert available_dream_team_years() == [2026]
+E       assert [2021, 2022, ...4, 2025, 2026] == [2026]
+E         
+E         At index 0 diff: 2021 != 2026
+E         Left contains 5 more items, first extra item: 2022
+E         Use -v to get more diff
+
+tests\test_dream_team.py:24: AssertionError
+________________ test_api_dream_team_years_and_pool_endpoints _________________
+
+    def test_api_dream_team_years_and_pool_endpoints():
+        client = _client()
+        years = client.get("/api/dream_team/years").get_json()
+>       assert years["years"] == [2026]
+E       assert [2021, 2022, ...4, 2025, 2026] == [2026]
+E         
+E         At index 0 diff: 2021 != 2026
+E         Left contains 5 more items, first extra item: 2022
+E         Use -v to get more diff
+
+tests\test_dream_team.py:53: AssertionError
+_________________ test_api_logos_endpoint_matches_disk_cache __________________
+
+    def test_api_logos_endpoint_matches_disk_cache():
+        client = app.test_client()
+        res = client.get("/api/logos")
+        assert res.status_code == 200
+        data = res.get_json()
+        assert "logos" in data and "name_to_code" in data and "colors" in data
+        assert data["colors"]["ENG"].startswith("#") and len(data["colors"]["ENG"]) == 7
+        for code, url in data["logos"].items():
+>           assert url == f"/logos/{code}.png"
+E           AssertionError: assert '/logos/CON_.png' == '/logos/CON.png'
+E             
+E             - /logos/CON.png
+E             + /logos/CON_.png
+E             ?           +
+
+tests\test_team_logos.py:64: AssertionError
+_________________ test_build_team_and_play_a_match_end_to_end _________________
+
+    def test_build_team_and_play_a_match_end_to_end():
+        client = _client()
+        pool = client.get("/api/pool/ENG?season=2026").get_json()
+        positions = client.get("/api/positions").get_json()
+    
+        used = set()
+        slots = {}
+        for pos in positions:
+            candidates = [p["id"] for p in pool if p["id"] not in used]
+            ranked = client.post("/api/rank", json={"player_ids": candidates, "position": pos}).get_json()
+            best = ranked[0]
+            slots[pos] = best["id"]
+            used.add(best["id"])
+    
+        home_res = client.post("/api/team", json={
+            "name": "England", "slots": slots, "captain": list(slots.values())[0], "bench": [],
+        }).get_json()
+>       assert home_res["problems"] == []
+E       KeyError: 'problems'
+
+tests\test_webapp.py:35: KeyError
+============================== warnings summary ===============================
+..\..\..\AppData\Local\Programs\Python\Python310\lib\site-packages\anyio\pytest_plugin.py:14
+  C:\Users\Gökcan\AppData\Local\Programs\Python\Python310\lib\site-packages\anyio\pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_competition_logos.py::test_competition_logo_pages_cover_every_real_round_robin_competition_except_the_two_with_no_usable_logo
+FAILED tests/test_data_pipeline.py::test_union_pool_has_no_duplicate_player_names
+FAILED tests/test_dream_team.py::test_available_years_includes_2026 - assert ...
+FAILED tests/test_dream_team.py::test_api_dream_team_years_and_pool_endpoints
+FAILED tests/test_team_logos.py::test_api_logos_endpoint_matches_disk_cache
+FAILED tests/test_webapp.py::test_build_team_and_play_a_match_end_to_end - Ke...
+6 failed, 472 passed, 1 warning in 1963.97s (0:32:43)

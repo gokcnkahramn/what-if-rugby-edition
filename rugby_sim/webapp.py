@@ -139,6 +139,7 @@ def _player_json(p: Player) -> dict:
         "natural_fit": round(p.rating_at(p.natural_position), 1),
         "data_source": p.data_source,
         "notes": p.notes,
+        **({"club": p.club} if p.club else {}),
         **({"salary": p.salary, "contract_years_left": p.contract_years_left} if p.salary is not None else {}),
     }
 
@@ -712,7 +713,10 @@ def _match_json(result: MatchResult) -> dict:
     pom = result.player_of_the_match
     pom_json = None
     if pom is not None:
-        pom_json = {"name": pom.name, "nation": pom.nation, "natural_position": pom.natural_position.value}
+        pom_json = {
+            "name": pom.name, "nation": pom.nation, "natural_position": pom.natural_position.value,
+            **({"club": pom.club} if pom.club else {}),
+        }
     return {
         "scoreline": result.scoreline(),
         "score_home": result.score_home,

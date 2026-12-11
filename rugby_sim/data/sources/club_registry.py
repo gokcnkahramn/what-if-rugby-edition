@@ -65,60 +65,77 @@ class ClubEntry:
     # but `f7391250` on most of its players' own history rows). Left
     # `None` for every club where this was checked and not needed.
     alt_dataset_team_id: Optional[str] = None
+    # Real, dated, external Elo rating coverage - Sport Eden's public rugby
+    # Elo dataset (https://sporteden.com/rankings/elo/rugby/download, CC BY
+    # 4.0), vendored under data/sport_eden_elo/. Set to that dataset's own
+    # `team` column spelling only where a club was individually, carefully
+    # verified (by elo-value plausibility and absence of a suffix like "PS"/
+    # "Eagles"/"Academical"/"7s" that marks a different amateur/development
+    # side sharing the same common name) - left `None`, on purpose, for every
+    # club where no safe match exists (honest gap, not a guess). Confirmed
+    # live: Super Rugby Pacific has ZERO coverage in this dataset (it only
+    # has New Zealand's domestic NPC provinces, not the Super Rugby
+    # franchises - "Crusaders"/"Hurricanes"/"Chiefs"/"Blues" rows that DO
+    # exist are tagged to unrelated clubs in the USA/Japan/South Africa/
+    # Canada respectively, confirmed by their `country` column - not our
+    # Super Rugby teams); 4 URC clubs (Connacht, Edinburgh, Ospreys,
+    # Scarlets) also have no safe match (their only name-hits are suffixed
+    # development/select sides).
+    sport_eden_team: Optional[str] = None
 
 
 CLUB_REGISTRY: List[ClubEntry] = [
     # -- Premiership Rugby (England) - competition_id 1b875d20, 10 clubs --
-    ClubEntry("BAT", "Bath Rugby", "premiership", "821a6e9b", "Bath Rugby", "Bath Rugby"),
-    ClubEntry("BRI", "Bristol Bears", "premiership", "b6676fa6", "Bristol Rugby", "Bristol Bears"),
-    ClubEntry("EXE", "Exeter Chiefs", "premiership", "ef6e2395", "Exeter Chiefs", "Exeter Chiefs"),
-    ClubEntry("GLO", "Gloucester Rugby", "premiership", "3c4f2505", "Gloucester Rugby", "Gloucester Rugby"),
-    ClubEntry("HAR", "Harlequins", "premiership", "6a2502db", "Harlequins", "Harlequin F.C."),
-    ClubEntry("LEI", "Leicester Tigers", "premiership", "5081cb86", "Leicester Tigers", "Leicester Tigers"),
+    ClubEntry("BAT", "Bath Rugby", "premiership", "821a6e9b", "Bath Rugby", "Bath Rugby", sport_eden_team="Bath"),
+    ClubEntry("BRI", "Bristol Bears", "premiership", "b6676fa6", "Bristol Rugby", "Bristol Bears", sport_eden_team="Bristol"),
+    ClubEntry("EXE", "Exeter Chiefs", "premiership", "ef6e2395", "Exeter Chiefs", "Exeter Chiefs", sport_eden_team="Exeter Chiefs"),
+    ClubEntry("GLO", "Gloucester Rugby", "premiership", "3c4f2505", "Gloucester Rugby", "Gloucester Rugby", sport_eden_team="Gloucester"),
+    ClubEntry("HAR", "Harlequins", "premiership", "6a2502db", "Harlequins", "Harlequin F.C.", sport_eden_team="Harlequins"),
+    ClubEntry("LEI", "Leicester Tigers", "premiership", "5081cb86", "Leicester Tigers", "Leicester Tigers", sport_eden_team="Leicester Tigers"),
     # Dataset still spells this "Newcastle Falcons"; the club's current real
     # name (sponsor rename) is "Newcastle Red Bulls" per its own Wikipedia
     # page title - kept separate (display name vs dataset spelling), same
     # pattern `union_registry.py` uses for "Usa"-style spelling drift.
-    ClubEntry("NEW", "Newcastle Red Bulls", "premiership", "1e02b3c3", "Newcastle Falcons", "Newcastle Red Bulls"),
-    ClubEntry("NOR", "Northampton Saints", "premiership", "30ca1553", "Northampton Saints", "Northampton Saints"),
-    ClubEntry("SAL", "Sale Sharks", "premiership", "bd69e43e", "Sale Sharks", "Sale Sharks"),
-    ClubEntry("SAR", "Saracens", "premiership", "ebd7f173", "Saracens", "Saracens F.C."),
+    ClubEntry("NEW", "Newcastle Red Bulls", "premiership", "1e02b3c3", "Newcastle Falcons", "Newcastle Red Bulls", sport_eden_team="Falcons"),
+    ClubEntry("NOR", "Northampton Saints", "premiership", "30ca1553", "Northampton Saints", "Northampton Saints", sport_eden_team="Northampton Saints"),
+    ClubEntry("SAL", "Sale Sharks", "premiership", "bd69e43e", "Sale Sharks", "Sale Sharks", sport_eden_team="Sale Sharks"),
+    ClubEntry("SAR", "Saracens", "premiership", "ebd7f173", "Saracens", "Saracens F.C.", sport_eden_team="Saracens"),
 
     # -- Top 14 (France) - competition_id d0f3c9d2, 14 clubs --
-    ClubEntry("BAY", "Aviron Bayonnais", "top14", "0a881579", "Bayonne", "Aviron Bayonnais"),
-    ClubEntry("UBB", "Bordeaux Begles", "top14", "d0460f08", "Bordeaux Begles", "Union Bordeaux Bègles", "f7391250"),
-    ClubEntry("CAS", "Castres Olympique", "top14", "224528c2", "Castres Olympique", "Castres Olympique", "9d5622fd"),
-    ClubEntry("CLE", "ASM Clermont Auvergne", "top14", "919bd8f3", "Clermont Auvergne", "ASM Clermont Auvergne", "85e672c5"),
-    ClubEntry("ROC", "Stade Rochelais", "top14", "a7183edf", "La Rochelle", "Stade Rochelais"),
-    ClubEntry("LYO", "Lyon OU", "top14", "dfd6513f", "Lyon", "Lyon OU"),
-    ClubEntry("MON", "Montpellier Herault Rugby", "top14", "b5a371a4", "Montpellier Herault", "Montpellier Hérault Rugby", "2fb1e472"),
-    ClubEntry("PAU", "Section Paloise", "top14", "34bd3e4e", "Pau", "Section Paloise"),
-    ClubEntry("PER", "USA Perpignan", "top14", "5b8a6de9", "Perpignan", "USA Perpignan"),
-    ClubEntry("RAC", "Racing 92", "top14", "adac1214", "Racing 92", "Racing 92"),
-    ClubEntry("SFP", "Stade Francais", "top14", "530517e1", "Stade Francais Paris", "Stade Français", "1324eb9d"),
-    ClubEntry("TLN", "RC Toulon", "top14", "94c0327a", "Toulon", "RC Toulon"),
-    ClubEntry("TLS", "Stade Toulousain", "top14", "69106d50", "Toulouse", "Stade Toulousain"),
-    ClubEntry("MTB", "US Montauban", "top14", "05746ea3", "Us Montauban", "US Montauban"),
+    ClubEntry("BAY", "Aviron Bayonnais", "top14", "0a881579", "Bayonne", "Aviron Bayonnais", sport_eden_team="Aviron Bayonnais"),
+    ClubEntry("UBB", "Bordeaux Begles", "top14", "d0460f08", "Bordeaux Begles", "Union Bordeaux Bègles", "f7391250", sport_eden_team="Bordeaux Begles"),
+    ClubEntry("CAS", "Castres Olympique", "top14", "224528c2", "Castres Olympique", "Castres Olympique", "9d5622fd", sport_eden_team="Castres Olympique"),
+    ClubEntry("CLE", "ASM Clermont Auvergne", "top14", "919bd8f3", "Clermont Auvergne", "ASM Clermont Auvergne", "85e672c5", sport_eden_team="Clermont"),
+    ClubEntry("ROC", "Stade Rochelais", "top14", "a7183edf", "La Rochelle", "Stade Rochelais", sport_eden_team="Stade Rochelais"),
+    ClubEntry("LYO", "Lyon OU", "top14", "dfd6513f", "Lyon", "Lyon OU", sport_eden_team="Lyon"),
+    ClubEntry("MON", "Montpellier Herault Rugby", "top14", "b5a371a4", "Montpellier Herault", "Montpellier Hérault Rugby", "2fb1e472", sport_eden_team="Montpellier"),
+    ClubEntry("PAU", "Section Paloise", "top14", "34bd3e4e", "Pau", "Section Paloise", sport_eden_team="Section Paloise"),
+    ClubEntry("PER", "USA Perpignan", "top14", "5b8a6de9", "Perpignan", "USA Perpignan", sport_eden_team="USA Perpignan"),
+    ClubEntry("RAC", "Racing 92", "top14", "adac1214", "Racing 92", "Racing 92", sport_eden_team="Racing 92"),
+    ClubEntry("SFP", "Stade Francais", "top14", "530517e1", "Stade Francais Paris", "Stade Français", "1324eb9d", sport_eden_team="Stade Francais Paris"),
+    ClubEntry("TLN", "RC Toulon", "top14", "94c0327a", "Toulon", "RC Toulon", sport_eden_team="RC Toulonnais"),
+    ClubEntry("TLS", "Stade Toulousain", "top14", "69106d50", "Toulouse", "Stade Toulousain", sport_eden_team="Stade Toulousain"),
+    ClubEntry("MTB", "US Montauban", "top14", "05746ea3", "Us Montauban", "US Montauban", sport_eden_team="Montauban"),
 
     # -- United Rugby Championship - competition_id ab1bbd78, 16 clubs --
-    ClubEntry("BEN", "Benetton Rugby", "urc", "7509b4b0", "Benetton Treviso", "Benetton Rugby", "3cb0bc07"),
-    ClubEntry("BUL", "Bulls", "urc", "c588f47a", "Bulls", "Bulls (rugby union)"),
+    ClubEntry("BEN", "Benetton Rugby", "urc", "7509b4b0", "Benetton Treviso", "Benetton Rugby", "3cb0bc07", sport_eden_team="Benetton"),
+    ClubEntry("BUL", "Bulls", "urc", "c588f47a", "Bulls", "Bulls (rugby union)", sport_eden_team="Bulls"),
     # Dataset still spells this "Cardiff Blues"; "Cardiff Rugby" is the
     # club's current real name per its own Wikipedia page title.
-    ClubEntry("CDF", "Cardiff Rugby", "urc", "be4fac42", "Cardiff Blues", "Cardiff Rugby"),
+    ClubEntry("CDF", "Cardiff Rugby", "urc", "be4fac42", "Cardiff Blues", "Cardiff Rugby", sport_eden_team="Cardiff RFC"),
     ClubEntry("CON", "Connacht Rugby", "urc", "a2c2c408", "Connacht", "Connacht Rugby"),
-    ClubEntry("DRA", "Dragons RFC", "urc", "ef00cb4f", "Dragons", "Dragons RFC"),
+    ClubEntry("DRA", "Dragons RFC", "urc", "ef00cb4f", "Dragons", "Dragons RFC", sport_eden_team="Dragons"),
     ClubEntry("EDI", "Edinburgh Rugby", "urc", "f249d554", "Edinburgh", "Edinburgh Rugby"),
-    ClubEntry("GLA", "Glasgow Warriors", "urc", "85025c2e", "Glasgow Warriors", "Glasgow Warriors"),
-    ClubEntry("LEN", "Leinster Rugby", "urc", "6c114c99", "Leinster", "Leinster Rugby"),
-    ClubEntry("LIO", "Lions", "urc", "fed72dd1", "Lions", "Lions (United Rugby Championship)"),
-    ClubEntry("MUN", "Munster Rugby", "urc", "5459e034", "Munster", "Munster Rugby"),
+    ClubEntry("GLA", "Glasgow Warriors", "urc", "85025c2e", "Glasgow Warriors", "Glasgow Warriors", sport_eden_team="Glasgow Warriors"),
+    ClubEntry("LEN", "Leinster Rugby", "urc", "6c114c99", "Leinster", "Leinster Rugby", sport_eden_team="Leinster"),
+    ClubEntry("LIO", "Lions", "urc", "fed72dd1", "Lions", "Lions (United Rugby Championship)", sport_eden_team="Lions"),
+    ClubEntry("MUN", "Munster Rugby", "urc", "5459e034", "Munster", "Munster Rugby", sport_eden_team="Munster"),
     ClubEntry("OSP", "Ospreys", "urc", "8c6217c0", "Ospreys", "Ospreys (rugby union)"),
     ClubEntry("SCA", "Scarlets", "urc", "c618b954", "Scarlets", "Scarlets"),
-    ClubEntry("SHA", "Sharks", "urc", "0e767076", "Sharks", "Sharks (rugby union)"),
-    ClubEntry("STO", "Stormers", "urc", "71db72fb", "Stormers", "Stormers"),
-    ClubEntry("ULS", "Ulster Rugby", "urc", "3d9ed566", "Ulster", "Ulster Rugby"),
-    ClubEntry("ZEB", "Zebre Parma", "urc", "9f5e9a0c", "Zebre", "Zebre Parma"),
+    ClubEntry("SHA", "Sharks", "urc", "0e767076", "Sharks", "Sharks (rugby union)", sport_eden_team="Sharks"),
+    ClubEntry("STO", "Stormers", "urc", "71db72fb", "Stormers", "Stormers", sport_eden_team="Stormers"),
+    ClubEntry("ULS", "Ulster Rugby", "urc", "3d9ed566", "Ulster", "Ulster Rugby", sport_eden_team="Ulster"),
+    ClubEntry("ZEB", "Zebre Parma", "urc", "9f5e9a0c", "Zebre", "Zebre Parma", sport_eden_team="Zebre"),
 
     # -- Super Rugby Pacific - competition_id cacc1678, 11 clubs --
     ClubEntry("BRU", "ACT Brumbies", "super_rugby", "25e057f2", "Brumbies", "ACT Brumbies"),

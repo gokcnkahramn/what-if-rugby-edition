@@ -84,6 +84,24 @@ HOME_ADVANTAGE = 3.0
 NORMAL_FACTOR = 1.0
 WORLD_CUP_FACTOR = 2.0
 
+# Combined national-team strength signal fed into `MatchEngine.
+# team_legacy_rating` (see `tournament.py`'s `_play`): the hand-entered
+# current-day `WR_RANKING_SEED` snapshot above blended with this specific
+# match's own real squad quality (`Team.squad_quality_score()`, built from
+# real rugbydata box-score stats via the normal pool pipeline) - a team
+# whose actual drafted squad is stronger/weaker than its nation's overall
+# ranking suggests (an injury-hit XV, a development side, a golden
+# generation) now nudges the engine a little either way, not just the
+# nation's blanket snapshot. Ranking carries the larger share since it's
+# the more complete, whole-squad-history signal; squad quality is real but
+# narrower (just this one match's 15 starters).
+NATIONAL_RANKING_WEIGHT = 0.65
+NATIONAL_SQUAD_WEIGHT = 0.35
+
+
+def blended_national_rating(ranking_points: float, squad_quality: float) -> float:
+    return ranking_points * NATIONAL_RANKING_WEIGHT + squad_quality * NATIONAL_SQUAD_WEIGHT
+
 
 def expected_result(rating_a: float, rating_b: float, home_advantage: float = HOME_ADVANTAGE) -> float:
     """Expected result for side A (home) against side B (away), in [0, 1].

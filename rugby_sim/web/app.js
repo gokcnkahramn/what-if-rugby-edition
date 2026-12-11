@@ -2916,7 +2916,16 @@ function renderReport(data, targetId, startRevealed) {
     <td>${s.tackles_made ?? 0}/${s.tackles_missed ?? 0}</td><td>${s.rucks_won ?? 0}</td>
     <td>${s.scrums_won ?? 0}</td><td>${s.lineouts_won ?? 0}</td></tr>`).join("");
   const pomLine = data.player_of_the_match
-    ? `<p><strong>Player of the Match:</strong> ${data.player_of_the_match.name} (${data.player_of_the_match.nation}, ${data.player_of_the_match.natural_position})</p>`
+    ? (() => {
+        const pom = data.player_of_the_match;
+        // Show BOTH club and nation when both are actually known; `nation`
+        // itself already means "club" for a club-pool player (see
+        // `club_pool_builder.py`), so only fall back to it alone when
+        // `club` wasn't separately captured (the user's own explicit
+        // request: show whichever of the two is known, both if both are).
+        const affiliation = pom.club && pom.club !== pom.nation ? `${pom.club}, ${pom.nation}` : pom.nation;
+        return `<p><strong>Player of the Match:</strong> ${pom.name} (${affiliation}, ${pom.natural_position})</p>`;
+      })()
     : "";
   // A team's natural kick-vs-carry tendency, purely derived from its own
   // starting lineup's kicking/handling sub-ratings (`team_tactical_identity`
@@ -3501,7 +3510,7 @@ function renderTournamentConfig(ttype) {
       try {
         const res = await api(`/api/tournament/real_club/teams?league=${encodeURIComponent(league)}&season=${encodeURIComponent(season)}`);
         setStatus(status, `${res.teams.length} clubs in this league.`);
-        const entries = res.teams.map(name => ({name, code: res.code_by_name[name]}));
+        const entries = res.teams.map(name => ({name, code: res.code_by_name[name], season, isClub: true}));
         buildTournamentTeamPanels(entries);
         renderTournamentRunArea({type: "real_club", league, season});
       } catch (e) {
@@ -3929,7 +3938,29 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
         row.innerHTML = `<strong>${name}</strong> <span class="muted">Error: ${e.message}</span>`;
       }
     };
-    const startManualDraft = () => {
+    const startManualDraft = async () => {
+      // This is a REAL competition's own team (`entry.code` known) - the
+      // user's own reported bug: "manuel draft" used to open a free,
+      // cross-team/cross-club pool picker (as if this were Friendly/Draft
+      // mode), letting a player end up drafted into the wrong squad
+      // entirely (a club player inside a national Rugby World Cup squad,
+      // for instance). A real competing team's roster is already known -
+      // fetch ITS OWN real pool (same endpoint `/api/team/auto` already
+      // uses for this exact team) and hand-pick 23 from THAT, exactly like
+      // the historical-squad entries already do via `fixedPool`.
+      if (!entry.fixedPool && entry.code) {
+        row.innerHTML = `<strong>${name}</strong> <span class="muted">loading ${name}'s real squad...</span>`;
+        try {
+          const url = entry.isClub
+            ? `/api/club_pool/${entry.code}?season=${encodeURIComponent(entry.season || "")}`
+            : `/api/pool/${entry.code}?season=${encodeURIComponent(entry.season || "2026")}`;
+          entry.fixedPool = await api(url);
+        } catch (e) {
+          row.innerHTML = `<strong>${name}</strong> <span class="muted">Error loading squad: ${e.message}</span> <button class="redo-pick">Try again</button>`;
+          row.querySelector(".redo-pick").onclick = startManualDraft;
+          return;
+        }
+      }
       row.innerHTML = "";
       // A manual TeamBuilder (pitch grid, candidate list, etc.) needs far
       // more room than the compact "ready" status panels the grid layout
@@ -7090,7 +7121,18 @@ const TROPHY_STORAGE_KEY = "whatif_rugby_trophy_cabinet_v1";
 
 function loadTrophyCabinet() {
   try {
-    return JSON.parse(localStorage.getItem(TROPHY_STORAGE_KEY)) || {};
+    const raw = JSON.parse(localStorage.getItem(TROPHY_STORAGE_KEY)) || {};
+    // Migrates the OLD shape (one single win object per trophy, earliest
+    // year only - `{year, scoreline, team, wonAt}`) to the current shape
+    // (every real year won, oldest first - `[{year, scoreline, team,
+    // wonAt}, ...]`), per the user's own explicit request to show every
+    // winning year, not just the first one. A cabinet saved before this
+    // change still loads correctly instead of losing its one recorded win.
+    const migrated = {};
+    for (const [id, val] of Object.entries(raw)) {
+      migrated[id] = Array.isArray(val) ? val : [val];
+    }
+    return migrated;
   } catch (e) {
     return {};
   }
@@ -7147,17 +7189,23 @@ function detectTrophyWin(report, myTeam) {
 
 function recordTrophyWin(trophyId, year, scoreline, teamName) {
   const data = loadTrophyCabinet();
-  const existing = data[trophyId];
-  const newYearNum = parseInt(year, 10);
-  const existingYearNum = existing ? parseInt(existing.year, 10) : NaN;
-  // "Winning the same competition again keeps the EARLIEST year on
-  // record" (the user's own explicit request) - only overwrite when there
-  // is no existing record yet, or the new win is for an earlier real year
-  // than the one already on the shelf.
-  if (!existing || isNaN(existingYearNum) || (!isNaN(newYearNum) && newYearNum < existingYearNum)) {
-    data[trophyId] = {year: year || null, scoreline, team: teamName, wonAt: Date.now()};
-    saveTrophyCabinet(data);
-  }
+  const wins = data[trophyId] || [];
+  const yearKey = year || null;
+  // Every real year this trophy was won gets its own entry (the user's
+  // own explicit request: "2024 ve 2025'te kazandın... o yıllar ve o yıla
+  // ait son maç yazsın") - one record per real year, so replaying the
+  // same already-recorded year is a no-op rather than overwriting it.
+  if (wins.some(w => w.year === yearKey)) return;
+  wins.push({year: yearKey, scoreline, team: teamName, wonAt: Date.now()});
+  wins.sort((a, b) => {
+    const ay = parseInt(a.year, 10), by = parseInt(b.year, 10);
+    if (isNaN(ay) && isNaN(by)) return 0;
+    if (isNaN(ay)) return 1;
+    if (isNaN(by)) return -1;
+    return ay - by;
+  });
+  data[trophyId] = wins;
+  saveTrophyCabinet(data);
 }
 
 // Called right before a finished Tournament-mode report is shown (both the
@@ -7186,11 +7234,37 @@ function enterTrophyCabinetMode() {
   };
 }
 
+// Every real year this trophy was won, as a single-row, horizontally
+// scrollable strip (left/right arrow buttons, same row never wraps to a
+// second line) - the user's own explicit request: several winning years
+// shown side by side would break the trophy grid's own layout, so they
+// scroll WITHIN one card's fixed footprint instead of growing it.
+function trophyWinsHtml(wins, trophyId) {
+  if (!wins || !wins.length) {
+    return `<span class="card-desc muted">Not won yet</span>`;
+  }
+  const scrollerId = `trophy-scroll-${trophyId}`;
+  const chips = wins.map(w => `
+    <div class="trophy-win-chip">
+      <span class="trophy-win-year">${w.year || "?"}</span>
+      <span class="trophy-win-team muted">${w.team}</span>
+      ${w.scoreline ? `<span class="trophy-win-score">${w.scoreline}</span>` : ""}
+    </div>`).join("");
+  const showArrows = wins.length > 1;
+  return `
+    <div class="trophy-wins">
+      ${showArrows ? `<button type="button" class="trophy-scroll-btn" data-target="${scrollerId}" data-dir="-1" aria-label="Scroll left">&lsaquo;</button>` : ""}
+      <div id="${scrollerId}" class="trophy-wins-scroller">${chips}</div>
+      ${showArrows ? `<button type="button" class="trophy-scroll-btn" data-target="${scrollerId}" data-dir="1" aria-label="Scroll right">&rsaquo;</button>` : ""}
+    </div>`;
+}
+
 function renderTrophyCabinet() {
   const grid = document.getElementById("trophy-cabinet-grid");
   const data = loadTrophyCabinet();
   grid.innerHTML = TROPHY_CATALOG.map(t => {
-    const won = data[t.id];
+    const wins = data[t.id];
+    const won = wins && wins.length;
     // A real trophy PHOTO wins over the competition crest wherever we
     // have one confirmed (data/sources/trophy_images.py) - falls back to
     // the crest for the competitions with no verified real trophy photo.
@@ -7202,12 +7276,16 @@ function renderTrophyCabinet() {
       <div class="card" style="align-items:center;text-align:center;cursor:default">
         ${imgHtml}
         <span class="card-title">${t.name}</span>
-        ${won
-          ? `<span class="card-desc">${won.year ? won.year + " - " : ""}${won.team}${won.scoreline ? `<br>${won.scoreline}` : ""}</span>`
-          : `<span class="card-desc muted">Not won yet</span>`}
+        ${trophyWinsHtml(wins, t.id)}
       </div>`;
   }).join("");
   applyNiceGridColumns(grid, TROPHY_CATALOG.length);
+  grid.querySelectorAll(".trophy-scroll-btn").forEach(btn => {
+    btn.onclick = () => {
+      const target = document.getElementById(btn.dataset.target);
+      if (target) target.scrollBy({left: parseInt(btn.dataset.dir, 10) * 130, behavior: "smooth"});
+    };
+  });
 }
 
 boot();

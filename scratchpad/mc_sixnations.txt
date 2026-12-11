@@ -1,0 +1,51 @@
+Building 2024 Six Nations squads from real rugbydata box scores...
+  England: 40 players in pool, lineup valid: True
+  France: 74 players in pool, lineup valid: True
+  Ireland: 42 players in pool, lineup valid: True
+  Scotland: 63 players in pool, lineup valid: True
+  Wales: 52 players in pool, lineup valid: True
+  Italy: 43 players in pool, lineup valid: True
+
+Simulating 15 fixtures x 21 runs each, WITHOUT and WITH the combined ranking+squad-quality signal...
+
+[MISS] France vs Ireland: real=Ireland (real 17-38), predicted=France (12/21 runs) -> {'France': 12, 'Ireland': 9}, win-rate for real winner=43%
+[OK] Italy vs England: real=England (real 24-27), predicted=England (14/21 runs) -> {'Italy': 7, 'England': 14}, win-rate for real winner=67%
+[OK] Wales vs Scotland: real=Scotland (real 26-27), predicted=Scotland (16/21 runs) -> {'Scotland': 16, 'Wales': 5}, win-rate for real winner=76%
+[MISS] Scotland vs France: real=France (real 16-20), predicted=Scotland (13/21 runs) -> {'France': 7, 'Scotland': 13, 'draw': 1}, win-rate for real winner=33%
+[OK] England vs Wales: real=England (real 16-14), predicted=England (13/21 runs) -> {'draw': 1, 'England': 13, 'Wales': 7}, win-rate for real winner=62%
+[OK] Ireland vs Italy: real=Ireland (real 36-0), predicted=Ireland (12/21 runs) -> {'Ireland': 12, 'Italy': 8, 'draw': 1}, win-rate for real winner=57%
+[MISS] France vs Italy: real=draw (real 13-13), predicted=France (13/21 runs) -> {'France': 13, 'Italy': 8}, win-rate for real winner=0%
+[MISS] England vs Ireland: real=England (real 23-22), predicted=Ireland (14/21 runs) -> {'Ireland': 14, 'England': 7}, win-rate for real winner=33%
+[OK] Scotland vs England: real=Scotland (real 30-21), predicted=Scotland (18/21 runs) -> {'England': 3, 'Scotland': 18}, win-rate for real winner=86%
+[MISS] Italy vs Scotland: real=Italy (real 31-29), predicted=Scotland (19/21 runs) -> {'Scotland': 19, 'Italy': 2}, win-rate for real winner=10%
+[OK] Ireland vs Wales: real=Ireland (real 31-7), predicted=Ireland (15/21 runs) -> {'Ireland': 15, 'Wales': 6}, win-rate for real winner=71%
+[OK] Wales vs Italy: real=Italy (real 21-24), predicted=Italy (11/21 runs) -> {'Italy': 11, 'Wales': 10}, win-rate for real winner=52%
+[MISS] Ireland vs Scotland: real=Ireland (real 17-13), predicted=Scotland (16/21 runs) -> {'Scotland': 16, 'Ireland': 5}, win-rate for real winner=24%
+[MISS] France vs England: real=France (real 33-31), predicted=England (12/21 runs) -> {'France': 9, 'England': 12}, win-rate for real winner=43%
+[OK] Wales vs France: real=France (real 24-45), predicted=France (12/21 runs) -> {'France': 12, 'Wales': 8, 'draw': 1}, win-rate for real winner=57%
+
+2024 Six Nations calibration, WITHOUT combined signal (squad only):
+  Monte Carlo win-rate accuracy (headline): 47.6% (mean, across fixtures, of the model's own run-fraction that backed the real winner)
+  Modal-vote accuracy (legacy, kept for continuity): 8/15 (53%)
+
+[OK] France vs Ireland: real=Ireland (real 17-38), predicted=Ireland (11/21 runs) -> {'Ireland': 11, 'France': 9, 'draw': 1}, win-rate for real winner=52%
+[OK] Italy vs England: real=England (real 24-27), predicted=England (11/21 runs) -> {'Italy': 10, 'England': 11}, win-rate for real winner=52%
+[OK] Wales vs Scotland: real=Scotland (real 26-27), predicted=Scotland (17/21 runs) -> {'Scotland': 17, 'Wales': 4}, win-rate for real winner=81%
+[MISS] Scotland vs France: real=France (real 16-20), predicted=Scotland (12/21 runs) -> {'Scotland': 12, 'France': 9}, win-rate for real winner=43%
+[OK] England vs Wales: real=England (real 16-14), predicted=England (12/21 runs) -> {'England': 12, 'Wales': 9}, win-rate for real winner=57%
+[OK] Ireland vs Italy: real=Ireland (real 36-0), predicted=Ireland (16/21 runs) -> {'Ireland': 16, 'Italy': 5}, win-rate for real winner=76%
+[MISS] France vs Italy: real=draw (real 13-13), predicted=France (20/21 runs) -> {'France': 20, 'Italy': 1}, win-rate for real winner=0%
+[MISS] England vs Ireland: real=England (real 23-22), predicted=Ireland (16/21 runs) -> {'Ireland': 16, 'England': 5}, win-rate for real winner=24%
+[OK] Scotland vs England: real=Scotland (real 30-21), predicted=Scotland (15/21 runs) -> {'England': 6, 'Scotland': 15}, win-rate for real winner=71%
+[MISS] Italy vs Scotland: real=Italy (real 31-29), predicted=Scotland (16/21 runs) -> {'Scotland': 16, 'Italy': 5}, win-rate for real winner=24%
+[OK] Ireland vs Wales: real=Ireland (real 31-7), predicted=Ireland (17/21 runs) -> {'Ireland': 17, 'Wales': 4}, win-rate for real winner=81%
+[MISS] Wales vs Italy: real=Italy (real 21-24), predicted=Wales (11/21 runs) -> {'Wales': 11, 'Italy': 10}, win-rate for real winner=48%
+[MISS] Ireland vs Scotland: real=Ireland (real 17-13), predicted=Scotland (12/21 runs) -> {'Scotland': 12, 'Ireland': 8, 'draw': 1}, win-rate for real winner=38%
+[OK] France vs England: real=France (real 33-31), predicted=France (18/21 runs) -> {'France': 18, 'England': 3}, win-rate for real winner=86%
+[OK] Wales vs France: real=France (real 24-45), predicted=France (16/21 runs) -> {'France': 16, 'draw': 1, 'Wales': 4}, win-rate for real winner=76%
+
+2024 Six Nations calibration, WITH combined signal:
+  Monte Carlo win-rate accuracy (headline): 54.0% (mean, across fixtures, of the model's own run-fraction that backed the real winner)
+  Modal-vote accuracy (legacy, kept for continuity): 9/15 (60%)
+
+This is a directional sanity check, not a predictive-accuracy claim - real rugby has upsets a box-score-derived heuristic model cannot and should not try to fully reproduce.

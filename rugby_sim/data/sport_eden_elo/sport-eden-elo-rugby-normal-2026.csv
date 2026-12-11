@@ -1,0 +1,1875 @@
+﻿# Source: Sport Eden Elo ratings (rugby) — https://sporteden.com/rankings/elo/rugby/download
+# Year: 2026 (month-end ratings) | Type: normal | Retrieved: 2026-12-10
+# Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) — credit "Sport Eden Elo" with a link to https://sporteden.com | Terms: https://sporteden.com/legal/data-use
+date,team_id,team,country,country_code,elo,change
+2026-01-31,764,Wild Knights,Japan,JP,1642,3
+2026-01-31,808,Valladolid RAC,Spain,ES,1622,3
+2026-01-31,507,Belenenses,Portugal,PT,1613,1
+2026-01-31,373,Ayr,Scotland,GB-SCT,1605,6
+2026-01-31,466,Leinster,,,1596,8
+2026-01-31,478,Petrarca Padova,Italy,IT,1583,-1
+2026-01-31,479,Rovigo,Italy,IT,1582,-4
+2026-01-31,291,Ealing Trailfinders,England,GB-ENG,1568,4
+2026-01-31,509,Cascais,Portugal,PT,1566,3
+2026-01-31,512,Direito,Portugal,PT,1566,4
+2026-01-31,760,Toshiba Brave Lupus,Japan,JP,1560,5
+2026-01-31,759,Suntory Sungoliath,Japan,JP,1554,-5
+2026-01-31,375,Currie,Scotland,GB-SCT,1550,-4
+2026-01-31,265,Merthyr,Wales,GB-WLS,1548,-3
+2026-01-31,506,Agronomia,Portugal,PT,1546,-2
+2026-01-31,802,Burgos,Spain,ES,1543,3
+2026-01-31,572,El Salvador,Spain,ES,1529,-6
+2026-01-31,383,Watsonians,Scotland,GB-SCT,1519,-6
+2026-01-31,283,Beddau,Wales,GB-WLS,1517,6
+2026-01-31,500,Emilia,Italy,IT,1517,5
+2026-01-31,755,Kobe Steel,Japan,JP,1512,6
+2026-01-31,381,Melrose,Scotland,GB-SCT,1504,-1
+2026-01-31,298,Black Lion,,,1502,-7
+2026-01-31,516,Tecnico,Portugal,PT,1499,-1
+2026-01-31,814,Liceo Frances,Spain,ES,1498,2
+2026-01-31,300,Castilla y Leon Iberians,,,1493,7
+2026-01-31,302,Lusitanos,,,1493,-2
+2026-01-31,757,Shizuoka Blue Revs,Japan,JP,1489,3
+2026-01-31,519,Santarem,Portugal,PT,1488,-1
+2026-01-31,377,Hawick,Scotland,GB-SCT,1483,-2
+2026-01-31,596,Perigourdin,France,FR,1481,-4
+2026-01-31,707,Heriots 2,Scotland,GB-SCT,1480,-4
+2026-01-31,284,Llanelli Wanderers,Wales,GB-WLS,1478,2
+2026-01-31,510,CDUL,Portugal,PT,1475,-1
+2026-01-31,282,Ystrad Rhondda,Wales,GB-WLS,1473,-6
+2026-01-31,762,Toyota Verblitz,Japan,JP,1472,-8
+2026-01-31,708,Kelso,Scotland,GB-SCT,1471,2
+2026-01-31,508,Benfica,Portugal,PT,1470,2
+2026-01-31,807,UE Santboiana,Spain,ES,1470,-4
+2026-01-31,809,Ciencias Sevilla,Spain,ES,1470,-4
+2026-01-31,579,Albi,France,FR,1467,-5
+2026-01-31,278,Llangennech,Wales,GB-WLS,1466,-6
+2026-01-31,763,Urayasu D-Rocks,Japan,JP,1464,-4
+2026-01-31,800,AMPO Ordizia,Spain,ES,1464,3
+2026-01-31,468,Stormers,South Africa,ZA,1463,-13
+2026-01-31,582,Chambery,France,FR,1463,6
+2026-01-31,276,Cardiff Met University,Wales,GB-WLS,1461,4
+2026-01-31,343,Viadana,Italy,IT,1461,5
+2026-01-31,103,Leicester Tigers,England,GB-ENG,1460,-4
+2026-01-31,113,Newcastle Red Bulls,England,GB-ENG,1460,-16
+2026-01-31,514,Stade Toulousain,France,FR,1460,-4
+2026-01-31,279,Narberth RFC,Wales,GB-WLS,1459,-4
+2026-01-31,752,Canon Eagles,Japan,JP,1459,-7
+2026-01-31,105,Northampton Saints,England,GB-ENG,1457,4
+2026-01-31,504,Biella,Italy,IT,1457,-3
+2026-01-31,275,Brecon,Wales,GB-WLS,1456,-2
+2026-01-31,107,Saracens,England,GB-ENG,1455,4
+2026-01-31,280,Newbridge,Wales,GB-WLS,1454,-8
+2026-01-31,465,Glasgow Warriors,,,1454,13
+2026-01-31,548,Bordeaux Begles,France,FR,1450,9
+2026-01-31,289,Coventry R.F.C,England,GB-ENG,1449,-4
+2026-01-31,299,Brussels Devils,,,1438,-9
+2026-01-31,595,Ol. Marcquois,France,FR,1438,-2
+2026-01-31,498,RC Toulonnais,France,FR,1437,9
+2026-01-31,756,Mitsubishi Dynaboars,Japan,JP,1437,-7
+2026-01-31,853,GHA RFC,Scotland,GB-SCT,1436,4
+2026-01-31,98,Bath,England,GB-ENG,1435,10
+2026-01-31,99,Exeter Chiefs,England,GB-ENG,1435,-7
+2026-01-31,751,Black Rams,Japan,JP,1433,4
+2026-01-31,288,Cornish Pirates,England,GB-ENG,1431,-9
+2026-01-31,467,Munster,,,1431,-22
+2026-01-31,249,Bulls,South Africa,ZA,1429,2
+2026-01-31,559,Stade Rochelais,France,FR,1429,-15
+2026-01-31,503,Vicenza,Italy,IT,1425,-4
+2026-01-31,801,Barcelona,Spain,ES,1425,-1
+2026-01-31,499,Colorno,Italy,IT,1424,-11
+2026-01-31,581,Bressane,France,FR,1424,-5
+2026-01-31,286,Bedford Blues,England,GB-ENG,1422,-1
+2026-01-31,110,Bristol,England,GB-ENG,1421,4
+2026-01-31,586,Rennes,France,FR,1419,-6
+2026-01-31,714,Provence Rugby,France,FR,1418,7
+2026-01-31,591,Valence Romans,France,FR,1416,-3
+2026-01-31,290,Doncaster,England,GB-ENG,1413,-2
+2026-01-31,712,Colomiers,France,FR,1407,8
+2026-01-31,585,Narbonne,France,FR,1406,-4
+2026-01-31,469,Ulster,,,1404,7
+2026-01-31,505,AA Coimbra,Portugal,PT,1404,-6
+2026-01-31,277,Cross Keys,Wales,GB-WLS,1402,1
+2026-01-31,574,Vannes,France,FR,1402,9
+2026-01-31,588,Suresnes,France,FR,1402,2
+2026-01-31,561,Montpellier,France,FR,1400,9
+2026-01-31,273,Bargoed,Wales,GB-WLS,1399,-2
+2026-01-31,562,US Oyonnax,France,FR,1399,-2
+2026-01-31,568,Racing 92,France,FR,1396,-2
+2026-01-31,106,Sale Sharks,England,GB-ENG,1393,-10
+2026-01-31,257,Sharks,South Africa,ZA,1392,3
+2026-01-31,556,Castres Olympique,France,FR,1392,1
+2026-01-31,753,Honda HEAT,Japan,JP,1392,-1
+2026-01-31,101,Gloucester,England,GB-ENG,1391,-17
+2026-01-31,102,Harlequins,England,GB-ENG,1389,6
+2026-01-31,558,Grenoble FC,France,FR,1389,-7
+2026-01-31,593,Massy,France,FR,1388,6
+2026-01-31,385,Selkirk,Scotland,GB-SCT,1384,-8
+2026-01-31,713,Nevers,France,FR,1384,-10
+2026-01-31,592,Carcassonne,France,FR,1380,-5
+2026-01-31,376,Glasgow Hawks,Scotland,GB-SCT,1378,3
+2026-01-31,511,CDUP,Portugal,PT,1377,-3
+2026-01-31,597,Rouen Normandie,France,FR,1375,-2
+2026-01-31,804,CR La Vila,Spain,ES,1374,-6
+2026-01-31,600,Angouleme,France,FR,1372,-6
+2026-01-31,167,Clermont,France,FR,1371,-9
+2026-01-31,570,Mont-de-Marsan,France,FR,1371,2
+2026-01-31,292,Hartpury University,England,GB-ENG,1367,6
+2026-01-31,515,Montemor,Portugal,PT,1365,-4
+2026-01-31,590,US Dax,France,FR,1365,-2
+2026-01-31,711,Beziers,France,FR,1364,-1
+2026-01-31,250,Cheetahs,South Africa,ZA,1363,-11
+2026-01-31,553,Stade Francais Paris,France,FR,1362,4
+2026-01-31,552,Lyon,France,FR,1361,-9
+2026-01-31,710,Aurillac,France,FR,1359,-5
+2026-01-31,546,Aviron Bayonnais,France,FR,1356,-14
+2026-01-31,252,Lions,South Africa,ZA,1355,2
+2026-01-31,461,Benetton,,,1351,-10
+2026-01-31,571,CS Bourgoin-Jallieu,France,FR,1349,4
+2026-01-31,335,Mogliano,Italy,IT,1344,-2
+2026-01-31,285,Ampthill,England,GB-ENG,1343,2
+2026-01-31,501,Rugby Lyons,Italy,IT,1341,3
+2026-01-31,114,Cambridge,England,GB-ENG,1339,-5
+2026-01-31,557,Section Paloise,France,FR,1339,-5
+2026-01-31,266,Neath,Wales,GB-WLS,1330,7
+2026-01-31,464,Edinburgh Academical,Scotland,GB-SCT,1326,-1
+2026-01-31,287,Caldy,England,GB-ENG,1324,2
+2026-01-31,567,Montauban,France,FR,1317,-17
+2026-01-31,109,Worcester Warriors,England,GB-ENG,1314,-1
+2026-01-31,117,Connacht Eagles,,,1308,-3
+2026-01-31,121,Ospreys PS,,,1303,-9
+2026-01-31,462,Cardiff Rugby,,,1300,-3
+2026-01-31,296,Richmond,England,GB-ENG,1295,-3
+2026-01-31,295,Nottingham,England,GB-ENG,1293,-2
+2026-01-31,545,Agen,France,FR,1287,-3
+2026-01-31,122,Scarlets PS,,,1264,-8
+2026-01-31,294,London Scottish,England,GB-ENG,1250,3
+2026-01-31,463,Dragons,,,1110,8
+2026-01-31,470,Zebre,,,1085,10
+2026-02-28,808,Valladolid RAC,Spain,ES,1619,-3
+2026-02-28,507,Belenenses,Portugal,PT,1615,2
+2026-02-28,373,Ayr,Scotland,GB-SCT,1606,1
+2026-02-28,466,Leinster,,,1588,-8
+2026-02-28,479,Rovigo,Italy,IT,1584,2
+2026-02-28,478,Petrarca Padova,Italy,IT,1580,-3
+2026-02-28,291,Ealing Trailfinders,England,GB-ENG,1572,4
+2026-02-28,825,Crusaders,United States of America,US,1564,-6
+2026-02-28,92,Tatra Smichov,Czechia,CZ,1562,-2
+2026-02-28,758,Spears Kubota,Japan,JP,1557,4
+2026-02-28,759,Suntory Sungoliath,Japan,JP,1557,3
+2026-02-28,265,Merthyr,Wales,GB-WLS,1553,5
+2026-02-28,89,Ricany,Czechia,CZ,1551,-1
+2026-02-28,164,Bordeaux Begles 7s,France,FR,1551,15
+2026-02-28,375,Currie,Scotland,GB-SCT,1547,-3
+2026-02-28,802,Burgos,Spain,ES,1547,4
+2026-02-28,760,Toshiba Brave Lupus,Japan,JP,1546,-14
+2026-02-28,722,Handschuhsheim,Germany,DE,1545,-4
+2026-02-28,184,AIA Kutaisi,Georgia,GE,1544,-9
+2026-02-28,251,Chiefs,South Africa,ZA,1540,1
+2026-02-28,168,French Barbarians 7s,France,FR,1536,-4
+2026-02-28,500,Emilia,Italy,IT,1528,11
+2026-02-28,572,El Salvador,Spain,ES,1527,-2
+2026-02-28,799,Alcobendas,Spain,ES,1527,-2
+2026-02-28,641,Pampas XV,South Africa,ZA,1526,-1
+2026-02-28,640,Dogos XV,South Africa,ZA,1524,4
+2026-02-28,642,Penarol,South Africa,ZA,1523,-6
+2026-02-28,175,Section Paloise 7s,France,FR,1522,-7
+2026-02-28,755,Kobe Steel,Japan,JP,1522,10
+2026-02-28,283,Beddau,Wales,GB-WLS,1520,3
+2026-02-28,71,Donau Wien,Austria,AT,1518,2
+2026-02-28,383,Watsonians,Scotland,GB-SCT,1517,-2
+2026-02-28,193,Lelo Tbilisi,Georgia,GE,1515,5
+2026-02-28,269,Pontypridd,Wales,GB-WLS,1512,4
+2026-02-28,646,Capibaras,South Africa,ZA,1503,
+2026-02-28,185,Ares Kutaisi,Georgia,GE,1502,2
+2026-02-28,381,Melrose,Scotland,GB-SCT,1501,-3
+2026-02-28,645,Tarucas,South Africa,ZA,1501,5
+2026-02-28,603,Nissa,France,FR,1500,5
+2026-02-28,858,Brumbies,,,1499,7
+2026-02-28,814,Liceo Frances,Spain,ES,1497,-1
+2026-02-28,191,Kharebi Rustavi,Georgia,GE,1495,4
+2026-02-28,84,Blues,Canada,CA,1494,-4
+2026-02-28,178,Montauban 7s,France,FR,1493,3
+2026-02-28,766,Hurricanes,Japan,JP,1490,-2
+2026-02-28,199,Tsikara,Georgia,GE,1486,-8
+2026-02-28,644,Yacare XV,South Africa,ZA,1485,-6
+2026-02-28,707,Heriots 2,Scotland,GB-SCT,1481,1
+2026-02-28,757,Shizuoka Blue Revs,Japan,JP,1481,-8
+2026-02-28,596,Perigourdin,France,FR,1480,-1
+2026-02-28,93,Vyskov,Czechia,CZ,1473,-5
+2026-02-28,103,Leicester Tigers,England,GB-ENG,1472,12
+2026-02-28,284,Llanelli Wanderers,Wales,GB-WLS,1472,-6
+2026-02-28,579,Albi,France,FR,1472,5
+2026-02-28,762,Toyota Verblitz,Japan,JP,1470,-2
+2026-02-28,105,Northampton Saints,England,GB-ENG,1469,12
+2026-02-28,282,Ystrad Rhondda,Wales,GB-WLS,1469,-4
+2026-02-28,807,UE Santboiana,Spain,ES,1469,-1
+2026-02-28,278,Llangennech,Wales,GB-WLS,1468,2
+2026-02-28,508,Benfica,Portugal,PT,1468,-2
+2026-02-28,514,Stade Toulousain,France,FR,1463,3
+2026-02-28,343,Viadana,Italy,IT,1460,-1
+2026-02-28,582,Chambery,France,FR,1459,-4
+2026-02-28,192,Khvamli Tbilisi,Georgia,GE,1458,-1
+2026-02-28,279,Narberth RFC,Wales,GB-WLS,1458,-1
+2026-02-28,468,Stormers,South Africa,ZA,1457,-6
+2026-02-28,752,Canon Eagles,Japan,JP,1457,-2
+2026-02-28,472,Chinnor,England,GB-ENG,1453,-10
+2026-02-28,763,Urayasu D-Rocks,Japan,JP,1453,-11
+2026-02-28,276,Cardiff Met University,Wales,GB-WLS,1452,-9
+2026-02-28,280,Newbridge,Wales,GB-WLS,1451,-3
+2026-02-28,289,Coventry R.F.C,England,GB-ENG,1451,2
+2026-02-28,548,Bordeaux Begles,France,FR,1451,1
+2026-02-28,174,RC Toulonnais 7s,France,FR,1449,-6
+2026-02-28,724,Heidelberger,Germany,DE,1449,3
+2026-02-28,99,Exeter Chiefs,England,GB-ENG,1447,12
+2026-02-28,465,Glasgow Warriors,,,1447,-7
+2026-02-28,113,Newcastle Red Bulls,England,GB-ENG,1443,-17
+2026-02-28,98,Bath,England,GB-ENG,1440,5
+2026-02-28,751,Black Rams,Japan,JP,1439,6
+2026-02-28,107,Saracens,England,GB-ENG,1437,-18
+2026-02-28,288,Cornish Pirates,England,GB-ENG,1437,6
+2026-02-28,201,Jiki Gori,Georgia,GE,1432,-8
+2026-02-28,249,Bulls,South Africa,ZA,1432,3
+2026-02-28,467,Munster,,,1432,1
+2026-02-28,595,Ol. Marcquois,France,FR,1432,-6
+2026-02-28,853,GHA RFC,Scotland,GB-SCT,1431,-5
+2026-02-28,179,USA Perpignan 7s,France,FR,1430,-14
+2026-02-28,498,RC Toulonnais,France,FR,1430,-7
+2026-02-28,559,Stade Rochelais,France,FR,1428,-1
+2026-02-28,333,Fiamme Oro,Italy,IT,1427,-5
+2026-02-28,286,Bedford Blues,England,GB-ENG,1423,1
+2026-02-28,499,Colorno,Italy,IT,1422,-2
+2026-02-28,186,Armia Tbilisi,Georgia,GE,1421,3
+2026-02-28,503,Vicenza,Italy,IT,1421,-4
+2026-02-28,586,Rennes,France,FR,1421,2
+2026-02-28,801,Barcelona,Spain,ES,1421,-4
+2026-02-28,581,Bressane,France,FR,1416,-8
+2026-02-28,859,Moana Pasifika,,,1416,-2
+2026-02-28,27,Western Force,Australia,AU,1415,-3
+2026-02-28,821,Highlanders,,,1415,-2
+2026-02-28,190,Kazbegi,Georgia,GE,1414,-2
+2026-02-28,714,Provence Rugby,France,FR,1413,-5
+2026-02-28,585,Narbonne,France,FR,1411,5
+2026-02-28,591,Valence Romans,France,FR,1411,-5
+2026-02-28,574,Vannes,France,FR,1408,6
+2026-02-28,712,Colomiers,France,FR,1408,1
+2026-02-28,561,Montpellier,France,FR,1405,5
+2026-02-28,273,Bargoed,Wales,GB-WLS,1403,4
+2026-02-28,842,Reds,,,1403,-1
+2026-02-28,588,Suresnes,France,FR,1399,-3
+2026-02-28,639,Cobras,South Africa,ZA,1399,-4
+2026-02-28,469,Ulster,,,1398,-6
+2026-02-28,277,Cross Keys,Wales,GB-WLS,1397,-5
+2026-02-28,110,Bristol,England,GB-ENG,1396,-25
+2026-02-28,562,US Oyonnax,France,FR,1396,-3
+2026-02-28,753,Honda HEAT,Japan,JP,1394,2
+2026-02-28,860,Waratahs,,,1393,4
+2026-02-28,101,Gloucester,England,GB-ENG,1392,1
+2026-02-28,558,Grenoble FC,France,FR,1390,1
+2026-02-28,593,Massy,France,FR,1390,2
+2026-02-28,106,Sale Sharks,England,GB-ENG,1387,-6
+2026-02-28,556,Castres Olympique,France,FR,1387,-5
+2026-02-28,90,Slavia,Czechia,CZ,1386,3
+2026-02-28,385,Selkirk,Scotland,GB-SCT,1385,1
+2026-02-28,257,Sharks,South Africa,ZA,1382,-10
+2026-02-28,592,Carcassonne,France,FR,1382,2
+2026-02-28,376,Glasgow Hawks,Scotland,GB-SCT,1381,3
+2026-02-28,804,CR La Vila,Spain,ES,1377,3
+2026-02-28,167,Clermont,France,FR,1376,5
+2026-02-28,713,Nevers,France,FR,1375,-9
+2026-02-28,597,Rouen Normandie,France,FR,1373,-2
+2026-02-28,600,Angouleme,France,FR,1373,1
+2026-02-28,87,Dragon,Czechia,CZ,1372,2
+2026-02-28,570,Mont-de-Marsan,France,FR,1369,-2
+2026-02-28,590,US Dax,France,FR,1366,1
+2026-02-28,711,Beziers,France,FR,1366,2
+2026-02-28,292,Hartpury University,England,GB-ENG,1365,-2
+2026-02-28,252,Lions,South Africa,ZA,1364,9
+2026-02-28,552,Lyon,France,FR,1363,2
+2026-02-28,553,Stade Francais Paris,France,FR,1360,-2
+2026-02-28,710,Aurillac,France,FR,1357,-2
+2026-02-28,550,CA Brive,France,FR,1353,1
+2026-02-28,546,Aviron Bayonnais,France,FR,1351,-5
+2026-02-28,461,Benetton,,,1348,-3
+2026-02-28,571,CS Bourgoin-Jallieu,France,FR,1345,-4
+2026-02-28,335,Mogliano,Italy,IT,1343,-1
+2026-02-28,557,Section Paloise,France,FR,1338,-1
+2026-02-28,501,Rugby Lyons,Italy,IT,1337,-4
+2026-02-28,285,Ampthill,England,GB-ENG,1336,-7
+2026-02-28,266,Neath,Wales,GB-WLS,1329,-1
+2026-02-28,464,Edinburgh Academical,Scotland,GB-SCT,1329,3
+2026-02-28,547,Biarritz Olympique,France,FR,1329,-7
+2026-02-28,114,Cambridge,England,GB-ENG,1328,-11
+2026-02-28,287,Caldy,England,GB-ENG,1319,-5
+2026-02-28,109,Worcester Warriors,England,GB-ENG,1317,3
+2026-02-28,117,Connacht Eagles,,,1314,6
+2026-02-28,567,Montauban,France,FR,1313,-4
+2026-02-28,121,Ospreys PS,,,1308,5
+2026-02-28,462,Cardiff Rugby,,,1308,8
+2026-02-28,296,Richmond,England,GB-ENG,1298,3
+2026-02-28,545,Agen,France,FR,1291,4
+2026-02-28,122,Scarlets PS,,,1260,-4
+2026-02-28,294,London Scottish,England,GB-ENG,1248,-2
+2026-02-28,463,Dragons,,,1112,2
+2026-02-28,470,Zebre,,,1084,-1
+2026-03-31,764,Wild Knights,Japan,JP,1647,5
+2026-03-31,719,Frankfurt,Germany,DE,1633,2
+2026-03-31,808,Valladolid RAC,Spain,ES,1623,4
+2026-03-31,507,Belenenses,Portugal,PT,1613,-2
+2026-03-31,373,Ayr,Scotland,GB-SCT,1607,1
+2026-03-31,723,Hannover 78,Germany,DE,1602,-2
+2026-03-31,466,Leinster,,,1582,-6
+2026-03-31,783,Ogniwo Sopot,Poland,PL,1580,4
+2026-03-31,291,Ealing Trailfinders,England,GB-ENG,1573,1
+2026-03-31,784,Orkan Sochaczew,Poland,PL,1570,3
+2026-03-31,512,Direito,Portugal,PT,1569,3
+2026-03-31,92,Tatra Smichov,Czechia,CZ,1567,5
+2026-03-31,825,Crusaders,United States of America,US,1563,-1
+2026-03-31,758,Spears Kubota,Japan,JP,1560,3
+2026-03-31,12,SIC,Argentina,AR,1558,6
+2026-03-31,265,Merthyr,Wales,GB-WLS,1558,5
+2026-03-31,89,Ricany,Czechia,CZ,1556,5
+2026-03-31,759,Suntory Sungoliath,Japan,JP,1555,-2
+2026-03-31,188,Batumi,Georgia,GE,1553,5
+2026-03-31,506,Agronomia,Portugal,PT,1550,4
+2026-03-31,375,Currie,Scotland,GB-SCT,1545,-2
+2026-03-31,730,Neuenheim,Germany,DE,1545,4
+2026-03-31,802,Burgos,Spain,ES,1541,-6
+2026-03-31,722,Handschuhsheim,Germany,DE,1539,-6
+2026-03-31,760,Toshiba Brave Lupus,Japan,JP,1538,-8
+2026-03-31,641,Pampas XV,South Africa,ZA,1534,8
+2026-03-31,572,El Salvador,Spain,ES,1529,2
+2026-03-31,621,Steaua Bucuresti,Romania,RO,1529,1
+2026-03-31,799,Alcobendas,Spain,ES,1529,2
+2026-03-31,640,Dogos XV,South Africa,ZA,1527,3
+2026-03-31,642,Penarol,South Africa,ZA,1525,2
+2026-03-31,755,Kobe Steel,Japan,JP,1521,-1
+2026-03-31,283,Beddau,Wales,GB-WLS,1519,-1
+2026-03-31,2,Belgrano,Argentina,AR,1515,-8
+2026-03-31,269,Pontypridd,Wales,GB-WLS,1515,3
+2026-03-31,1,Alumni,Argentina,AR,1512,1
+2026-03-31,6,Hindu,Argentina,AR,1511,5
+2026-03-31,193,Lelo Tbilisi,Georgia,GE,1511,-4
+2026-03-31,619,Dinamo Bucuresti,Romania,RO,1508,2
+2026-03-31,71,Donau Wien,Austria,AT,1506,-12
+2026-03-31,603,Nissa,France,FR,1504,4
+2026-03-31,185,Ares Kutaisi,Georgia,GE,1503,1
+2026-03-31,645,Tarucas,South Africa,ZA,1503,2
+2026-03-31,516,Tecnico,Portugal,PT,1502,3
+2026-03-31,16,Los Matreros,Argentina,AR,1500,
+2026-03-31,84,Blues,Canada,CA,1500,6
+2026-03-31,646,Capibaras,South Africa,ZA,1498,-5
+2026-03-31,720,Germania List,Germany,DE,1498,-5
+2026-03-31,406,California Legion,United States of America,US,1496,
+2026-03-31,766,Hurricanes,Japan,JP,1496,6
+2026-03-31,814,Liceo Frances,Spain,ES,1495,-2
+2026-03-31,858,Brumbies,,,1495,-4
+2026-03-31,191,Kharebi Rustavi,Georgia,GE,1491,-4
+2026-03-31,717,Berliner,Germany,DE,1490,-6
+2026-03-31,4,CASI,Argentina,AR,1488,1
+2026-03-31,785,Pogon Awenta Siedlce,Poland,PL,1488,4
+2026-03-31,519,Santarem,Portugal,PT,1482,-6
+2026-03-31,643,Selknam,South Africa,ZA,1482,-5
+2026-03-31,777,AZS AWF Warszawa,Poland,PL,1482,-5
+2026-03-31,103,Leicester Tigers,England,GB-ENG,1481,9
+2026-03-31,199,Tsikara,Georgia,GE,1481,-5
+2026-03-31,596,Perigourdin,France,FR,1479,-1
+2026-03-31,579,Albi,France,FR,1475,3
+2026-03-31,5,CUBA,Argentina,AR,1474,-7
+2026-03-31,644,Yacare XV,South Africa,ZA,1474,-11
+2026-03-31,757,Shizuoka Blue Revs,Japan,JP,1474,-7
+2026-03-31,284,Llanelli Wanderers,Wales,GB-WLS,1473,1
+2026-03-31,508,Benfica,Portugal,PT,1473,5
+2026-03-31,762,Toyota Verblitz,Japan,JP,1473,3
+2026-03-31,809,Ciencias Sevilla,Spain,ES,1471,1
+2026-03-31,278,Llangennech,Wales,GB-WLS,1470,2
+2026-03-31,510,CDUL,Portugal,PT,1470,-5
+2026-03-31,780,Budowlani Lublin,Poland,PL,1470,-6
+2026-03-31,105,Northampton Saints,England,GB-ENG,1468,-1
+2026-03-31,631,Gura Humorului,Romania,RO,1468,-3
+2026-03-31,282,Ystrad Rhondda,Wales,GB-WLS,1466,-3
+2026-03-31,468,Stormers,South Africa,ZA,1465,8
+2026-03-31,93,Vyskov,Czechia,CZ,1464,-9
+2026-03-31,343,Viadana,Italy,IT,1464,4
+2026-03-31,807,UE Santboiana,Spain,ES,1464,-5
+2026-03-31,800,AMPO Ordizia,Spain,ES,1463,-1
+2026-03-31,192,Khvamli Tbilisi,Georgia,GE,1461,3
+2026-03-31,514,Stade Toulousain,France,FR,1461,-2
+2026-03-31,729,Munchen,Germany,DE,1459,-1
+2026-03-31,724,Heidelberger,Germany,DE,1457,8
+2026-03-31,582,Chambery,France,FR,1456,-3
+2026-03-31,752,Canon Eagles,Japan,JP,1456,-1
+2026-03-31,15,Champagnat,Argentina,AR,1455,1
+2026-03-31,279,Narberth RFC,Wales,GB-WLS,1455,-3
+2026-03-31,465,Glasgow Warriors,,,1455,8
+2026-03-31,472,Chinnor,England,GB-ENG,1455,2
+2026-03-31,289,Coventry R.F.C,England,GB-ENG,1454,3
+2026-03-31,803,Complutense Cisneros,Spain,ES,1454,2
+2026-03-31,504,Biella,Italy,IT,1453,-4
+2026-03-31,275,Brecon,Wales,GB-WLS,1452,-4
+2026-03-31,548,Bordeaux Begles,France,FR,1452,1
+2026-03-31,99,Exeter Chiefs,England,GB-ENG,1449,2
+2026-03-31,280,Newbridge,Wales,GB-WLS,1447,-4
+2026-03-31,781,Juvenia Krakow,Poland,PL,1447,-3
+2026-03-31,7,Los Tilos,Argentina,AR,1445,-3
+2026-03-31,763,Urayasu D-Rocks,Japan,JP,1445,-8
+2026-03-31,276,Cardiff Met University,Wales,GB-WLS,1444,-8
+2026-03-31,776,Arka Gdynia,Poland,PL,1443,3
+2026-03-31,751,Black Rams,Japan,JP,1442,3
+2026-03-31,779,Budowlani Lodz,Poland,PL,1442,-3
+2026-03-31,98,Bath,England,GB-ENG,1439,-1
+2026-03-31,113,Newcastle Red Bulls,England,GB-ENG,1438,-5
+2026-03-31,10,Regatas Bella Vista,Argentina,AR,1436,3
+2026-03-31,13,Atl. Del Rosario,Argentina,AR,1435,-2
+2026-03-31,288,Cornish Pirates,England,GB-ENG,1435,-2
+2026-03-31,778,Bialystok,Poland,PL,1435,-7
+2026-03-31,201,Jiki Gori,Georgia,GE,1433,1
+2026-03-31,756,Mitsubishi Dynaboars,Japan,JP,1433,-4
+2026-03-31,14,La Plata,Argentina,AR,1431,-8
+2026-03-31,107,Saracens,England,GB-ENG,1431,-6
+2026-03-31,333,Fiamme Oro,Italy,IT,1429,2
+2026-03-31,559,Stade Rochelais,France,FR,1426,-2
+2026-03-31,595,Ol. Marcquois,France,FR,1424,-8
+2026-03-31,498,RC Toulonnais,France,FR,1423,-7
+2026-03-31,286,Bedford Blues,England,GB-ENG,1421,-2
+2026-03-31,467,Munster,,,1421,-11
+2026-03-31,782,Lechia Gdansk,Poland,PL,1420,1
+2026-03-31,401,Anthem RC,United States of America,US,1419,3
+2026-03-31,513,Sao Miguel,Portugal,PT,1419,-5
+2026-03-31,581,Bressane,France,FR,1418,2
+2026-03-31,801,Barcelona,Spain,ES,1418,-3
+2026-03-31,586,Rennes,France,FR,1417,-4
+2026-03-31,503,Vicenza,Italy,IT,1416,-5
+2026-03-31,728,Luxemburg,Germany,DE,1414,-1
+2026-03-31,821,Highlanders,,,1414,-1
+2026-03-31,186,Armia Tbilisi,Georgia,GE,1413,-8
+2026-03-31,574,Vannes,France,FR,1413,5
+2026-03-31,290,Doncaster,England,GB-ENG,1412,-1
+2026-03-31,591,Valence Romans,France,FR,1410,-1
+2026-03-31,585,Narbonne,France,FR,1409,-2
+2026-03-31,27,Western Force,Australia,AU,1408,-7
+2026-03-31,712,Colomiers,France,FR,1407,-1
+2026-03-31,714,Provence Rugby,France,FR,1407,-6
+2026-03-31,859,Moana Pasifika,,,1407,-9
+2026-03-31,842,Reds,,,1404,1
+2026-03-31,273,Bargoed,Wales,GB-WLS,1402,-1
+2026-03-31,753,Honda HEAT,Japan,JP,1398,4
+2026-03-31,469,Ulster,,,1396,-2
+2026-03-31,593,Massy,France,FR,1396,6
+2026-03-31,568,Racing 92,France,FR,1395,-1
+2026-03-31,588,Suresnes,France,FR,1395,-4
+2026-03-31,622,Universitatea Cluj,Romania,RO,1395,-2
+2026-03-31,639,Cobras,South Africa,ZA,1395,-4
+2026-03-31,90,Slavia,Czechia,CZ,1392,6
+2026-03-31,101,Gloucester,England,GB-ENG,1391,-1
+2026-03-31,110,Bristol,England,GB-ENG,1391,-5
+2026-03-31,277,Cross Keys,Wales,GB-WLS,1391,-6
+2026-03-31,257,Sharks,South Africa,ZA,1389,7
+2026-03-31,558,Grenoble FC,France,FR,1389,-1
+2026-03-31,860,Waratahs,,,1389,-4
+2026-03-31,556,Castres Olympique,France,FR,1386,-1
+2026-03-31,106,Sale Sharks,England,GB-ENG,1382,-5
+2026-03-31,511,CDUP,Portugal,PT,1378,1
+2026-03-31,592,Carcassonne,France,FR,1376,-6
+2026-03-31,570,Mont-de-Marsan,France,FR,1374,5
+2026-03-31,597,Rouen Normandie,France,FR,1372,-1
+2026-03-31,804,CR La Vila,Spain,ES,1371,-6
+2026-03-31,167,Clermont,France,FR,1370,-6
+2026-03-31,713,Nevers,France,FR,1370,-5
+2026-03-31,252,Lions,South Africa,ZA,1368,4
+2026-03-31,600,Angouleme,France,FR,1368,-5
+2026-03-31,553,Stade Francais Paris,France,FR,1365,5
+2026-03-31,711,Beziers,France,FR,1365,-1
+2026-03-31,552,Lyon,France,FR,1362,-1
+2026-03-31,292,Hartpury University,England,GB-ENG,1360,-5
+2026-03-31,515,Montemor,Portugal,PT,1360,-5
+2026-03-31,550,CA Brive,France,FR,1359,6
+2026-03-31,710,Aurillac,France,FR,1356,-1
+2026-03-31,546,Aviron Bayonnais,France,FR,1355,4
+2026-03-31,461,Benetton,,,1347,-1
+2026-03-31,335,Mogliano,Italy,IT,1344,1
+2026-03-31,285,Ampthill,England,GB-ENG,1341,5
+2026-03-31,557,Section Paloise,France,FR,1341,3
+2026-03-31,571,CS Bourgoin-Jallieu,France,FR,1337,-8
+2026-03-31,266,Neath,Wales,GB-WLS,1336,7
+2026-03-31,547,Biarritz Olympique,France,FR,1334,5
+2026-03-31,501,Rugby Lyons,Italy,IT,1332,-5
+2026-03-31,117,Connacht Eagles,,,1326,12
+2026-03-31,109,Worcester Warriors,England,GB-ENG,1322,5
+2026-03-31,114,Cambridge,England,GB-ENG,1322,-6
+2026-03-31,464,Edinburgh Academical,Scotland,GB-SCT,1317,-12
+2026-03-31,287,Caldy,England,GB-ENG,1316,-3
+2026-03-31,567,Montauban,France,FR,1308,-5
+2026-03-31,462,Cardiff Rugby,,,1301,-7
+2026-03-31,121,Ospreys PS,,,1299,-9
+2026-03-31,295,Nottingham,England,GB-ENG,1294,1
+2026-03-31,296,Richmond,England,GB-ENG,1294,-4
+2026-03-31,122,Scarlets PS,,,1257,-3
+2026-03-31,294,London Scottish,England,GB-ENG,1245,-3
+2026-03-31,463,Dragons,,,1109,-3
+2026-03-31,470,Zebre,,,1079,-5
+2026-04-30,764,Wild Knights,Japan,JP,1650,3
+2026-04-30,719,Frankfurt,Germany,DE,1637,4
+2026-04-30,808,Valladolid RAC,Spain,ES,1621,-2
+2026-04-30,507,Belenenses,Portugal,PT,1607,-6
+2026-04-30,723,Hannover 78,Germany,DE,1597,-5
+2026-04-30,479,Rovigo,Italy,IT,1589,5
+2026-04-30,478,Petrarca Padova,Italy,IT,1581,1
+2026-04-30,466,Leinster,,,1580,-2
+2026-04-30,783,Ogniwo Sopot,Poland,PL,1579,-1
+2026-04-30,291,Ealing Trailfinders,England,GB-ENG,1576,3
+2026-04-30,564,CSM Baia Mare,Romania,RO,1576,-1
+2026-04-30,8,Newman,Argentina,AR,1571,4
+2026-04-30,784,Orkan Sochaczew,Poland,PL,1569,-1
+2026-04-30,92,Tatra Smichov,Czechia,CZ,1565,-2
+2026-04-30,512,Direito,Portugal,PT,1565,-4
+2026-04-30,265,Merthyr,Wales,GB-WLS,1561,3
+2026-04-30,89,Ricany,Czechia,CZ,1560,4
+2026-04-30,12,SIC,Argentina,AR,1559,1
+2026-04-30,825,Crusaders,United States of America,US,1557,-6
+2026-04-30,188,Batumi,Georgia,GE,1555,2
+2026-04-30,506,Agronomia,Portugal,PT,1553,3
+2026-04-30,251,Chiefs,South Africa,ZA,1546,6
+2026-04-30,759,Suntory Sungoliath,Japan,JP,1545,-10
+2026-04-30,184,AIA Kutaisi,Georgia,GE,1542,-2
+2026-04-30,722,Handschuhsheim,Germany,DE,1540,1
+2026-04-30,802,Burgos,Spain,ES,1539,-2
+2026-04-30,396,New England Free Jacks,United Kingdom,GB,1537,-9
+2026-04-30,760,Toshiba Brave Lupus,Japan,JP,1537,-1
+2026-04-30,33,Northern S.,Australia,AU,1535,-2
+2026-04-30,500,Emilia,Italy,IT,1535,7
+2026-04-30,572,El Salvador,Spain,ES,1528,-1
+2026-04-30,640,Dogos XV,South Africa,ZA,1528,1
+2026-04-30,799,Alcobendas,Spain,ES,1528,-1
+2026-04-30,755,Kobe Steel,Japan,JP,1527,6
+2026-04-30,283,Beddau,Wales,GB-WLS,1526,7
+2026-04-30,642,Penarol,South Africa,ZA,1522,-3
+2026-04-30,621,Steaua Bucuresti,Romania,RO,1520,-9
+2026-04-30,6,Hindu,Argentina,AR,1518,7
+2026-04-30,269,Pontypridd,Wales,GB-WLS,1517,2
+2026-04-30,619,Dinamo Bucuresti,Romania,RO,1514,6
+2026-04-30,480,SCM Timisoara,Romania,RO,1513,2
+2026-04-30,37,Warringah,Australia,AU,1511,6
+2026-04-30,2,Belgrano,Argentina,AR,1510,-5
+2026-04-30,646,Capibaras,South Africa,ZA,1505,7
+2026-04-30,1,Alumni,Argentina,AR,1504,-8
+2026-04-30,29,Eastwood,Australia,AU,1503,1
+2026-04-30,516,Tecnico,Portugal,PT,1503,1
+2026-04-30,603,Nissa,France,FR,1502,-2
+2026-04-30,185,Ares Kutaisi,Georgia,GE,1501,-2
+2026-04-30,71,Donau Wien,Austria,AT,1500,-6
+2026-04-30,84,Blues,Canada,CA,1499,-1
+2026-04-30,406,California Legion,United States of America,US,1499,3
+2026-04-30,766,Hurricanes,Japan,JP,1498,2
+2026-04-30,814,Liceo Frances,Spain,ES,1498,3
+2026-04-30,16,Los Matreros,Argentina,AR,1497,-3
+2026-04-30,28,Eastern Suburbs,Australia,AU,1495,7
+2026-04-30,645,Tarucas,South Africa,ZA,1494,-9
+2026-04-30,720,Germania List,Germany,DE,1494,-4
+2026-04-30,4,CASI,Argentina,AR,1493,5
+2026-04-30,785,Pogon Awenta Siedlce,Poland,PL,1492,4
+2026-04-30,858,Brumbies,,,1491,-4
+2026-04-30,191,Kharebi Rustavi,Georgia,GE,1489,-2
+2026-04-30,392,Seattle Seawolves,United States of America,US,1489,-7
+2026-04-30,402,Chicago Hounds,United States of America,US,1489,9
+2026-04-30,34,Randwick,Australia,AU,1488,-8
+2026-04-30,643,Selknam,South Africa,ZA,1488,6
+2026-04-30,717,Berliner,Germany,DE,1486,-4
+2026-04-30,508,Benfica,Portugal,PT,1480,7
+2026-04-30,519,Santarem,Portugal,PT,1478,-4
+2026-04-30,596,Perigourdin,France,FR,1478,-1
+2026-04-30,757,Shizuoka Blue Revs,Japan,JP,1476,2
+2026-04-30,777,AZS AWF Warszawa,Poland,PL,1476,-6
+2026-04-30,103,Leicester Tigers,England,GB-ENG,1475,-6
+2026-04-30,579,Albi,France,FR,1474,-1
+2026-04-30,762,Toyota Verblitz,Japan,JP,1474,1
+2026-04-30,510,CDUL,Portugal,PT,1472,2
+2026-04-30,284,Llanelli Wanderers,Wales,GB-WLS,1471,-2
+2026-04-30,644,Yacare XV,South Africa,ZA,1471,-3
+2026-04-30,5,CUBA,Argentina,AR,1470,-4
+2026-04-30,105,Northampton Saints,England,GB-ENG,1470,2
+2026-04-30,724,Heidelberger,Germany,DE,1469,12
+2026-04-30,32,Manly,Australia,AU,1467,-6
+2026-04-30,807,UE Santboiana,Spain,ES,1467,3
+2026-04-30,634,Rapid Bucuresti,Romania,RO,1466,5
+2026-04-30,780,Budowlani Lublin,Poland,PL,1465,-5
+2026-04-30,800,AMPO Ordizia,Spain,ES,1465,2
+2026-04-30,809,Ciencias Sevilla,Spain,ES,1465,-6
+2026-04-30,343,Viadana,Italy,IT,1463,-1
+2026-04-30,582,Chambery,France,FR,1461,5
+2026-04-30,631,Gura Humorului,Romania,RO,1460,-8
+2026-04-30,752,Canon Eagles,Japan,JP,1460,4
+2026-04-30,30,Gordon,Australia,AU,1457,2
+2026-04-30,31,Hunter Wildfires,Australia,AU,1457,1
+2026-04-30,514,Stade Toulousain,France,FR,1457,-4
+2026-04-30,93,Vyskov,Czechia,CZ,1456,-8
+2026-04-30,468,Stormers,South Africa,ZA,1455,-10
+2026-04-30,15,Champagnat,Argentina,AR,1454,-1
+2026-04-30,472,Chinnor,England,GB-ENG,1454,-1
+2026-04-30,548,Bordeaux Begles,France,FR,1454,2
+2026-04-30,280,Newbridge,Wales,GB-WLS,1452,5
+2026-04-30,289,Coventry R.F.C,England,GB-ENG,1452,-2
+2026-04-30,282,Ystrad Rhondda,Wales,GB-WLS,1451,-15
+2026-04-30,729,Munchen,Germany,DE,1451,-8
+2026-04-30,99,Exeter Chiefs,England,GB-ENG,1450,1
+2026-04-30,279,Narberth RFC,Wales,GB-WLS,1448,-7
+2026-04-30,776,Arka Gdynia,Poland,PL,1448,5
+2026-04-30,275,Brecon,Wales,GB-WLS,1446,-6
+2026-04-30,504,Biella,Italy,IT,1446,-7
+2026-04-30,779,Budowlani Lodz,Poland,PL,1446,4
+2026-04-30,98,Bath,England,GB-ENG,1445,6
+2026-04-30,7,Los Tilos,Argentina,AR,1443,-2
+2026-04-30,781,Juvenia Krakow,Poland,PL,1442,-5
+2026-04-30,465,Glasgow Warriors,,,1440,-15
+2026-04-30,276,Cardiff Met University,Wales,GB-WLS,1439,-5
+2026-04-30,10,Regatas Bella Vista,Argentina,AR,1438,2
+2026-04-30,751,Black Rams,Japan,JP,1438,-4
+2026-04-30,763,Urayasu D-Rocks,Japan,JP,1438,-7
+2026-04-30,202,Locomotive Tbilisi,Georgia,GE,1436,-1
+2026-04-30,498,RC Toulonnais,France,FR,1435,12
+2026-04-30,778,Bialystok,Poland,PL,1434,-1
+2026-04-30,13,Atl. Del Rosario,Argentina,AR,1433,-2
+2026-04-30,288,Cornish Pirates,England,GB-ENG,1432,-3
+2026-04-30,249,Bulls,South Africa,ZA,1431,-1
+2026-04-30,107,Saracens,England,GB-ENG,1430,-1
+2026-04-30,559,Stade Rochelais,France,FR,1430,4
+2026-04-30,14,La Plata,Argentina,AR,1429,-2
+2026-04-30,286,Bedford Blues,England,GB-ENG,1427,6
+2026-04-30,756,Mitsubishi Dynaboars,Japan,JP,1427,-6
+2026-04-30,113,Newcastle Red Bulls,England,GB-ENG,1426,-12
+2026-04-30,467,Munster,,,1423,2
+2026-04-30,333,Fiamme Oro,Italy,IT,1422,-7
+2026-04-30,595,Ol. Marcquois,France,FR,1417,-7
+2026-04-30,801,Barcelona,Spain,ES,1416,-2
+2026-04-30,561,Montpellier,France,FR,1414,9
+2026-04-30,574,Vannes,France,FR,1414,1
+2026-04-30,401,Anthem RC,United States of America,US,1413,-6
+2026-04-30,513,Sao Miguel,Portugal,PT,1413,-6
+2026-04-30,581,Bressane,France,FR,1412,-6
+2026-04-30,586,Rennes,France,FR,1412,-5
+2026-04-30,591,Valence Romans,France,FR,1412,2
+2026-04-30,27,Western Force,Australia,AU,1411,3
+2026-04-30,290,Doncaster,England,GB-ENG,1411,-1
+2026-04-30,821,Highlanders,,,1411,-3
+2026-04-30,714,Provence Rugby,France,FR,1410,3
+2026-04-30,503,Vicenza,Italy,IT,1409,-7
+2026-04-30,585,Narbonne,France,FR,1408,-1
+2026-04-30,728,Luxemburg,Germany,DE,1408,-6
+2026-04-30,712,Colomiers,France,FR,1406,-1
+2026-04-30,273,Bargoed,Wales,GB-WLS,1404,2
+2026-04-30,3,Buenos Aires,Argentina,AR,1402,-2
+2026-04-30,842,Reds,,,1402,-2
+2026-04-30,39,Western Sydney,Australia,AU,1401,-3
+2026-04-30,505,AA Coimbra,Portugal,PT,1401,-3
+2026-04-30,593,Massy,France,FR,1401,5
+2026-04-30,35,Southern Districts,Australia,AU,1400,-9
+2026-04-30,859,Moana Pasifika,,,1400,-7
+2026-04-30,568,Racing 92,France,FR,1399,4
+2026-04-30,90,Slavia,Czechia,CZ,1398,6
+2026-04-30,562,US Oyonnax,France,FR,1397,1
+2026-04-30,753,Honda HEAT,Japan,JP,1397,-1
+2026-04-30,469,Ulster,,,1393,-3
+2026-04-30,588,Suresnes,France,FR,1393,-2
+2026-04-30,622,Universitatea Cluj,Romania,RO,1393,-2
+2026-04-30,110,Bristol,England,GB-ENG,1392,1
+2026-04-30,101,Gloucester,England,GB-ENG,1390,-1
+2026-04-30,277,Cross Keys,Wales,GB-WLS,1389,-2
+2026-04-30,639,Cobras,South Africa,ZA,1388,-7
+2026-04-30,558,Grenoble FC,France,FR,1387,-2
+2026-04-30,106,Sale Sharks,England,GB-ENG,1384,2
+2026-04-30,511,CDUP,Portugal,PT,1381,3
+2026-04-30,102,Harlequins,England,GB-ENG,1378,-11
+2026-04-30,252,Lions,South Africa,ZA,1376,8
+2026-04-30,556,Castres Olympique,France,FR,1376,-10
+2026-04-30,167,Clermont,France,FR,1375,5
+2026-04-30,87,Dragon,Czechia,CZ,1373,1
+2026-04-30,713,Nevers,France,FR,1373,3
+2026-04-30,257,Sharks,South Africa,ZA,1371,-18
+2026-04-30,590,US Dax,France,FR,1371,5
+2026-04-30,597,Rouen Normandie,France,FR,1371,-1
+2026-04-30,592,Carcassonne,France,FR,1370,-6
+2026-04-30,570,Mont-de-Marsan,France,FR,1369,-5
+2026-04-30,804,CR La Vila,Spain,ES,1368,-3
+2026-04-30,600,Angouleme,France,FR,1367,-1
+2026-04-30,711,Beziers,France,FR,1361,-4
+2026-04-30,292,Hartpury University,England,GB-ENG,1359,-1
+2026-04-30,38,West Harbour,Australia,AU,1356,-2
+2026-04-30,553,Stade Francais Paris,France,FR,1356,-9
+2026-04-30,515,Montemor,Portugal,PT,1355,-5
+2026-04-30,546,Aviron Bayonnais,France,FR,1350,-5
+2026-04-30,285,Ampthill,England,GB-ENG,1347,6
+2026-04-30,710,Aurillac,France,FR,1346,-10
+2026-04-30,571,CS Bourgoin-Jallieu,France,FR,1342,5
+2026-04-30,335,Mogliano,Italy,IT,1340,-4
+2026-04-30,266,Neath,Wales,GB-WLS,1338,2
+2026-04-30,501,Rugby Lyons,Italy,IT,1336,4
+2026-04-30,557,Section Paloise,France,FR,1334,-7
+2026-04-30,117,Connacht Eagles,,,1329,3
+2026-04-30,547,Biarritz Olympique,France,FR,1328,-6
+2026-04-30,464,Edinburgh Academical,Scotland,GB-SCT,1320,3
+2026-04-30,109,Worcester Warriors,England,GB-ENG,1319,-3
+2026-04-30,114,Cambridge,England,GB-ENG,1317,-5
+2026-04-30,287,Caldy,England,GB-ENG,1314,-2
+2026-04-30,462,Cardiff Rugby,,,1305,4
+2026-04-30,567,Montauban,France,FR,1303,-5
+2026-04-30,121,Ospreys PS,,,1295,-4
+2026-04-30,545,Agen,France,FR,1292,1
+2026-04-30,296,Richmond,England,GB-ENG,1287,-7
+2026-04-30,554,USA Perpignan,France,FR,1286,-7
+2026-04-30,122,Scarlets PS,,,1247,-10
+2026-04-30,294,London Scottish,England,GB-ENG,1239,-6
+2026-04-30,463,Dragons,,,1124,15
+2026-04-30,470,Zebre,,,1072,-7
+2026-05-31,764,Wild Knights,Japan,JP,1643,-7
+2026-05-31,719,Frankfurt,Germany,DE,1640,3
+2026-05-31,808,Valladolid RAC,Spain,ES,1623,2
+2026-05-31,507,Belenenses,Portugal,PT,1598,-9
+2026-05-31,723,Hannover 78,Germany,DE,1591,-6
+2026-05-31,478,Petrarca Padova,Italy,IT,1586,5
+2026-05-31,479,Rovigo,Italy,IT,1583,-6
+2026-05-31,8,Newman,Argentina,AR,1577,6
+2026-05-31,466,Leinster,,,1577,-3
+2026-05-31,291,Ealing Trailfinders,England,GB-ENG,1574,-2
+2026-05-31,512,Direito,Portugal,PT,1571,6
+2026-05-31,92,Tatra Smichov,Czechia,CZ,1569,4
+2026-05-31,509,Cascais,Portugal,PT,1567,1
+2026-05-31,89,Ricany,Czechia,CZ,1564,4
+2026-05-31,758,Spears Kubota,Japan,JP,1564,4
+2026-05-31,784,Orkan Sochaczew,Poland,PL,1564,-5
+2026-05-31,265,Merthyr,Wales,GB-WLS,1560,-1
+2026-05-31,825,Crusaders,United States of America,US,1558,1
+2026-05-31,506,Agronomia,Portugal,PT,1557,4
+2026-05-31,12,SIC,Argentina,AR,1555,-4
+2026-05-31,251,Chiefs,South Africa,ZA,1548,2
+2026-05-31,730,Neuenheim,Germany,DE,1547,2
+2026-05-31,759,Suntory Sungoliath,Japan,JP,1546,1
+2026-05-31,802,Burgos,Spain,ES,1542,3
+2026-05-31,234,Enisey,Russia,RU,1541,3
+2026-05-31,722,Handschuhsheim,Germany,DE,1541,1
+2026-05-31,640,Dogos XV,South Africa,ZA,1536,8
+2026-05-31,396,New England Free Jacks,United Kingdom,GB,1534,-3
+2026-05-31,760,Toshiba Brave Lupus,Japan,JP,1534,-3
+2026-05-31,500,Emilia,Italy,IT,1533,-2
+2026-05-31,755,Kobe Steel,Japan,JP,1533,6
+2026-05-31,641,Pampas XV,South Africa,ZA,1531,-3
+2026-05-31,33,Northern S.,Australia,AU,1530,-5
+2026-05-31,283,Beddau,Wales,GB-WLS,1527,1
+2026-05-31,799,Alcobendas,Spain,ES,1527,-1
+2026-05-31,572,El Salvador,Spain,ES,1526,-2
+2026-05-31,621,Steaua Bucuresti,Romania,RO,1524,4
+2026-05-31,6,Hindu,Argentina,AR,1520,2
+2026-05-31,244,Strela,Russia,RU,1520,3
+2026-05-31,269,Pontypridd,Wales,GB-WLS,1520,3
+2026-05-31,480,SCM Timisoara,Romania,RO,1520,7
+2026-05-31,642,Penarol,South Africa,ZA,1520,-2
+2026-05-31,619,Dinamo Bucuresti,Romania,RO,1518,4
+2026-05-31,2,Belgrano,Argentina,AR,1514,4
+2026-05-31,37,Warringah,Australia,AU,1514,3
+2026-05-31,646,Capibaras,South Africa,ZA,1508,3
+2026-05-31,1,Alumni,Argentina,AR,1506,2
+2026-05-31,243,Lokomotiv Penza,Russia,RU,1506,-5
+2026-05-31,235,Krasny Yar Krasnoyarsk,Russia,RU,1505,-1
+2026-05-31,766,Hurricanes,Japan,JP,1503,5
+2026-05-31,29,Eastwood,Australia,AU,1501,-2
+2026-05-31,471,Blackheath,England,GB-ENG,1501,
+2026-05-31,36,Sydney Uni,Australia,AU,1500,-5
+2026-05-31,28,Eastern Suburbs,Australia,AU,1499,4
+2026-05-31,71,Donau Wien,Austria,AT,1499,-1
+2026-05-31,402,Chicago Hounds,United States of America,US,1499,10
+2026-05-31,645,Tarucas,South Africa,ZA,1499,5
+2026-05-31,785,Pogon Awenta Siedlce,Poland,PL,1499,7
+2026-05-31,406,California Legion,United States of America,US,1498,-1
+2026-05-31,4,CASI,Argentina,AR,1497,4
+2026-05-31,84,Blues,Canada,CA,1494,-5
+2026-05-31,88,Praga,Czechia,CZ,1493,2
+2026-05-31,392,Seattle Seawolves,United States of America,US,1492,3
+2026-05-31,16,Los Matreros,Argentina,AR,1491,-6
+2026-05-31,720,Germania List,Germany,DE,1491,-3
+2026-05-31,717,Berliner,Germany,DE,1490,4
+2026-05-31,771,Shimizu,Japan,JP,1490,-7
+2026-05-31,858,Brumbies,,,1487,-4
+2026-05-31,643,Selknam,South Africa,ZA,1483,-5
+2026-05-31,508,Benfica,Portugal,PT,1478,-2
+2026-05-31,103,Leicester Tigers,England,GB-ENG,1476,1
+2026-05-31,510,CDUL,Portugal,PT,1476,4
+2026-05-31,596,Perigourdin,France,FR,1475,-3
+2026-05-31,5,CUBA,Argentina,AR,1474,4
+2026-05-31,579,Albi,France,FR,1473,-1
+2026-05-31,245,Dynamo Moscow,Russia,RU,1470,4
+2026-05-31,32,Manly,Australia,AU,1468,1
+2026-05-31,762,Toyota Verblitz,Japan,JP,1468,-6
+2026-05-31,284,Llanelli Wanderers,Wales,GB-WLS,1467,-4
+2026-05-31,724,Heidelberger,Germany,DE,1466,-3
+2026-05-31,548,Bordeaux Begles,France,FR,1464,10
+2026-05-31,777,AZS AWF Warszawa,Poland,PL,1464,-12
+2026-05-31,30,Gordon,Australia,AU,1463,6
+2026-05-31,644,Yacare XV,South Africa,ZA,1463,-8
+2026-05-31,800,AMPO Ordizia,Spain,ES,1463,-2
+2026-05-31,278,Llangennech,Wales,GB-WLS,1461,-9
+2026-05-31,96,Zlin,Czechia,CZ,1460,-4
+2026-05-31,634,Rapid Bucuresti,Romania,RO,1459,-7
+2026-05-31,761,Toyota Industries,Japan,JP,1459,-6
+2026-05-31,780,Budowlani Lublin,Poland,PL,1457,-8
+2026-05-31,280,Newbridge,Wales,GB-WLS,1456,4
+2026-05-31,779,Budowlani Lodz,Poland,PL,1456,10
+2026-05-31,729,Munchen,Germany,DE,1454,3
+2026-05-31,631,Gura Humorului,Romania,RO,1453,-7
+2026-05-31,31,Hunter Wildfires,Australia,AU,1452,-5
+2026-05-31,282,Ystrad Rhondda,Wales,GB-WLS,1452,1
+2026-05-31,279,Narberth RFC,Wales,GB-WLS,1451,3
+2026-05-31,803,Complutense Cisneros,Spain,ES,1451,-3
+2026-05-31,397,Old Glory DC,United States of America,US,1449,-8
+2026-05-31,468,Stormers,South Africa,ZA,1449,-6
+2026-05-31,472,Chinnor,England,GB-ENG,1449,-5
+2026-05-31,289,Coventry R.F.C,England,GB-ENG,1448,-4
+2026-05-31,465,Glasgow Warriors,,,1448,8
+2026-05-31,763,Urayasu D-Rocks,Japan,JP,1448,10
+2026-05-31,93,Vyskov,Czechia,CZ,1447,-9
+2026-05-31,99,Exeter Chiefs,England,GB-ENG,1446,-4
+2026-05-31,776,Arka Gdynia,Poland,PL,1446,-2
+2026-05-31,7,Los Tilos,Argentina,AR,1445,2
+2026-05-31,781,Juvenia Krakow,Poland,PL,1445,3
+2026-05-31,15,Champagnat,Argentina,AR,1443,-11
+2026-05-31,276,Cardiff Met University,Wales,GB-WLS,1442,3
+2026-05-31,249,Bulls,South Africa,ZA,1438,7
+2026-05-31,275,Brecon,Wales,GB-WLS,1438,-8
+2026-05-31,98,Bath,England,GB-ENG,1437,-8
+2026-05-31,559,Stade Rochelais,France,FR,1436,6
+2026-05-31,107,Saracens,England,GB-ENG,1435,5
+2026-05-31,201,Jiki Gori,Georgia,GE,1435,2
+2026-05-31,13,Atl. Del Rosario,Argentina,AR,1434,1
+2026-05-31,202,Locomotive Tbilisi,Georgia,GE,1433,-3
+2026-05-31,751,Black Rams,Japan,JP,1432,-6
+2026-05-31,288,Cornish Pirates,England,GB-ENG,1431,-1
+2026-05-31,10,Regatas Bella Vista,Argentina,AR,1429,-9
+2026-05-31,498,RC Toulonnais,France,FR,1428,-7
+2026-05-31,286,Bedford Blues,England,GB-ENG,1426,-1
+2026-05-31,14,La Plata,Argentina,AR,1425,-4
+2026-05-31,113,Newcastle Red Bulls,England,GB-ENG,1422,-4
+2026-05-31,561,Montpellier,France,FR,1422,8
+2026-05-31,714,Provence Rugby,France,FR,1418,8
+2026-05-31,27,Western Force,Australia,AU,1417,6
+2026-05-31,239,Slava Moscow,Russia,RU,1416,-8
+2026-05-31,240,VVA-Podmoskovye,Russia,RU,1415,-6
+2026-05-31,467,Munster,,,1415,-8
+2026-05-31,574,Vannes,France,FR,1415,1
+2026-05-31,290,Doncaster,England,GB-ENG,1414,3
+2026-05-31,585,Narbonne,France,FR,1412,4
+2026-05-31,591,Valence Romans,France,FR,1408,-4
+2026-05-31,513,Sao Miguel,Portugal,PT,1407,-6
+2026-05-31,712,Colomiers,France,FR,1407,1
+2026-05-31,821,Highlanders,,,1407,-4
+2026-05-31,39,Western Sydney,Australia,AU,1404,3
+2026-05-31,401,Anthem RC,United States of America,US,1404,-9
+2026-05-31,842,Reds,,,1404,2
+2026-05-31,273,Bargoed,Wales,GB-WLS,1402,-2
+2026-05-31,728,Luxemburg,Germany,DE,1402,-6
+2026-05-31,505,AA Coimbra,Portugal,PT,1400,-1
+2026-05-31,562,US Oyonnax,France,FR,1400,3
+2026-05-31,568,Racing 92,France,FR,1400,1
+2026-05-31,593,Massy,France,FR,1398,-3
+2026-05-31,859,Moana Pasifika,,,1395,-5
+2026-05-31,90,Slavia,Czechia,CZ,1394,-4
+2026-05-31,3,Buenos Aires,Argentina,AR,1392,-10
+2026-05-31,110,Bristol,England,GB-ENG,1389,-3
+2026-05-31,35,Southern Districts,Australia,AU,1388,-12
+2026-05-31,101,Gloucester,England,GB-ENG,1388,-2
+2026-05-31,558,Grenoble FC,France,FR,1386,-1
+2026-05-31,622,Universitatea Cluj,Romania,RO,1386,-7
+2026-05-31,469,Ulster,,,1385,-8
+2026-05-31,639,Cobras,South Africa,ZA,1383,-5
+2026-05-31,860,Waratahs,,,1383,-6
+2026-05-31,102,Harlequins,England,GB-ENG,1381,3
+2026-05-31,511,CDUP,Portugal,PT,1379,-2
+2026-05-31,106,Sale Sharks,England,GB-ENG,1377,-7
+2026-05-31,257,Sharks,South Africa,ZA,1375,4
+2026-05-31,87,Dragon,Czechia,CZ,1371,-2
+2026-05-31,167,Clermont,France,FR,1370,-5
+2026-05-31,252,Lions,South Africa,ZA,1368,-8
+2026-05-31,556,Castres Olympique,France,FR,1367,-9
+2026-05-31,713,Nevers,France,FR,1367,-6
+2026-05-31,804,CR La Vila,Spain,ES,1367,-1
+2026-05-31,570,Mont-de-Marsan,France,FR,1366,-3
+2026-05-31,590,US Dax,France,FR,1366,-5
+2026-05-31,600,Angouleme,France,FR,1366,-1
+2026-05-31,592,Carcassonne,France,FR,1364,-6
+2026-05-31,550,CA Brive,France,FR,1362,3
+2026-05-31,553,Stade Francais Paris,France,FR,1362,6
+2026-05-31,292,Hartpury University,England,GB-ENG,1361,2
+2026-05-31,552,Lyon,France,FR,1359,-3
+2026-05-31,515,Montemor,Portugal,PT,1349,-6
+2026-05-31,38,West Harbour,Australia,AU,1346,-10
+2026-05-31,285,Ampthill,England,GB-ENG,1346,-1
+2026-05-31,546,Aviron Bayonnais,France,FR,1344,-6
+2026-05-31,710,Aurillac,France,FR,1341,-5
+2026-05-31,461,Benetton,,,1338,-9
+2026-05-31,266,Neath,Wales,GB-WLS,1336,-2
+2026-05-31,557,Section Paloise,France,FR,1336,2
+2026-05-31,117,Connacht Eagles,,,1335,6
+2026-05-31,109,Worcester Warriors,England,GB-ENG,1326,7
+2026-05-31,464,Edinburgh Academical,Scotland,GB-SCT,1316,-4
+2026-05-31,114,Cambridge,England,GB-ENG,1312,-5
+2026-05-31,287,Caldy,England,GB-ENG,1308,-6
+2026-05-31,121,Ospreys PS,,,1296,1
+2026-05-31,567,Montauban,France,FR,1296,-7
+2026-05-31,296,Richmond,England,GB-ENG,1289,2
+2026-05-31,554,USA Perpignan,France,FR,1285,-1
+2026-05-31,122,Scarlets PS,,,1240,-7
+2026-05-31,294,London Scottish,England,GB-ENG,1235,-4
+2026-05-31,463,Dragons,,,1120,-4
+2026-05-31,470,Zebre,,,1070,-2
+2026-06-30,764,Wild Knights,Japan,JP,1644,1
+2026-06-30,719,Frankfurt,Germany,DE,1641,1
+2026-06-30,808,Valladolid RAC,Spain,ES,1624,1
+2026-06-30,478,Petrarca Padova,Italy,IT,1583,-3
+2026-06-30,8,Newman,Argentina,AR,1582,5
+2026-06-30,466,Leinster,,,1581,4
+2026-06-30,783,Ogniwo Sopot,Poland,PL,1578,-1
+2026-06-30,89,Ricany,Czechia,CZ,1566,2
+2026-06-30,92,Tatra Smichov,Czechia,CZ,1566,-3
+2026-06-30,784,Orkan Sochaczew,Poland,PL,1563,-1
+2026-06-30,758,Spears Kubota,Japan,JP,1561,-3
+2026-06-30,12,SIC,Argentina,AR,1559,4
+2026-06-30,825,Crusaders,United States of America,US,1556,-2
+2026-06-30,730,Neuenheim,Germany,DE,1545,-2
+2026-06-30,759,Suntory Sungoliath,Japan,JP,1544,-2
+2026-06-30,234,Enisey,Russia,RU,1542,1
+2026-06-30,802,Burgos,Spain,ES,1540,-2
+2026-06-30,641,Pampas XV,South Africa,ZA,1538,7
+2026-06-30,33,Northern S.,Australia,AU,1535,5
+2026-06-30,500,Emilia,Italy,IT,1535,2
+2026-06-30,755,Kobe Steel,Japan,JP,1535,2
+2026-06-30,396,New England Free Jacks,United Kingdom,GB,1528,-6
+2026-06-30,244,Strela,Russia,RU,1525,5
+2026-06-30,37,Warringah,Australia,AU,1518,4
+2026-06-30,642,Penarol,South Africa,ZA,1517,-3
+2026-06-30,6,Hindu,Argentina,AR,1515,-5
+2026-06-30,766,Hurricanes,Japan,JP,1509,6
+2026-06-30,402,Chicago Hounds,United States of America,US,1505,6
+2026-06-30,28,Eastern Suburbs,Australia,AU,1504,5
+2026-06-30,235,Krasny Yar Krasnoyarsk,Russia,RU,1504,-1
+2026-06-30,818,Maori All Blacks,,,1504,2
+2026-06-30,646,Capibaras,South Africa,ZA,1503,-5
+2026-06-30,29,Eastwood,Australia,AU,1502,1
+2026-06-30,785,Pogon Awenta Siedlce,Poland,PL,1502,3
+2026-06-30,36,Sydney Uni,Australia,AU,1497,-3
+2026-06-30,243,Lokomotiv Penza,Russia,RU,1497,-9
+2026-06-30,71,Donau Wien,Austria,AT,1496,-3
+2026-06-30,406,California Legion,United States of America,US,1496,-2
+2026-06-30,88,Praga,Czechia,CZ,1495,2
+2026-06-30,4,CASI,Argentina,AR,1494,-3
+2026-06-30,392,Seattle Seawolves,United States of America,US,1493,1
+2026-06-30,530,Barbarians,,,1491,-6
+2026-06-30,34,Randwick,Australia,AU,1490,2
+2026-06-30,84,Blues,Canada,CA,1490,-4
+2026-06-30,16,Los Matreros,Argentina,AR,1486,-5
+2026-06-30,858,Brumbies,,,1485,-2
+2026-06-30,643,Selknam,South Africa,ZA,1484,1
+2026-06-30,245,Dynamo Moscow,Russia,RU,1475,5
+2026-06-30,105,Northampton Saints,England,GB-ENG,1471,1
+2026-06-30,103,Leicester Tigers,England,GB-ENG,1470,-6
+2026-06-30,5,CUBA,Argentina,AR,1467,-7
+2026-06-30,32,Manly,Australia,AU,1465,-3
+2026-06-30,644,Yacare XV,South Africa,ZA,1461,-2
+2026-06-30,777,AZS AWF Warszawa,Poland,PL,1461,-3
+2026-06-30,548,Bordeaux Begles,France,FR,1460,-4
+2026-06-30,780,Budowlani Lublin,Poland,PL,1459,2
+2026-06-30,779,Budowlani Lodz,Poland,PL,1458,2
+2026-06-30,96,Zlin,Czechia,CZ,1457,-3
+2026-06-30,31,Hunter Wildfires,Australia,AU,1449,-3
+2026-06-30,99,Exeter Chiefs,England,GB-ENG,1448,2
+2026-06-30,468,Stormers,South Africa,ZA,1446,-3
+2026-06-30,93,Vyskov,Czechia,CZ,1444,-3
+2026-06-30,7,Los Tilos,Argentina,AR,1443,-2
+2026-06-30,776,Arka Gdynia,Poland,PL,1442,-4
+2026-06-30,781,Juvenia Krakow,Poland,PL,1442,-3
+2026-06-30,465,Glasgow Warriors,,,1441,-7
+2026-06-30,249,Bulls,South Africa,ZA,1440,2
+2026-06-30,10,Regatas Bella Vista,Argentina,AR,1436,7
+2026-06-30,13,Atl. Del Rosario,Argentina,AR,1436,2
+2026-06-30,98,Bath,England,GB-ENG,1436,-1
+2026-06-30,778,Bialystok,Poland,PL,1436,2
+2026-06-30,15,Champagnat,Argentina,AR,1435,-8
+2026-06-30,559,Stade Rochelais,France,FR,1434,-2
+2026-06-30,107,Saracens,England,GB-ENG,1433,-2
+2026-06-30,498,RC Toulonnais,France,FR,1425,-3
+2026-06-30,561,Montpellier,France,FR,1423,1
+2026-06-30,14,La Plata,Argentina,AR,1422,-3
+2026-06-30,113,Newcastle Red Bulls,England,GB-ENG,1419,-3
+2026-06-30,782,Lechia Gdansk,Poland,PL,1418,-2
+2026-06-30,574,Vannes,France,FR,1417,2
+2026-06-30,239,Slava Moscow,Russia,RU,1414,-2
+2026-06-30,240,VVA-Podmoskovye,Russia,RU,1411,-4
+2026-06-30,714,Provence Rugby,France,FR,1411,-7
+2026-06-30,401,Anthem RC,United States of America,US,1402,-2
+2026-06-30,568,Racing 92,France,FR,1402,2
+2026-06-30,842,Reds,,,1402,-2
+2026-06-30,39,Western Sydney,Australia,AU,1398,-6
+2026-06-30,90,Slavia,Czechia,CZ,1397,3
+2026-06-30,3,Buenos Aires,Argentina,AR,1391,-1
+2026-06-30,101,Gloucester,England,GB-ENG,1390,2
+2026-06-30,110,Bristol,England,GB-ENG,1386,-3
+2026-06-30,102,Harlequins,England,GB-ENG,1383,2
+2026-06-30,35,Southern Districts,Australia,AU,1382,-6
+2026-06-30,639,Cobras,South Africa,ZA,1381,-2
+2026-06-30,106,Sale Sharks,England,GB-ENG,1379,2
+2026-06-30,87,Dragon,Czechia,CZ,1373,2
+2026-06-30,167,Clermont,France,FR,1373,3
+2026-06-30,556,Castres Olympique,France,FR,1369,2
+2026-06-30,553,Stade Francais Paris,France,FR,1360,-2
+2026-06-30,552,Lyon,France,FR,1356,-3
+2026-06-30,546,Aviron Bayonnais,France,FR,1345,1
+2026-06-30,38,West Harbour,Australia,AU,1341,-5
+2026-06-30,557,Section Paloise,France,FR,1335,-1
+2026-06-30,567,Montauban,France,FR,1294,-2
+2026-06-30,554,USA Perpignan,France,FR,1286,1
+2026-07-31,8,Newman,Argentina,AR,1586,4
+2026-07-31,12,SIC,Argentina,AR,1555,-4
+2026-07-31,234,Enisey,Russia,RU,1538,-4
+2026-07-31,244,Strela,Russia,RU,1527,2
+2026-07-31,33,Northern S.,Australia,AU,1526,-9
+2026-07-31,37,Warringah,Australia,AU,1522,4
+2026-07-31,28,Eastern Suburbs,Australia,AU,1513,9
+2026-07-31,1,Alumni,Argentina,AR,1512,6
+2026-07-31,2,Belgrano,Argentina,AR,1511,-3
+2026-07-31,6,Hindu,Argentina,AR,1511,-4
+2026-07-31,705,Tasman,New Zealand,NZ,1507,1
+2026-07-31,36,Sydney Uni,Australia,AU,1503,6
+2026-07-31,4,CASI,Argentina,AR,1499,5
+2026-07-31,29,Eastwood,Australia,AU,1497,-5
+2026-07-31,243,Lokomotiv Penza,Russia,RU,1495,-2
+2026-07-31,34,Randwick,Australia,AU,1492,2
+2026-07-31,16,Los Matreros,Argentina,AR,1482,-4
+2026-07-31,245,Dynamo Moscow,Russia,RU,1478,3
+2026-07-31,30,Gordon,Australia,AU,1469,6
+2026-07-31,706,Waikato,New Zealand,NZ,1468,2
+2026-07-31,5,CUBA,Argentina,AR,1463,-4
+2026-07-31,32,Manly,Australia,AU,1463,-2
+2026-07-31,697,Bay of Plenty,New Zealand,NZ,1451,-2
+2026-07-31,7,Los Tilos,Argentina,AR,1449,6
+2026-07-31,248,Boland Cavaliers,South Africa,ZA,1446,8
+2026-07-31,468,Stormers,South Africa,ZA,1444,-2
+2026-07-31,31,Hunter Wildfires,Australia,AU,1439,-10
+2026-07-31,10,Regatas Bella Vista,Argentina,AR,1438,2
+2026-07-31,249,Bulls,South Africa,ZA,1432,-8
+2026-07-31,13,Atl. Del Rosario,Argentina,AR,1428,-8
+2026-07-31,15,Champagnat,Argentina,AR,1427,-8
+2026-07-31,14,La Plata,Argentina,AR,1420,-2
+2026-07-31,520,Griquas,South Africa,ZA,1414,3
+2026-07-31,240,VVA-Podmoskovye,Russia,RU,1413,2
+2026-07-31,239,Slava Moscow,Russia,RU,1411,-3
+2026-07-31,702,North Harbour,New Zealand,NZ,1410,-2
+2026-07-31,39,Western Sydney,Australia,AU,1392,-6
+2026-07-31,3,Buenos Aires,Argentina,AR,1389,-2
+2026-07-31,522,Pumas,South Africa,ZA,1379,-12
+2026-07-31,35,Southern Districts,Australia,AU,1373,-9
+2026-07-31,250,Cheetahs,South Africa,ZA,1367,4
+2026-07-31,252,Lions,South Africa,ZA,1367,-1
+2026-07-31,38,West Harbour,Australia,AU,1343,2
+2026-08-31,373,Ayr,Scotland,GB-SCT,1608,1
+2026-08-31,8,Newman,Argentina,AR,1591,5
+2026-08-31,564,CSM Baia Mare,Romania,RO,1579,3
+2026-08-31,783,Ogniwo Sopot,Poland,PL,1579,1
+2026-08-31,784,Orkan Sochaczew,Poland,PL,1566,3
+2026-08-31,164,Bordeaux Begles 7s,France,FR,1561,10
+2026-08-31,698,Canterbury,New Zealand,NZ,1556,-3
+2026-08-31,12,SIC,Argentina,AR,1551,-4
+2026-08-31,375,Currie,Scotland,GB-SCT,1546,1
+2026-08-31,234,Enisey,Russia,RU,1544,6
+2026-08-31,168,French Barbarians 7s,France,FR,1531,-5
+2026-08-31,33,Northern S.,Australia,AU,1525,-1
+2026-08-31,244,Strela,Russia,RU,1524,-3
+2026-08-31,480,SCM Timisoara,Romania,RO,1524,4
+2026-08-31,175,Section Paloise 7s,France,FR,1523,1
+2026-08-31,37,Warringah,Australia,AU,1521,-1
+2026-08-31,621,Steaua Bucuresti,Romania,RO,1521,-3
+2026-08-31,28,Eastern Suburbs,Australia,AU,1517,4
+2026-08-31,1,Alumni,Argentina,AR,1515,3
+2026-08-31,383,Watsonians,Scotland,GB-SCT,1515,-2
+2026-08-31,619,Dinamo Bucuresti,Romania,RO,1513,-5
+2026-08-31,6,Hindu,Argentina,AR,1510,-1
+2026-08-31,2,Belgrano,Argentina,AR,1508,-3
+2026-08-31,36,Sydney Uni,Australia,AU,1506,3
+2026-08-31,180,Vannes 7s,France,FR,1504,10
+2026-08-31,705,Tasman,New Zealand,NZ,1504,-3
+2026-08-31,785,Pogon Awenta Siedlce,Poland,PL,1504,2
+2026-08-31,381,Melrose,Scotland,GB-SCT,1503,2
+2026-08-31,378,Heriots,Scotland,GB-SCT,1502,2
+2026-08-31,4,CASI,Argentina,AR,1501,2
+2026-08-31,235,Krasny Yar Krasnoyarsk,Russia,RU,1501,-3
+2026-08-31,603,Nissa,France,FR,1498,-4
+2026-08-31,933,Orleans,France,FR,1498,
+2026-08-31,532,Wellington,New Zealand,NZ,1494,-17
+2026-08-31,704,Taranaki,New Zealand,NZ,1493,-5
+2026-08-31,29,Eastwood,Australia,AU,1491,-6
+2026-08-31,34,Randwick,Australia,AU,1491,-1
+2026-08-31,700,Hawke's Bay,New Zealand,NZ,1487,9
+2026-08-31,245,Dynamo Moscow,Russia,RU,1485,7
+2026-08-31,173,Racing 92 7s,France,FR,1483,-2
+2026-08-31,377,Hawick,Scotland,GB-SCT,1481,-2
+2026-08-31,170,Lyon 7s,France,FR,1475,-1
+2026-08-31,16,Los Matreros,Argentina,AR,1472,-10
+2026-08-31,708,Kelso,Scotland,GB-SCT,1472,1
+2026-08-31,579,Albi,France,FR,1471,-2
+2026-08-31,596,Perigourdin,France,FR,1468,-7
+2026-08-31,177,Stade Toulousain 7s,France,FR,1466,3
+2026-08-31,696,Auckland,New Zealand,NZ,1466,-9
+2026-08-31,706,Waikato,New Zealand,NZ,1466,-2
+2026-08-31,226,North Otago,New Zealand,NZ,1463,6
+2026-08-31,779,Budowlani Lodz,Poland,PL,1462,4
+2026-08-31,5,CUBA,Argentina,AR,1461,-2
+2026-08-31,32,Manly,Australia,AU,1461,-2
+2026-08-31,634,Rapid Bucuresti,Romania,RO,1461,2
+2026-08-31,582,Chambery,France,FR,1460,-1
+2026-08-31,7,Los Tilos,Argentina,AR,1458,9
+2026-08-31,780,Budowlani Lublin,Poland,PL,1456,-3
+2026-08-31,697,Bay of Plenty,New Zealand,NZ,1455,4
+2026-08-31,790,Sparta Jarocin,Poland,PL,1455,-5
+2026-08-31,176,Stade Francais Paris 7s,France,FR,1448,-10
+2026-08-31,172,Montpellier 7s,France,FR,1446,-17
+2026-08-31,174,RC Toulonnais 7s,France,FR,1446,-3
+2026-08-31,776,Arka Gdynia,Poland,PL,1444,2
+2026-08-31,781,Juvenia Krakow,Poland,PL,1443,1
+2026-08-31,631,Gura Humorului,Romania,RO,1442,-11
+2026-08-31,10,Regatas Bella Vista,Argentina,AR,1432,-6
+2026-08-31,599,Vienne,France,FR,1432,-1
+2026-08-31,778,Bialystok,Poland,PL,1432,-4
+2026-08-31,468,Stormers,South Africa,ZA,1431,-13
+2026-08-31,31,Hunter Wildfires,Australia,AU,1430,-9
+2026-08-31,520,Griquas,South Africa,ZA,1430,16
+2026-08-31,853,GHA RFC,Scotland,GB-SCT,1428,-3
+2026-08-31,248,Boland Cavaliers,South Africa,ZA,1425,-21
+2026-08-31,13,Atl. Del Rosario,Argentina,AR,1422,-6
+2026-08-31,699,Counties Manukau,New Zealand,NZ,1420,-8
+2026-08-31,14,La Plata,Argentina,AR,1419,-1
+2026-08-31,15,Champagnat,Argentina,AR,1418,-9
+2026-08-31,179,USA Perpignan 7s,France,FR,1417,-13
+2026-08-31,702,North Harbour,New Zealand,NZ,1414,4
+2026-08-31,169,La Rochelle 7s,France,FR,1413,-6
+2026-08-31,782,Lechia Gdansk,Poland,PL,1413,-5
+2026-08-31,714,Provence Rugby,France,FR,1412,1
+2026-08-31,595,Ol. Marcquois,France,FR,1411,-6
+2026-08-31,163,Aviron Bayonnais 7s,France,FR,1410,-5
+2026-08-31,585,Narbonne,France,FR,1409,-3
+2026-08-31,581,Bressane,France,FR,1407,-5
+2026-08-31,240,VVA-Podmoskovye,Russia,RU,1405,-8
+2026-08-31,591,Valence Romans,France,FR,1405,-3
+2026-08-31,239,Slava Moscow,Russia,RU,1404,-7
+2026-08-31,712,Colomiers,France,FR,1404,-3
+2026-08-31,562,US Oyonnax,France,FR,1402,2
+2026-08-31,593,Massy,France,FR,1402,4
+2026-08-31,249,Bulls,South Africa,ZA,1399,-33
+2026-08-31,588,Suresnes,France,FR,1398,5
+2026-08-31,39,Western Sydney,Australia,AU,1395,3
+2026-08-31,522,Pumas,South Africa,ZA,1393,14
+2026-08-31,703,Northland,New Zealand,NZ,1392,10
+2026-08-31,558,Grenoble FC,France,FR,1388,2
+2026-08-31,167,Clermont,France,FR,1387,14
+2026-08-31,376,Glasgow Hawks,Scotland,GB-SCT,1379,-2
+2026-08-31,250,Cheetahs,South Africa,ZA,1378,11
+2026-08-31,257,Sharks,South Africa,ZA,1378,3
+2026-08-31,166,Castres Olympique 7s,France,FR,1376,-13
+2026-08-31,35,Southern Districts,Australia,AU,1372,-1
+2026-08-31,597,Rouen Normandie,France,FR,1372,1
+2026-08-31,592,Carcassonne,France,FR,1370,6
+2026-08-31,590,US Dax,France,FR,1368,2
+2026-08-31,600,Angouleme,France,FR,1368,2
+2026-08-31,550,CA Brive,France,FR,1364,2
+2026-08-31,713,Nevers,France,FR,1363,-4
+2026-08-31,701,Manawatu,New Zealand,NZ,1362,-3
+2026-08-31,252,Lions,South Africa,ZA,1361,-6
+2026-08-31,711,Beziers,France,FR,1358,-3
+2026-08-31,38,West Harbour,Australia,AU,1342,-1
+2026-08-31,710,Aurillac,France,FR,1339,-2
+2026-08-31,547,Biarritz Olympique,France,FR,1331,3
+2026-08-31,531,Southland,New Zealand,NZ,1327,-4
+2026-08-31,464,Edinburgh Academical,Scotland,GB-SCT,1315,-1
+2026-08-31,567,Montauban,France,FR,1297,3
+2026-08-31,545,Agen,France,FR,1290,-2
+2026-09-30,719,Frankfurt,Germany,DE,1643,2
+2026-09-30,808,Valladolid RAC,Spain,ES,1625,1
+2026-09-30,8,Newman,Argentina,AR,1593,2
+2026-09-30,723,Hannover 78,Germany,DE,1588,-3
+2026-09-30,479,Rovigo,Italy,IT,1586,3
+2026-09-30,478,Petrarca Padova,Italy,IT,1577,-6
+2026-09-30,291,Ealing Trailfinders,England,GB-ENG,1576,2
+2026-09-30,564,CSM Baia Mare,Romania,RO,1574,-5
+2026-09-30,783,Ogniwo Sopot,Poland,PL,1574,-5
+2026-09-30,466,Leinster,,,1573,-8
+2026-09-30,784,Orkan Sochaczew,Poland,PL,1570,4
+2026-09-30,265,Merthyr,Wales,GB-WLS,1564,4
+2026-09-30,698,Canterbury,New Zealand,NZ,1562,6
+2026-09-30,12,SIC,Argentina,AR,1555,4
+2026-09-30,188,Batumi,Georgia,GE,1551,-4
+2026-09-30,375,Currie,Scotland,GB-SCT,1551,5
+2026-09-30,207,Clontarf,Iran,IR,1548,2
+2026-09-30,730,Neuenheim,Germany,DE,1548,3
+2026-09-30,234,Enisey,Russia,RU,1546,2
+2026-09-30,802,Burgos,Spain,ES,1542,2
+2026-09-30,500,Emilia,Italy,IT,1539,4
+2026-09-30,184,AIA Kutaisi,Georgia,GE,1538,-4
+2026-09-30,722,Handschuhsheim,Germany,DE,1536,-5
+2026-09-30,799,Alcobendas,Spain,ES,1528,1
+2026-09-30,244,Strela,Russia,RU,1527,3
+2026-09-30,269,Pontypridd,Wales,GB-WLS,1526,6
+2026-09-30,572,El Salvador,Spain,ES,1523,-3
+2026-09-30,621,Steaua Bucuresti,Romania,RO,1523,2
+2026-09-30,480,SCM Timisoara,Romania,RO,1521,-3
+2026-09-30,28,Eastern Suburbs,Australia,AU,1519,2
+2026-09-30,208,Cork Con,Iran,IR,1519,-3
+2026-09-30,37,Warringah,Australia,AU,1518,-3
+2026-09-30,1,Alumni,Argentina,AR,1514,-1
+2026-09-30,6,Hindu,Argentina,AR,1514,4
+2026-09-30,212,Terenure College,Iran,IR,1513,3
+2026-09-30,619,Dinamo Bucuresti,Romania,RO,1512,-1
+2026-09-30,383,Watsonians,Scotland,GB-SCT,1511,-4
+2026-09-30,193,Lelo Tbilisi,Georgia,GE,1507,-4
+2026-09-30,4,CASI,Argentina,AR,1505,4
+2026-09-30,211,Lansdowne,Iran,IR,1505,-3
+2026-09-30,381,Melrose,Scotland,GB-SCT,1505,2
+2026-09-30,785,Pogon Awenta Siedlce,Poland,PL,1505,1
+2026-09-30,378,Heriots,Scotland,GB-SCT,1504,2
+2026-09-30,185,Ares Kutaisi,Georgia,GE,1503,2
+2026-09-30,746,Parabiago,Italy,IT,1503,5
+2026-09-30,935,St Mary's College,Ireland,IE,1503,
+2026-09-30,2,Belgrano,Argentina,AR,1502,-6
+2026-09-30,934,OLD Belvedere,Ireland,IE,1502,
+2026-09-30,705,Tasman,New Zealand,NZ,1501,-3
+2026-09-30,235,Krasny Yar Krasnoyarsk,Russia,RU,1500,-1
+2026-09-30,814,Liceo Frances,Spain,ES,1500,2
+2026-09-30,218,Old Wesley,Iran,IR,1497,-2
+2026-09-30,704,Taranaki,New Zealand,NZ,1495,2
+2026-09-30,720,Germania List,Germany,DE,1494,3
+2026-09-30,471,Blackheath,England,GB-ENG,1493,-8
+2026-09-30,933,Orleans,France,FR,1492,-6
+2026-09-30,243,Lokomotiv Penza,Russia,RU,1491,-4
+2026-09-30,603,Nissa,France,FR,1489,-9
+2026-09-30,245,Dynamo Moscow,Russia,RU,1487,2
+2026-09-30,191,Kharebi Rustavi,Georgia,GE,1486,-3
+2026-09-30,199,Tsikara,Georgia,GE,1484,3
+2026-09-30,717,Berliner,Germany,DE,1484,-6
+2026-09-30,532,Wellington,New Zealand,NZ,1483,-11
+2026-09-30,745,AN Francescato,Italy,IT,1480,2
+2026-09-30,700,Hawke's Bay,New Zealand,NZ,1479,-8
+2026-09-30,215,Young Munster,Iran,IR,1478,-3
+2026-09-30,204,Vepkhvebi,Georgia,GE,1477,3
+2026-09-30,377,Hawick,Scotland,GB-SCT,1477,-4
+2026-09-30,579,Albi,France,FR,1475,4
+2026-09-30,213,UCD,Iran,IR,1473,2
+2026-09-30,16,Los Matreros,Argentina,AR,1470,-2
+2026-09-30,708,Kelso,Scotland,GB-SCT,1470,-2
+2026-09-30,807,UE Santboiana,Spain,ES,1469,2
+2026-09-30,696,Auckland,New Zealand,NZ,1465,-1
+2026-09-30,192,Khvamli Tbilisi,Georgia,GE,1464,3
+2026-09-30,206,Ballynahinch,Iran,IR,1464,-3
+2026-09-30,706,Waikato,New Zealand,NZ,1464,-2
+2026-09-30,724,Heidelberger,Germany,DE,1464,-2
+2026-09-30,779,Budowlani Lodz,Poland,PL,1464,2
+2026-09-30,582,Chambery,France,FR,1463,3
+2026-09-30,226,North Otago,New Zealand,NZ,1462,-1
+2026-09-30,105,Northampton Saints,England,GB-ENG,1461,-10
+2026-09-30,528,Bedwas,Wales,GB-WLS,1461,-6
+2026-09-30,800,AMPO Ordizia,Spain,ES,1461,-2
+2026-09-30,514,Stade Toulousain,France,FR,1460,3
+2026-09-30,343,Viadana,Italy,IT,1458,-5
+2026-09-30,280,Newbridge,Wales,GB-WLS,1457,1
+2026-09-30,7,Los Tilos,Argentina,AR,1456,-2
+2026-09-30,729,Munchen,Germany,DE,1456,2
+2026-09-30,5,CUBA,Argentina,AR,1455,-6
+2026-09-30,274,Bonymaen,Wales,GB-WLS,1455,-8
+2026-09-30,278,Llangennech,Wales,GB-WLS,1455,-6
+2026-09-30,279,Narberth RFC,Wales,GB-WLS,1455,4
+2026-09-30,284,Llanelli Wanderers,Wales,GB-WLS,1455,-12
+2026-09-30,548,Bordeaux Begles,France,FR,1455,-5
+2026-09-30,103,Leicester Tigers,England,GB-ENG,1454,-16
+2026-09-30,780,Budowlani Lublin,Poland,PL,1450,-6
+2026-09-30,282,Ystrad Rhondda,Wales,GB-WLS,1449,-3
+2026-09-30,803,Complutense Cisneros,Spain,ES,1449,-2
+2026-09-30,697,Bay of Plenty,New Zealand,NZ,1448,-7
+2026-09-30,99,Exeter Chiefs,England,GB-ENG,1447,-1
+2026-09-30,289,Coventry R.F.C,England,GB-ENG,1447,-1
+2026-09-30,781,Juvenia Krakow,Poland,PL,1447,4
+2026-09-30,465,Glasgow Warriors,,,1446,5
+2026-09-30,776,Arka Gdynia,Poland,PL,1442,-2
+2026-09-30,107,Saracens,England,GB-ENG,1440,7
+2026-09-30,631,Gura Humorului,Romania,RO,1440,-2
+2026-09-30,504,Biella,Italy,IT,1439,-7
+2026-09-30,502,Torino,Italy,IT,1436,-4
+2026-09-30,520,Griquas,South Africa,ZA,1436,6
+2026-09-30,468,Stormers,South Africa,ZA,1435,4
+2026-09-30,813,Pozuelo,Spain,ES,1434,-2
+2026-09-30,98,Bath,England,GB-ENG,1432,-4
+2026-09-30,201,Jiki Gori,Georgia,GE,1432,-3
+2026-09-30,559,Stade Rochelais,France,FR,1432,-2
+2026-09-30,778,Bialystok,Poland,PL,1429,-3
+2026-09-30,853,GHA RFC,Scotland,GB-SCT,1429,1
+2026-09-30,10,Regatas Bella Vista,Argentina,AR,1427,-5
+2026-09-30,333,Fiamme Oro,Italy,IT,1427,5
+2026-09-30,113,Newcastle Red Bulls,England,GB-ENG,1423,4
+2026-09-30,599,Vienne,France,FR,1422,-10
+2026-09-30,286,Bedford Blues,England,GB-ENG,1420,-6
+2026-09-30,561,Montpellier,France,FR,1420,-3
+2026-09-30,702,North Harbour,New Zealand,NZ,1419,5
+2026-09-30,714,Provence Rugby,France,FR,1419,7
+2026-09-30,498,RC Toulonnais,France,FR,1418,-7
+2026-09-30,699,Counties Manukau,New Zealand,NZ,1418,-2
+2026-09-30,186,Armia Tbilisi,Georgia,GE,1415,2
+2026-09-30,15,Champagnat,Argentina,AR,1414,-4
+2026-09-30,290,Doncaster,England,GB-ENG,1413,-1
+2026-09-30,503,Vicenza,Italy,IT,1413,4
+2026-09-30,782,Lechia Gdansk,Poland,PL,1410,-3
+2026-09-30,467,Munster,,,1409,-6
+2026-09-30,585,Narbonne,France,FR,1408,-1
+2026-09-30,273,Bargoed,Wales,GB-WLS,1407,5
+2026-09-30,562,US Oyonnax,France,FR,1407,5
+2026-09-30,574,Vannes,France,FR,1406,-11
+2026-09-30,593,Massy,France,FR,1406,4
+2026-09-30,595,Ol. Marcquois,France,FR,1405,-6
+2026-09-30,581,Bressane,France,FR,1404,-3
+2026-09-30,240,VVA-Podmoskovye,Russia,RU,1403,-2
+2026-09-30,586,Rennes,France,FR,1403,-9
+2026-09-30,239,Slava Moscow,Russia,RU,1400,-4
+2026-09-30,249,Bulls,South Africa,ZA,1400,1
+2026-09-30,728,Luxemburg,Germany,DE,1400,-2
+2026-09-30,591,Valence Romans,France,FR,1398,-7
+2026-09-30,712,Colomiers,France,FR,1397,-7
+2026-09-30,568,Racing 92,France,FR,1396,-6
+2026-09-30,522,Pumas,South Africa,ZA,1394,1
+2026-09-30,101,Gloucester,England,GB-ENG,1392,2
+2026-09-30,3,Buenos Aires,Argentina,AR,1390,1
+2026-09-30,102,Harlequins,England,GB-ENG,1390,7
+2026-09-30,110,Bristol,England,GB-ENG,1388,2
+2026-09-30,622,Universitatea Cluj,Romania,RO,1387,1
+2026-09-30,558,Grenoble FC,France,FR,1386,-2
+2026-09-30,167,Clermont,France,FR,1385,-2
+2026-09-30,277,Cross Keys,Wales,GB-WLS,1384,-5
+2026-09-30,257,Sharks,South Africa,ZA,1381,3
+2026-09-30,469,Ulster,,,1378,-7
+2026-09-30,376,Glasgow Hawks,Scotland,GB-SCT,1376,-3
+2026-09-30,106,Sale Sharks,England,GB-ENG,1375,-4
+2026-09-30,597,Rouen Normandie,France,FR,1374,2
+2026-09-30,550,CA Brive,France,FR,1373,9
+2026-09-30,250,Cheetahs,South Africa,ZA,1372,-6
+2026-09-30,592,Carcassonne,France,FR,1372,2
+2026-09-30,475,Rotherham,England,GB-ENG,1371,-1
+2026-09-30,701,Manawatu,New Zealand,NZ,1369,7
+2026-09-30,556,Castres Olympique,France,FR,1368,-1
+2026-09-30,570,Mont-de-Marsan,France,FR,1368,2
+2026-09-30,600,Angouleme,France,FR,1366,-2
+2026-09-30,804,CR La Vila,Spain,ES,1366,-1
+2026-09-30,252,Lions,South Africa,ZA,1364,3
+2026-09-30,552,Lyon,France,FR,1360,4
+2026-09-30,553,Stade Francais Paris,France,FR,1359,-1
+2026-09-30,711,Beziers,France,FR,1357,-1
+2026-09-30,713,Nevers,France,FR,1353,-10
+2026-09-30,285,Ampthill,England,GB-ENG,1349,3
+2026-09-30,546,Aviron Bayonnais,France,FR,1349,4
+2026-09-30,571,CS Bourgoin-Jallieu,France,FR,1343,1
+2026-09-30,557,Section Paloise,France,FR,1340,5
+2026-09-30,266,Neath,Wales,GB-WLS,1339,3
+2026-09-30,547,Biarritz Olympique,France,FR,1336,5
+2026-09-30,335,Mogliano,Italy,IT,1335,-5
+2026-09-30,461,Benetton,,,1334,-4
+2026-09-30,710,Aurillac,France,FR,1334,-5
+2026-09-30,501,Rugby Lyons,Italy,IT,1333,-3
+2026-09-30,109,Worcester Warriors,England,GB-ENG,1330,4
+2026-09-30,117,Connacht Eagles,,,1330,-5
+2026-09-30,531,Southland,New Zealand,NZ,1326,-1
+2026-09-30,287,Caldy,England,GB-ENG,1309,1
+2026-09-30,462,Cardiff Rugby,,,1309,4
+2026-09-30,295,Nottingham,England,GB-ENG,1295,1
+2026-09-30,121,Ospreys PS,,,1292,-4
+2026-09-30,554,USA Perpignan,France,FR,1287,1
+2026-09-30,545,Agen,France,FR,1286,-4
+2026-09-30,296,Richmond,England,GB-ENG,1285,-4
+2026-09-30,122,Scarlets PS,,,1234,-6
+2026-09-30,463,Dragons,,,1123,3
+2026-09-30,470,Zebre,,,1068,-2
+2026-10-31,719,Frankfurt,Germany,DE,1646,3
+2026-10-31,808,Valladolid RAC,Spain,ES,1623,-2
+2026-10-31,373,Ayr,Scotland,GB-SCT,1613,5
+2026-10-31,479,Rovigo,Italy,IT,1597,11
+2026-10-31,8,Newman,Argentina,AR,1595,2
+2026-10-31,507,Belenenses,Portugal,PT,1594,-4
+2026-10-31,723,Hannover 78,Germany,DE,1590,2
+2026-10-31,291,Ealing Trailfinders,England,GB-ENG,1577,1
+2026-10-31,265,Merthyr,Wales,GB-WLS,1571,7
+2026-10-31,509,Cascais,Portugal,PT,1570,3
+2026-10-31,512,Direito,Portugal,PT,1568,-3
+2026-10-31,698,Canterbury,New Zealand,NZ,1566,4
+2026-10-31,783,Ogniwo Sopot,Poland,PL,1565,-9
+2026-10-31,478,Petrarca Padova,Italy,IT,1564,-13
+2026-10-31,188,Batumi,Georgia,GE,1556,5
+2026-10-31,12,SIC,Argentina,AR,1554,-1
+2026-10-31,506,Agronomia,Portugal,PT,1554,-3
+2026-10-31,234,Enisey,Russia,RU,1547,1
+2026-10-31,375,Currie,Scotland,GB-SCT,1546,-5
+2026-10-31,500,Emilia,Italy,IT,1545,6
+2026-10-31,802,Burgos,Spain,ES,1545,3
+2026-10-31,207,Clontarf,Iran,IR,1544,-4
+2026-10-31,184,AIA Kutaisi,Georgia,GE,1536,-2
+2026-10-31,722,Handschuhsheim,Germany,DE,1533,-3
+2026-10-31,572,El Salvador,Spain,ES,1529,6
+2026-10-31,244,Strela,Russia,RU,1524,-3
+2026-10-31,283,Beddau,Wales,GB-WLS,1523,-4
+2026-10-31,799,Alcobendas,Spain,ES,1522,-6
+2026-10-31,6,Hindu,Argentina,AR,1520,6
+2026-10-31,212,Terenure College,Iran,IR,1516,3
+2026-10-31,1,Alumni,Argentina,AR,1512,-2
+2026-10-31,208,Cork Con,Iran,IR,1512,-7
+2026-10-31,193,Lelo Tbilisi,Georgia,GE,1511,4
+2026-10-31,383,Watsonians,Scotland,GB-SCT,1510,-1
+2026-10-31,378,Heriots,Scotland,GB-SCT,1506,2
+2026-10-31,785,Pogon Awenta Siedlce,Poland,PL,1506,1
+2026-10-31,934,OLD Belvedere,Ireland,IE,1506,4
+2026-10-31,516,Tecnico,Portugal,PT,1505,2
+2026-10-31,2,Belgrano,Argentina,AR,1503,1
+2026-10-31,211,Lansdowne,Iran,IR,1503,-2
+2026-10-31,381,Melrose,Scotland,GB-SCT,1503,-2
+2026-10-31,935,St Mary's College,Ireland,IE,1502,-1
+2026-10-31,185,Ares Kutaisi,Georgia,GE,1501,-2
+2026-10-31,302,Lusitanos,,,1500,7
+2026-10-31,705,Tasman,New Zealand,NZ,1500,-1
+2026-10-31,235,Krasny Yar Krasnoyarsk,Russia,RU,1497,-3
+2026-10-31,704,Taranaki,New Zealand,NZ,1497,2
+2026-10-31,218,Old Wesley,Iran,IR,1496,-1
+2026-10-31,814,Liceo Frances,Spain,ES,1496,-4
+2026-10-31,720,Germania List,Germany,DE,1495,1
+2026-10-31,243,Lokomotiv Penza,Russia,RU,1493,2
+2026-10-31,298,Black Lion,,,1493,-9
+2026-10-31,245,Dynamo Moscow,Russia,RU,1489,2
+2026-10-31,933,Orleans,France,FR,1489,-3
+2026-10-31,746,Parabiago,Italy,IT,1485,-18
+2026-10-31,471,Blackheath,England,GB-ENG,1484,-9
+2026-10-31,603,Nissa,France,FR,1483,-6
+2026-10-31,508,Benfica,Portugal,PT,1481,3
+2026-10-31,532,Wellington,New Zealand,NZ,1481,-2
+2026-10-31,717,Berliner,Germany,DE,1481,-3
+2026-10-31,199,Tsikara,Georgia,GE,1479,-5
+2026-10-31,377,Hawick,Scotland,GB-SCT,1478,1
+2026-10-31,191,Kharebi Rustavi,Georgia,GE,1477,-9
+2026-10-31,510,CDUL,Portugal,PT,1477,1
+2026-10-31,700,Hawke's Bay,New Zealand,NZ,1476,-3
+2026-10-31,745,AN Francescato,Italy,IT,1474,-6
+2026-10-31,779,Budowlani Lodz,Poland,PL,1474,10
+2026-10-31,579,Albi,France,FR,1472,-3
+2026-10-31,708,Kelso,Scotland,GB-SCT,1471,1
+2026-10-31,303,Romanian Wolves,,,1470,3
+2026-10-31,582,Chambery,France,FR,1470,7
+2026-10-31,800,AMPO Ordizia,Spain,ES,1469,8
+2026-10-31,724,Heidelberger,Germany,DE,1468,4
+2026-10-31,514,Stade Toulousain,France,FR,1467,7
+2026-10-31,16,Los Matreros,Argentina,AR,1466,-4
+2026-10-31,596,Perigourdin,France,FR,1465,-3
+2026-10-31,807,UE Santboiana,Spain,ES,1465,-4
+2026-10-31,280,Newbridge,Wales,GB-WLS,1463,6
+2026-10-31,696,Auckland,New Zealand,NZ,1462,-3
+2026-10-31,226,North Otago,New Zealand,NZ,1461,-1
+2026-10-31,105,Northampton Saints,England,GB-ENG,1460,-1
+2026-10-31,206,Ballynahinch,Iran,IR,1460,-4
+2026-10-31,548,Bordeaux Begles,France,FR,1460,5
+2026-10-31,343,Viadana,Italy,IT,1459,1
+2026-10-31,706,Waikato,New Zealand,NZ,1459,-5
+2026-10-31,5,CUBA,Argentina,AR,1456,1
+2026-10-31,465,Glasgow Warriors,,,1455,9
+2026-10-31,528,Bedwas,Wales,GB-WLS,1455,-6
+2026-10-31,7,Los Tilos,Argentina,AR,1453,-3
+2026-10-31,289,Coventry R.F.C,England,GB-ENG,1453,6
+2026-10-31,301,Delta,,,1453,4
+2026-10-31,472,Chinnor,England,GB-ENG,1450,1
+2026-10-31,697,Bay of Plenty,New Zealand,NZ,1450,2
+2026-10-31,284,Llanelli Wanderers,Wales,GB-WLS,1449,-6
+2026-10-31,729,Munchen,Germany,DE,1449,-7
+2026-10-31,781,Juvenia Krakow,Poland,PL,1448,1
+2026-10-31,803,Complutense Cisneros,Spain,ES,1448,-1
+2026-10-31,278,Llangennech,Wales,GB-WLS,1447,-8
+2026-10-31,279,Narberth RFC,Wales,GB-WLS,1447,-8
+2026-10-31,274,Bonymaen,Wales,GB-WLS,1446,-9
+2026-10-31,780,Budowlani Lublin,Poland,PL,1444,-6
+2026-10-31,790,Sparta Jarocin,Poland,PL,1444,-11
+2026-10-31,282,Ystrad Rhondda,Wales,GB-WLS,1443,-6
+2026-10-31,468,Stormers,South Africa,ZA,1439,4
+2026-10-31,99,Exeter Chiefs,England,GB-ENG,1435,-12
+2026-10-31,288,Cornish Pirates,England,GB-ENG,1433,2
+2026-10-31,504,Biella,Italy,IT,1433,-6
+2026-10-31,559,Stade Rochelais,France,FR,1433,1
+2026-10-31,305,Bohemia Rugby Warriors,,,1432,-12
+2026-10-31,107,Saracens,England,GB-ENG,1431,-9
+2026-10-31,201,Jiki Gori,Georgia,GE,1430,-2
+2026-10-31,853,GHA RFC,Scotland,GB-SCT,1430,1
+2026-10-31,333,Fiamme Oro,Italy,IT,1429,2
+2026-10-31,299,Brussels Devils,,,1427,-11
+2026-10-31,813,Pozuelo,Spain,ES,1427,-7
+2026-10-31,561,Montpellier,France,FR,1426,6
+2026-10-31,498,RC Toulonnais,France,FR,1425,7
+2026-10-31,714,Provence Rugby,France,FR,1425,6
+2026-10-31,503,Vicenza,Italy,IT,1424,11
+2026-10-31,10,Regatas Bella Vista,Argentina,AR,1423,-4
+2026-10-31,98,Bath,England,GB-ENG,1423,-9
+2026-10-31,286,Bedford Blues,England,GB-ENG,1422,2
+2026-10-31,502,Torino,Italy,IT,1421,-15
+2026-10-31,13,Atl. Del Rosario,Argentina,AR,1420,-2
+2026-10-31,699,Counties Manukau,New Zealand,NZ,1420,2
+2026-10-31,14,La Plata,Argentina,AR,1417,-2
+2026-10-31,273,Bargoed,Wales,GB-WLS,1417,10
+2026-10-31,186,Armia Tbilisi,Georgia,GE,1416,1
+2026-10-31,599,Vienne,France,FR,1416,-6
+2026-10-31,593,Massy,France,FR,1415,9
+2026-10-31,702,North Harbour,New Zealand,NZ,1414,-5
+2026-10-31,113,Newcastle Red Bulls,England,GB-ENG,1411,-12
+2026-10-31,562,US Oyonnax,France,FR,1411,4
+2026-10-31,782,Lechia Gdansk,Poland,PL,1411,1
+2026-10-31,290,Doncaster,England,GB-ENG,1409,-4
+2026-10-31,15,Champagnat,Argentina,AR,1406,-8
+2026-10-31,249,Bulls,South Africa,ZA,1406,6
+2026-10-31,467,Munster,,,1405,-4
+2026-10-31,513,Sao Miguel,Portugal,PT,1405,-2
+2026-10-31,595,Ol. Marcquois,France,FR,1404,-1
+2026-10-31,505,AA Coimbra,Portugal,PT,1402,2
+2026-10-31,239,Slava Moscow,Russia,RU,1401,1
+2026-10-31,585,Narbonne,France,FR,1401,-7
+2026-10-31,586,Rennes,France,FR,1399,-4
+2026-10-31,240,VVA-Podmoskovye,Russia,RU,1398,-5
+2026-10-31,703,Northland,New Zealand,NZ,1398,6
+2026-10-31,591,Valence Romans,France,FR,1397,-1
+2026-10-31,581,Bressane,France,FR,1395,-9
+2026-10-31,712,Colomiers,France,FR,1395,-2
+2026-10-31,102,Harlequins,England,GB-ENG,1394,4
+2026-10-31,728,Luxemburg,Germany,DE,1394,-6
+2026-10-31,558,Grenoble FC,France,FR,1393,7
+2026-10-31,574,Vannes,France,FR,1393,-13
+2026-10-31,257,Sharks,South Africa,ZA,1392,11
+2026-10-31,588,Suresnes,France,FR,1392,-6
+2026-10-31,3,Buenos Aires,Argentina,AR,1389,-1
+2026-10-31,277,Cross Keys,Wales,GB-WLS,1386,2
+2026-10-31,568,Racing 92,France,FR,1384,-12
+2026-10-31,110,Bristol,England,GB-ENG,1383,-5
+2026-10-31,597,Rouen Normandie,France,FR,1379,5
+2026-10-31,511,CDUP,Portugal,PT,1377,-2
+2026-10-31,167,Clermont,France,FR,1376,-9
+2026-10-31,475,Rotherham,England,GB-ENG,1376,5
+2026-10-31,592,Carcassonne,France,FR,1376,4
+2026-10-31,106,Sale Sharks,England,GB-ENG,1371,-4
+2026-10-31,469,Ulster,,,1370,-8
+2026-10-31,376,Glasgow Hawks,Scotland,GB-SCT,1368,-8
+2026-10-31,250,Cheetahs,South Africa,ZA,1367,-5
+2026-10-31,550,CA Brive,France,FR,1367,-6
+2026-10-31,556,Castres Olympique,France,FR,1367,-1
+2026-10-31,701,Manawatu,New Zealand,NZ,1367,-2
+2026-10-31,804,CR La Vila,Spain,ES,1365,-1
+2026-10-31,570,Mont-de-Marsan,France,FR,1363,-5
+2026-10-31,590,US Dax,France,FR,1363,-5
+2026-10-31,600,Angouleme,France,FR,1363,-3
+2026-10-31,552,Lyon,France,FR,1358,-2
+2026-10-31,553,Stade Francais Paris,France,FR,1354,-5
+2026-10-31,292,Hartpury University,England,GB-ENG,1352,-9
+2026-10-31,252,Lions,South Africa,ZA,1348,-16
+2026-10-31,266,Neath,Wales,GB-WLS,1348,9
+2026-10-31,546,Aviron Bayonnais,France,FR,1348,-1
+2026-10-31,557,Section Paloise,France,FR,1348,8
+2026-10-31,711,Beziers,France,FR,1347,-10
+2026-10-31,335,Mogliano,Italy,IT,1343,8
+2026-10-31,713,Nevers,France,FR,1341,-12
+2026-10-31,109,Worcester Warriors,England,GB-ENG,1340,10
+2026-10-31,710,Aurillac,France,FR,1339,5
+2026-10-31,571,CS Bourgoin-Jallieu,France,FR,1338,-5
+2026-10-31,117,Connacht Eagles,,,1335,5
+2026-10-31,547,Biarritz Olympique,France,FR,1333,-3
+2026-10-31,501,Rugby Lyons,Italy,IT,1326,-7
+2026-10-31,531,Southland,New Zealand,NZ,1323,-3
+2026-10-31,461,Benetton,,,1317,-17
+2026-10-31,464,Edinburgh Academical,Scotland,GB-SCT,1310,-5
+2026-10-31,462,Cardiff Rugby,,,1305,-4
+2026-10-31,567,Montauban,France,FR,1303,6
+2026-10-31,287,Caldy,England,GB-ENG,1299,-10
+2026-10-31,121,Ospreys PS,,,1295,3
+2026-10-31,545,Agen,France,FR,1292,6
+2026-10-31,295,Nottingham,England,GB-ENG,1288,-7
+2026-10-31,296,Richmond,England,GB-ENG,1280,-5
+2026-10-31,554,USA Perpignan,France,FR,1278,-9
+2026-10-31,122,Scarlets PS,,,1233,-1
+2026-10-31,463,Dragons,,,1130,7
+2026-10-31,470,Zebre,,,1055,-13
+2026-11-30,719,Frankfurt,Germany,DE,1649,3
+2026-11-30,808,Valladolid RAC,Spain,ES,1627,4
+2026-11-30,373,Ayr,Scotland,GB-SCT,1615,2
+2026-11-30,8,Newman,Argentina,AR,1597,2
+2026-11-30,479,Rovigo,Italy,IT,1595,-2
+2026-11-30,507,Belenenses,Portugal,PT,1591,-3
+2026-11-30,723,Hannover 78,Germany,DE,1591,1
+2026-11-30,291,Ealing Trailfinders,England,GB-ENG,1580,3
+2026-11-30,265,Merthyr,Wales,GB-WLS,1572,1
+2026-11-30,509,Cascais,Portugal,PT,1572,2
+2026-11-30,784,Orkan Sochaczew,Poland,PL,1572,2
+2026-11-30,512,Direito,Portugal,PT,1571,3
+2026-11-30,783,Ogniwo Sopot,Poland,PL,1567,2
+2026-11-30,478,Petrarca Padova,Italy,IT,1563,-1
+2026-11-30,506,Agronomia,Portugal,PT,1555,1
+2026-11-30,188,Batumi,Georgia,GE,1554,-2
+2026-11-30,500,Emilia,Italy,IT,1550,5
+2026-11-30,730,Neuenheim,Germany,DE,1550,2
+2026-11-30,375,Currie,Scotland,GB-SCT,1547,1
+2026-11-30,802,Burgos,Spain,ES,1547,2
+2026-11-30,269,Pontypridd,Wales,GB-WLS,1528,2
+2026-11-30,572,El Salvador,Spain,ES,1528,-1
+2026-11-30,722,Handschuhsheim,Germany,DE,1527,-6
+2026-11-30,283,Beddau,Wales,GB-WLS,1525,2
+2026-11-30,799,Alcobendas,Spain,ES,1524,2
+2026-11-30,6,Hindu,Argentina,AR,1518,-2
+2026-11-30,212,Terenure College,Iran,IR,1518,2
+2026-11-30,193,Lelo Tbilisi,Georgia,GE,1517,6
+2026-11-30,211,Lansdowne,Iran,IR,1508,5
+2026-11-30,383,Watsonians,Scotland,GB-SCT,1508,-2
+2026-11-30,516,Tecnico,Portugal,PT,1507,2
+2026-11-30,208,Cork Con,Iran,IR,1506,-6
+2026-11-30,935,St Mary's College,Ireland,IE,1506,4
+2026-11-30,381,Melrose,Scotland,GB-SCT,1505,2
+2026-11-30,185,Ares Kutaisi,Georgia,GE,1504,3
+2026-11-30,378,Heriots,Scotland,GB-SCT,1504,-2
+2026-11-30,934,OLD Belvedere,Ireland,IE,1504,-2
+2026-11-30,720,Germania List,Germany,DE,1500,5
+2026-11-30,946,Setubal,Portugal,PT,1495,
+2026-11-30,814,Liceo Frances,Spain,ES,1494,-2
+2026-11-30,746,Parabiago,Italy,IT,1493,8
+2026-11-30,508,Benfica,Portugal,PT,1483,2
+2026-11-30,717,Berliner,Germany,DE,1483,2
+2026-11-30,377,Hawick,Scotland,GB-SCT,1480,2
+2026-11-30,204,Vepkhvebi,Georgia,GE,1479,2
+2026-11-30,603,Nissa,France,FR,1479,-4
+2026-11-30,199,Tsikara,Georgia,GE,1478,-1
+2026-11-30,582,Chambery,France,FR,1476,6
+2026-11-30,471,Blackheath,England,GB-ENG,1475,-9
+2026-11-30,510,CDUL,Portugal,PT,1475,-2
+2026-11-30,215,Young Munster,Iran,IR,1474,-4
+2026-11-30,192,Khvamli Tbilisi,Georgia,GE,1473,9
+2026-11-30,708,Kelso,Scotland,GB-SCT,1473,2
+2026-11-30,800,AMPO Ordizia,Spain,ES,1473,4
+2026-11-30,724,Heidelberger,Germany,DE,1472,4
+2026-11-30,596,Perigourdin,France,FR,1471,6
+2026-11-30,745,AN Francescato,Italy,IT,1469,-5
+2026-11-30,191,Kharebi Rustavi,Georgia,GE,1468,-9
+2026-11-30,579,Albi,France,FR,1468,-4
+2026-11-30,514,Stade Toulousain,France,FR,1463,-4
+2026-11-30,807,UE Santboiana,Spain,ES,1463,-2
+2026-11-30,343,Viadana,Italy,IT,1462,3
+2026-11-30,206,Ballynahinch,Iran,IR,1461,1
+2026-11-30,280,Newbridge,Wales,GB-WLS,1460,-3
+2026-11-30,105,Northampton Saints,England,GB-ENG,1459,-1
+2026-11-30,548,Bordeaux Begles,France,FR,1459,-1
+2026-11-30,528,Bedwas,Wales,GB-WLS,1458,3
+2026-11-30,289,Coventry R.F.C,England,GB-ENG,1455,2
+2026-11-30,472,Chinnor,England,GB-ENG,1452,2
+2026-11-30,279,Narberth RFC,Wales,GB-WLS,1450,3
+2026-11-30,776,Arka Gdynia,Poland,PL,1447,5
+2026-11-30,284,Llanelli Wanderers,Wales,GB-WLS,1446,-3
+2026-11-30,803,Complutense Cisneros,Spain,ES,1446,-2
+2026-11-30,107,Saracens,England,GB-ENG,1445,14
+2026-11-30,781,Juvenia Krakow,Poland,PL,1445,-3
+2026-11-30,103,Leicester Tigers,England,GB-ENG,1444,-10
+2026-11-30,729,Munchen,Germany,DE,1443,-6
+2026-11-30,274,Bonymaen,Wales,GB-WLS,1442,-4
+2026-11-30,780,Budowlani Lublin,Poland,PL,1440,-4
+2026-11-30,282,Ystrad Rhondda,Wales,GB-WLS,1438,-5
+2026-11-30,559,Stade Rochelais,France,FR,1436,3
+2026-11-30,288,Cornish Pirates,England,GB-ENG,1434,1
+2026-11-30,333,Fiamme Oro,Italy,IT,1431,2
+2026-11-30,286,Bedford Blues,England,GB-ENG,1429,7
+2026-11-30,98,Bath,England,GB-ENG,1428,5
+2026-11-30,99,Exeter Chiefs,England,GB-ENG,1428,-7
+2026-11-30,504,Biella,Italy,IT,1428,-5
+2026-11-30,561,Montpellier,France,FR,1428,2
+2026-11-30,853,GHA RFC,Scotland,GB-SCT,1428,-2
+2026-11-30,714,Provence Rugby,France,FR,1426,1
+2026-11-30,813,Pozuelo,Spain,ES,1425,-2
+2026-11-30,201,Jiki Gori,Georgia,GE,1424,-6
+2026-11-30,498,RC Toulonnais,France,FR,1424,-1
+2026-11-30,273,Bargoed,Wales,GB-WLS,1419,2
+2026-11-30,502,Torino,Italy,IT,1416,-5
+2026-11-30,503,Vicenza,Italy,IT,1415,-9
+2026-11-30,186,Armia Tbilisi,Georgia,GE,1414,-2
+2026-11-30,562,US Oyonnax,France,FR,1414,3
+2026-11-30,593,Massy,France,FR,1412,-3
+2026-11-30,290,Doncaster,England,GB-ENG,1411,2
+2026-11-30,782,Lechia Gdansk,Poland,PL,1409,-2
+2026-11-30,599,Vienne,France,FR,1408,-8
+2026-11-30,113,Newcastle Red Bulls,England,GB-ENG,1406,-5
+2026-11-30,595,Ol. Marcquois,France,FR,1406,2
+2026-11-30,505,AA Coimbra,Portugal,PT,1405,3
+2026-11-30,591,Valence Romans,France,FR,1404,7
+2026-11-30,513,Sao Miguel,Portugal,PT,1403,-2
+2026-11-30,588,Suresnes,France,FR,1400,8
+2026-11-30,102,Harlequins,England,GB-ENG,1396,2
+2026-11-30,558,Grenoble FC,France,FR,1396,3
+2026-11-30,574,Vannes,France,FR,1396,3
+2026-11-30,712,Colomiers,France,FR,1396,1
+2026-11-30,101,Gloucester,England,GB-ENG,1394,2
+2026-11-30,585,Narbonne,France,FR,1393,-8
+2026-11-30,586,Rennes,France,FR,1392,-7
+2026-11-30,728,Luxemburg,Germany,DE,1392,-2
+2026-11-30,277,Cross Keys,Wales,GB-WLS,1389,3
+2026-11-30,568,Racing 92,France,FR,1389,5
+2026-11-30,581,Bressane,France,FR,1388,-7
+2026-11-30,106,Sale Sharks,England,GB-ENG,1380,9
+2026-11-30,592,Carcassonne,France,FR,1380,4
+2026-11-30,597,Rouen Normandie,France,FR,1378,-1
+2026-11-30,167,Clermont,France,FR,1377,1
+2026-11-30,475,Rotherham,England,GB-ENG,1377,1
+2026-11-30,511,CDUP,Portugal,PT,1376,-1
+2026-11-30,110,Bristol,England,GB-ENG,1374,-9
+2026-11-30,550,CA Brive,France,FR,1369,2
+2026-11-30,376,Glasgow Hawks,Scotland,GB-SCT,1367,-1
+2026-11-30,600,Angouleme,France,FR,1366,3
+2026-11-30,570,Mont-de-Marsan,France,FR,1362,-1
+2026-11-30,804,CR La Vila,Spain,ES,1362,-3
+2026-11-30,590,US Dax,France,FR,1361,-2
+2026-11-30,556,Castres Olympique,France,FR,1360,-7
+2026-11-30,552,Lyon,France,FR,1359,1
+2026-11-30,292,Hartpury University,England,GB-ENG,1355,3
+2026-11-30,553,Stade Francais Paris,France,FR,1352,-2
+2026-11-30,335,Mogliano,Italy,IT,1351,8
+2026-11-30,557,Section Paloise,France,FR,1351,3
+2026-11-30,266,Neath,Wales,GB-WLS,1347,-1
+2026-11-30,285,Ampthill,England,GB-ENG,1344,-5
+2026-11-30,571,CS Bourgoin-Jallieu,France,FR,1343,5
+2026-11-30,710,Aurillac,France,FR,1342,3
+2026-11-30,711,Beziers,France,FR,1340,-7
+2026-11-30,109,Worcester Warriors,England,GB-ENG,1339,-1
+2026-11-30,713,Nevers,France,FR,1339,-2
+2026-11-30,547,Biarritz Olympique,France,FR,1332,-1
+2026-11-30,501,Rugby Lyons,Italy,IT,1327,1
+2026-11-30,464,Edinburgh Academical,Scotland,GB-SCT,1308,-2
+2026-11-30,567,Montauban,France,FR,1302,-1
+2026-11-30,287,Caldy,England,GB-ENG,1295,-4
+2026-11-30,545,Agen,France,FR,1294,2
+2026-11-30,296,Richmond,England,GB-ENG,1284,4
+2026-11-30,295,Nottingham,England,GB-ENG,1282,-6
+2026-11-30,554,USA Perpignan,France,FR,1275,-3
+2026-12-10,373,Ayr,Scotland,GB-SCT,1616,1
+2026-12-10,479,Rovigo,Italy,IT,1597,2
+2026-12-10,507,Belenenses,Portugal,PT,1592,1
+2026-12-10,291,Ealing Trailfinders,England,GB-ENG,1581,1
+2026-12-10,466,Leinster,,,1575,2
+2026-12-10,509,Cascais,Portugal,PT,1574,2
+2026-12-10,512,Direito,Portugal,PT,1572,1
+2026-12-10,478,Petrarca Padova,Italy,IT,1564,1
+2026-12-10,188,Batumi,Georgia,GE,1556,2
+2026-12-10,506,Agronomia,Portugal,PT,1552,-3
+2026-12-10,375,Currie,Scotland,GB-SCT,1550,3
+2026-12-10,500,Emilia,Italy,IT,1547,-3
+2026-12-10,207,Clontarf,Iran,IR,1546,2
+2026-12-10,184,AIA Kutaisi,Georgia,GE,1533,-3
+2026-12-10,212,Terenure College,Iran,IR,1521,3
+2026-12-10,193,Lelo Tbilisi,Georgia,GE,1515,-2
+2026-12-10,383,Watsonians,Scotland,GB-SCT,1510,2
+2026-12-10,935,St Mary's College,Ireland,IE,1509,3
+2026-12-10,381,Melrose,Scotland,GB-SCT,1507,2
+2026-12-10,211,Lansdowne,Iran,IR,1505,-3
+2026-12-10,208,Cork Con,Iran,IR,1504,-2
+2026-12-10,302,Lusitanos,,,1503,3
+2026-12-10,185,Ares Kutaisi,Georgia,GE,1501,-3
+2026-12-10,378,Heriots,Scotland,GB-SCT,1501,-3
+2026-12-10,934,OLD Belvedere,Ireland,IE,1501,-3
+2026-12-10,218,Old Wesley,Iran,IR,1499,3
+2026-12-10,946,Setubal,Portugal,PT,1493,-2
+2026-12-10,746,Parabiago,Italy,IT,1492,-1
+2026-12-10,204,Vepkhvebi,Georgia,GE,1481,2
+2026-12-10,603,Nissa,France,FR,1481,2
+2026-12-10,510,CDUL,Portugal,PT,1478,3
+2026-12-10,582,Chambery,France,FR,1478,2
+2026-12-10,192,Khvamli Tbilisi,Georgia,GE,1476,3
+2026-12-10,199,Tsikara,Georgia,GE,1476,-2
+2026-12-10,215,Young Munster,Iran,IR,1476,2
+2026-12-10,519,Santarem,Portugal,PT,1475,-3
+2026-12-10,471,Blackheath,England,GB-ENG,1474,-1
+2026-12-10,213,UCD,Iran,IR,1471,-2
+2026-12-10,191,Kharebi Rustavi,Georgia,GE,1470,2
+2026-12-10,596,Perigourdin,France,FR,1468,-3
+2026-12-10,343,Viadana,Italy,IT,1465,3
+2026-12-10,514,Stade Toulousain,France,FR,1465,2
+2026-12-10,206,Ballynahinch,Iran,IR,1458,-3
+2026-12-10,289,Coventry R.F.C,England,GB-ENG,1458,3
+2026-12-10,105,Northampton Saints,England,GB-ENG,1457,-2
+2026-12-10,548,Bordeaux Begles,France,FR,1457,-2
+2026-12-10,465,Glasgow Warriors,,,1453,-2
+2026-12-10,472,Chinnor,England,GB-ENG,1453,1
+2026-12-10,103,Leicester Tigers,England,GB-ENG,1447,3
+2026-12-10,107,Saracens,England,GB-ENG,1447,2
+2026-12-10,468,Stormers,South Africa,ZA,1434,-5
+2026-12-10,559,Stade Rochelais,France,FR,1434,-2
+2026-12-10,288,Cornish Pirates,England,GB-ENG,1431,-3
+2026-12-10,561,Montpellier,France,FR,1430,2
+2026-12-10,333,Fiamme Oro,Italy,IT,1429,-2
+2026-12-10,286,Bedford Blues,England,GB-ENG,1426,-3
+2026-12-10,498,RC Toulonnais,France,FR,1426,2
+2026-12-10,853,GHA RFC,Scotland,GB-SCT,1426,-2
+2026-12-10,98,Bath,England,GB-ENG,1425,-3
+2026-12-10,504,Biella,Italy,IT,1425,-3
+2026-12-10,299,Brussels Devils,,,1424,-3
+2026-12-10,714,Provence Rugby,France,FR,1423,-3
+2026-12-10,201,Jiki Gori,Georgia,GE,1422,-2
+2026-12-10,503,Vicenza,Italy,IT,1418,3
+2026-12-10,186,Armia Tbilisi,Georgia,GE,1417,3
+2026-12-10,562,US Oyonnax,France,FR,1416,2
+2026-12-10,593,Massy,France,FR,1410,-2
+2026-12-10,290,Doncaster,England,GB-ENG,1409,-2
+2026-12-10,595,Ol. Marcquois,France,FR,1409,3
+2026-12-10,467,Munster,,,1407,2
+2026-12-10,513,Sao Miguel,Portugal,PT,1406,3
+2026-12-10,599,Vienne,France,FR,1405,-3
+2026-12-10,113,Newcastle Red Bulls,England,GB-ENG,1404,-2
+2026-12-10,505,AA Coimbra,Portugal,PT,1404,-1
+2026-12-10,249,Bulls,South Africa,ZA,1401,-5
+2026-12-10,591,Valence Romans,France,FR,1401,-3
+2026-12-10,574,Vannes,France,FR,1398,2
+2026-12-10,588,Suresnes,France,FR,1398,-2
+2026-12-10,257,Sharks,South Africa,ZA,1397,5
+2026-12-10,101,Gloucester,England,GB-ENG,1396,2
+2026-12-10,558,Grenoble FC,France,FR,1394,-2
+2026-12-10,712,Colomiers,France,FR,1394,-2
+2026-12-10,102,Harlequins,England,GB-ENG,1393,-3
+2026-12-10,581,Bressane,France,FR,1390,2
+2026-12-10,585,Narbonne,France,FR,1389,-4
+2026-12-10,586,Rennes,France,FR,1389,-3
+2026-12-10,568,Racing 92,France,FR,1387,-2
+2026-12-10,592,Carcassonne,France,FR,1383,3
+2026-12-10,167,Clermont,France,FR,1379,2
+2026-12-10,475,Rotherham,England,GB-ENG,1379,2
+2026-12-10,110,Bristol,England,GB-ENG,1377,3
+2026-12-10,469,Ulster,,,1375,5
+2026-12-10,511,CDUP,Portugal,PT,1375,-1
+2026-12-10,597,Rouen Normandie,France,FR,1375,-3
+2026-12-10,550,CA Brive,France,FR,1372,3
+2026-12-10,376,Glasgow Hawks,Scotland,GB-SCT,1365,-2
+2026-12-10,570,Mont-de-Marsan,France,FR,1365,3
+2026-12-10,600,Angouleme,France,FR,1364,-2
+2026-12-10,552,Lyon,France,FR,1362,3
+2026-12-10,590,US Dax,France,FR,1359,-2
+2026-12-10,292,Hartpury University,England,GB-ENG,1358,3
+2026-12-10,556,Castres Olympique,France,FR,1357,-3
+2026-12-10,252,Lions,South Africa,ZA,1353,5
+2026-12-10,557,Section Paloise,France,FR,1353,2
+2026-12-10,335,Mogliano,Italy,IT,1352,1
+2026-12-10,553,Stade Francais Paris,France,FR,1350,-2
+2026-12-10,546,Aviron Bayonnais,France,FR,1346,-2
+2026-12-10,571,CS Bourgoin-Jallieu,France,FR,1346,3
+2026-12-10,710,Aurillac,France,FR,1344,2
+2026-12-10,285,Ampthill,England,GB-ENG,1343,-1
+2026-12-10,713,Nevers,France,FR,1341,2
+2026-12-10,117,Connacht Eagles,,,1339,4
+2026-12-10,109,Worcester Warriors,England,GB-ENG,1338,-1
+2026-12-10,711,Beziers,France,FR,1337,-3
+2026-12-10,547,Biarritz Olympique,France,FR,1335,3
+2026-12-10,501,Rugby Lyons,Italy,IT,1326,-1
+2026-12-10,461,Benetton,,,1319,2
+2026-12-10,464,Edinburgh Academical,Scotland,GB-SCT,1309,1
+2026-12-10,567,Montauban,France,FR,1305,3
+2026-12-10,462,Cardiff Rugby,,,1300,-5
+2026-12-10,545,Agen,France,FR,1298,4
+2026-12-10,121,Ospreys PS,,,1293,-2
+2026-12-10,287,Caldy,England,GB-ENG,1293,-2
+2026-12-10,296,Richmond,England,GB-ENG,1285,1
+2026-12-10,295,Nottingham,England,GB-ENG,1284,2
+2026-12-10,554,USA Perpignan,France,FR,1273,-2
+2026-12-10,122,Scarlets PS,,,1229,-4
+2026-12-10,463,Dragons,,,1128,-2
+2026-12-10,470,Zebre,,,1053,-2

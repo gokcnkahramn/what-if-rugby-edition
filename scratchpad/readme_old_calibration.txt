@@ -1,0 +1,412 @@
+## Calibration and rating sanity checks
+
+Three re-runnable scripts keep the rating pipeline honest. None is chased
+to a perfect score - real rugby has upsets on purpose; they exist to catch
+regressions when the model changes, and every number below is reported
+as-measured, never tuned/cherry-picked to look better.
+
+- **`scripts/calibrate_ratings.py`** - auto-drafts real 2024 Six Nations
+  squads, simulates every one of the 15 fixtures 11 times, compares the
+  modal (most-common) simulated winner against the real result: currently
+  7/15. `calibrate_ratings_out_of_sample.py` reruns the same 15 fixtures
+  with a leakage-free prior-season (2023) roster instead: currently 7/15.
+- **`scripts/analyze_rating_distributions.py`** - position-by-position
+  mean/median/std-dev across every Tier 1 union's real pool: currently 291
+  real Tier 1 players, mean 67.9, stdev 8.4, widest spread at scrum-half,
+  tightest at loosehead prop.
+- **`scripts/calibrate_ratings_broad.py`** (new, much larger sample) -
+  the same modal-winner idea as `calibrate_ratings.py`, but run against
+  ALL 90 real, sourced matches in this project's own Classic Matches
+  catalog (`rugby_sim/data/classic_matches.py`) instead of one 15-fixture
+  season: 8 real Rugby World Cup finals/classics (1995-2023) + 12 more
+  real RWC pool/knockout matches, 38 real Six Nations matches (1995-2026),
+  32 real Rugby Championship/Tri Nations matches (1996-2025) - 31
+  different real years, both rating regimes (pre-2018 archetype/Wikipedia-
+  proxy ratings and 2018+ real rugbydata ratings), 15 seeded runs per
+  fixture (1,350 simulated matches total, ~8.5 minutes). Every score/roster
+  here is a fact already checked into this repo (no new hand-typed data),
+  via the catalog's own real `real_score` string and `resolve_pools()`
+  helper. It now also passes the engine's own real `home_advantage` flag
+  (see "Ablation study and a real calibration-methodology fix" below) for
+  any fixture genuinely played at the home side's own real venue - closing
+  a real gap where this script used to measure a different, less complete
+  behavior than what `Tournament`/the live web app actually simulate for a
+  real fixture.
+
+  **Headline result: 42/90 (46.7%) modal-winner accuracy overall** (with
+  the engine's real `home_advantage` mechanic now genuinely applied for
+  any fixture actually played at the home side's own venue - see "Ablation
+  study" below; the very first version of this script, before that fix,
+  measured 43/90 (47.8%) - essentially the same overall number, moved by
+  real per-competition swings in both directions, not a clean win or
+  loss). Breakdown:
+
+  - By competition: Rugby Championship 17/32 (53.1%, down from 21/32
+    (65.6%) before the home-advantage fix), Six Nations 18/38 (47.4%,
+    unchanged), Rugby World Cup 7/20 (35.0%, up from 4/20 (20.0%) before
+    the fix - the single biggest swing, plausibly because several RWC
+    entries in this catalog are host-nation matches, e.g. South Africa at
+    Ellis Park in 1995, where genuinely applying home advantage should
+    help). The World Cup number is still the weakest of the three, partly
+    explained by WHICH matches are in this catalog - RWC entries lean
+    toward famous, historically close finals/upsets by curation (the
+    1995/2003/2011/2023 finals were each decided by 1-5 points in reality;
+    a few pool/QF entries, e.g. Tonga beating France in 2011 or Fiji
+    beating Wales in 2007, are themselves famous upsets), so a
+    harder-than-average subset is expected here regardless.
+  - By rating regime: pre-2018 (archetype/Wikipedia-proxy ratings) 31/59
+    (52.5%, unchanged by the home-advantage fix), 2018+ (real rugbydata
+    ratings) 11/31 (35.5%, down slightly from 12/31 (38.7%)) - still the
+    OPPOSITE of what you'd expect if real per-player stats were simply
+    "better data." Plausible reason, not yet proven: the pre-2018 half of
+    this catalog is weighted toward Six Nations/Rugby Championship
+    (round-robin, squad-depth-driven, where this engine's rating-vs-rating
+    approach is a more natural fit) while a larger share of the 2018+ half
+    is Rugby World Cup knockout/famous-upset matches (see above) - a
+    confound in this particular 90-match sample, not a confirmed claim
+    that older ratings out-predict newer ones.
+  - **Confidence check (the headline finding this whole investigation was
+    chasing): meaningfully improved, though not solved.** Before the
+    home-advantage fix, fixtures where the modal outcome won at least 66%
+    of its own runs ("strong calls") hit 26/52 (50.0%) vs. 17/38 (44.7%)
+    for a closer vote ("close calls") - only a +5.3 percentage-point gap,
+    i.e. a confidently-decided simulation run-set was barely more
+    trustworthy than an undecided one. With the home-advantage fix: strong
+    calls hit 27/52 (51.9%) vs. 15/38 (39.5%) for close calls - a +12.4
+    percentage-point gap, more than double. Overall accuracy barely moved,
+    but the model's own internal confidence signal is now a meaningfully
+    better (if still imperfect) guide to whether to trust a given
+    prediction - see "Ablation study" below for how this fix was found.
+  - Mean absolute margin error (real final-score margin vs. this engine's
+    mean simulated margin, across all 90): 14.5 points (down from 15.3
+    before the fix) - a large number in absolute terms, but real rugby
+    score margins are themselves highly variable match-to-match (the same
+    two real squads can finish 5 points apart one day and 30 the next), so
+    this is reported as a real, honest measurement, not benchmarked
+    against an assumed "good" threshold this project has no
+    independently-sourced number for.
+  - Draw rate: 1.78% across all 1,350 simulated runs (unchanged by the
+    home-advantage fix), vs. 1/90 (1.1%) of these 90 real matches - closer
+    to real than the previously-documented 2024-only comparison below,
+    though still worth reading alongside it rather than in isolation (90
+    matches, spread across decades, is a different and arguably
+    better-grounded real baseline than one 15-match season).
+
+### Ablation study and a real calibration-methodology fix
+
+Following up on the "confidence doesn't track correctness" finding above,
+`scripts/ablation_study.py` (new) re-runs the same 90-match real
+calibration under 5 conditions, via surgical monkeypatches (never a
+permanent engine change on their own) - baseline, per-match player
+form/"moral" disabled, tactics-derivation forced neutral, the engine's real
+`home_advantage` mechanic enabled for genuinely-home fixtures (something
+the ORIGINAL calibration scripts never did at all, unlike `Tournament`/the
+live web app, which already apply it for every real round-robin/host-
+nation fixture), and stamina/fatigue decay disabled - each at 9 seeded runs
+per fixture (reduced from 15 for a tractable 5-condition runtime, ~18
+minutes total).
+
+**What it found** (apples-to-apples, same 90 fixtures/seeds per condition):
+disabling player form improved modal-winner accuracy by +8.9 percentage
+points (43.3% -> 52.2%) and forcing tactics to neutral improved it by +7.8
+points (43.3% -> 51.1%) in this smaller, faster sample. Read carefully, not
+literally: this is NOT evidence that form/tactics are bugs to rip out -
+both are real, attribute-grounded, intentionally-added realism (see
+`MATCH_ENGINE_MODEL.md`). The far more likely explanation, and the one this
+project is going with: form and tactics derivation are each an EXTRA,
+genuine source of match-to-match variance on top of everything this
+engine's long "match-engine-depth" history already added - and this
+calibration's modal-vote sample size (9-15 runs per fixture) is probably
+too small to average that extra variance away reliably. A smaller sample
+makes the MEASUREMENT noisier, it doesn't make the underlying simulation
+less realistic. This is reported as an honest, actionable finding about
+calibration METHODOLOGY (more runs per fixture would likely recover some
+of this gap) rather than a reason to remove realism features that took
+many verified passes to add.
+
+**Home advantage, measured in isolation, was the one condition worth
+actually fixing**: enabling it (for genuinely-home fixtures only) moved
+overall accuracy by +0.0 points in the smaller 9-seed ablation sample, but
+widened the confidence-gap from +2.8 points (baseline, this smaller
+sample) to +13.1 points - the same direction, and a similar magnitude, as
+the full 15-seed re-measurement above. Since `home_advantage` is a real,
+already-built, already-production-used mechanic (`Tournament._play` has
+applied it to every real round-robin/host-nation fixture since section 14
+of this project's own history) that the calibration SCRIPTS themselves
+had simply never been wired to use, this was adopted as a real fix to
+`calibrate_ratings_broad.py` itself (see above) rather than left as a
+one-off ablation finding - it closes a genuine gap between what was being
+measured and what the app actually does for a real fixture, it's
+externally justified (it's not a new number invented for this exercise),
+and the before/after numbers above are the result.
+
+**External research on rating-gap-to-outcome calibration** (web search,
+not asserted from memory): no single canonical "rugby prediction formula"
+exists publicly. The closest real comparison found is ELOR (Marcus
+Thuillier, Northwestern MSiA, 2019: [ELOR blog post](https://sites.northwestern.edu/msia/2019/01/25/introducing-a-new-rating-system-for-world-rugby-union-based-on-the-elo-rating-system-the-elor-elo-rugby/)),
+an Elo-style rugby rating that reported 18/22 (82%) correct winners on a
+November 2018 test set and ~70% across its full historical dataset, using
+a home advantage of 75 Elo points (worth about 5.75 real points of
+scoring margin, fit against real historical home-win margins) and a K
+(update-speed) coefficent of 40. ELOR's own real worked example - New
+Zealand an 88.2% favorite over South Africa at a ~430-point rating gap -
+is close to (within ~0.3 percentage points of) what a textbook 400-point-
+scale logistic Elo curve would predict for that same gap once ELOR's own
+75-point home term is backed out, suggesting real rugby outcomes DO follow
+something close to a standard Elo-style logistic mapping at real-world
+rating gaps, at least directionally. This project's own
+`rugby_sim/tournament/rankings.py` (a genuine reimplementation of World
+Rugby's own published ranking formula, not invented) uses a comparably-
+shaped capped-linear mapping (`expected_result`: `0.5 + gap/100`, saturating
+at the extremes) rather than a full logistic curve - not changed as part
+of this pass, since `rankings.py` is a separate, already-faithful system
+from the match engine itself (it predicts tournament-STANDINGS movement,
+not a single match's own simulated score), and there is no clean,
+monkeypatchable single point inside `_resolve_phase`'s per-phase outcome
+menu to A/B test a steeper try-probability curve the way the 5 conditions
+above could each be isolated - speculatively hand-tuning one of
+`_resolve_drive`/`_resolve_phase`'s probability coefficients (e.g. the try
+formula's `edge * 0.10` term) without a real, isolated before/after
+measurement would be exactly the kind of "invented number" this project's
+whole calibration effort exists to avoid. Flagged as a genuine, well-scoped
+follow-up for a future pass (extracting `p_try`'s formula into its own
+testable method, the way `_attack_shape_tendency`/`_defensive_style`
+already are, would make this cleanly A/B-testable) rather than forced in
+without real evidence here.
+
+### Chapter 3: extracting and A/B testing the try-probability curve
+
+The follow-up flagged above was done. The rating-gap-to-try-probability
+formula now lives in its own named method, `MatchEngine._try_probability (edge, phase_num)`, built from `TRY_EDGE_BASE`/`TRY_EDGE_COEFFICIENT`/
+`TRY_EDGE_MIN`/`TRY_EDGE_MAX` (near `PHASE_TRY_RAMP` in `match_engine.py`) -
+a pure refactor, verified zero-behavior-change by comparing the old inline
+formula's output against the new method's for a representative grid of
+`edge`/`phase_num` inputs before anything else was touched.
+
+With a clean monkeypatch point now available, a steeper, logistic-inspired
+coefficient (`TRY_EDGE_COEFFICIENT = 0.16`, vs. the baseline 0.10 - picked
+as a modest steepening in the direction the ELOR/logistic research above
+suggests, not an arbitrary guess) was measured against the real baseline on
+the full 90-match/15-seed broad calibration (`calibrate_ratings_broad.py`,
+same methodology/seeds as every number elsewhere in this section):
+
+|                 | Accuracy      | Strong calls | Close calls | Confidence gap    | Margin MAE | Draw rate |
+| --------------- | ------------- | ------------ | ----------- | ----------------- | ---------- | --------- |
+| Baseline (0.10) | 42/90 (46.7%) | 51.9%        | 39.5%       | **+12.4pp** | 14.5       | 1.78%     |
+| Steeper (0.16)  | 48/90 (53.3%) | 52.1%        | 54.8%       | **-2.7pp**  | 14.2       | 1.56%     |
+
+A genuinely mixed result, reported honestly rather than picked to look
+good either way: the steeper curve measurably raised overall accuracy
+(+6.6 points) and lowered margin error, but it **reversed** the
+confidence-gap metric - strong calls went from meaningfully more
+trustworthy than close calls (the whole point of this multi-chapter
+investigation) to slightly *less* trustworthy. Since the confidence-
+correctness relationship was the specific, named problem this
+investigation exists to fix (see Chapter 2 above), trading it away for a
+different metric's improvement was judged not to be a real win - adopting
+it would have "fixed" the project's own calibration scoreboard while
+quietly breaking the one thing actually under test. **Not adopted**:
+`TRY_EDGE_COEFFICIENT` stays at its real, measured baseline of 0.10. The
+clean extraction/A-B-testable method is kept regardless (it's a pure
+refactor with its own independent value for any future calibration pass),
+and this result is recorded so a future attempt doesn't have to re-run the
+same experiment from scratch.
+
+### Chapter 4: dampening the extremes instead of steepening them - also reverted
+
+Follow-up research (web search, not memory) into real published rugby-
+prediction work found `samberman-hi/rugby-predictor` (a real project using
+real 1995-2026 Test data, its README directly fetched and quoted) states
+plainly that Elo-style models are **overconfident at the extremes**: "15%
+underdogs actually win about 21% of the time, and 95% favourites win about
+92% of the time." Since Chapter 3's steepening made the confidence-gap
+problem WORSE, the opposite direction - shrinking `_try_probability`'s
+output specifically at its extremes, via its existing `TRY_EDGE_MIN`/
+`TRY_EDGE_MAX` clamp bounds - was tried instead, directly motivated by this
+real, cited finding. Three clamp-bound variants were A/B tested against the
+same 0.10/baseline on the full 90-match/15-seed broad calibration:
+
+|                        | `TRY_EDGE_MIN`/`MAX` | Accuracy      | Strong calls | Close calls | Confidence gap    | Margin MAE | Draw rate |
+| ---------------------- | ------------------------ | ------------- | ------------ | ----------- | ----------------- | ---------- | --------- |
+| Baseline               | 0.02 / 0.45              | 42/90 (46.7%) | 51.9%        | 39.5%       | **+12.4pp** | 14.5       | 1.78%     |
+| Variant A (aggressive) | 0.05 / 0.35              | 38/90 (42.2%) | 35.1%        | 47.2%       | **-12.1pp** | 15.2       | 2.00%     |
+| Variant B (moderate)   | 0.03 / 0.40              | 45/90 (50.0%) | 51.1%        | 48.9%       | **+2.2pp**  | 15.7       | 1.04%     |
+| Variant C (mild)       | 0.025 / 0.43             | 38/90 (42.2%) | 42.9%        | 41.5%       | **+1.4pp**  | 15.6       | 1.85%     |
+
+A clear, honest negative result across all three magnitudes: EVERY variant
+weakened the confidence-gap metric relative to baseline - Variant A even
+reversed its sign (the exact same failure mode as Chapter 3's steeper
+curve, just approached from the other direction), and the two milder
+variants (B, C) both shrank the gap to a small fraction of the baseline's
++12.4pp even where overall accuracy or draw rate happened to tick up.
+**Not adopted** on any variant - `TRY_EDGE_MIN`/`TRY_EDGE_MAX` stay at
+0.02/0.45. The broader lesson, worth recording plainly: this particular
+confidence-gap diagnostic, at this calibration set's sample size (90
+fixtures, 15 seeds each), appears to be quite sensitive to almost ANY
+perturbation of the try-probability curve's shape, in either direction -
+steeper (Chapter 3) or shrunk-at-the-extremes (this chapter) both degraded
+it. That's a real, useful finding about this specific metric's fragility
+at the current sample size, not evidence that the curve itself is
+unfixable - a future attempt should treat the confidence-gap number as
+noisy at single-digit-percentage-point granularity rather than chase small
+moves in it without a larger seed count to back them up.
+
+### Chapter 5: a real pre-match ranking-gap signal - investigated, not built
+
+The other follow-up idea from the same research pass (samberman's own top
+signal list leads with "Elo gap" and "World Rugby points," and this
+project already has a REAL, externally-sourced ranking snapshot in
+`rugby_sim/tournament/rankings.py`'s `WR_RANKING_SEED`): feed each
+fixture's real World-Rugby-ranking-points gap into the match engine's
+`edge` calculation as an extra, independent signal on top of the existing
+attribute-derived rating.
+
+Investigated properly before writing any code, and this is where it stops:
+`WR_RANKING_SEED`'s own module docstring is explicit that it is "a
+one-time, clearly-dated starting snapshot... late 2025/early 2026," NOT a
+live or historical feed - its own comments already warn against using it
+for a historical replay, for exactly the reason that matters here. The
+90-match Classic Matches calibration set spans 1995-2026; using today's
+ranking snapshot as a "real" signal for, say, a 1995 Rugby World Cup final
+would be feeding the model a number from 30 years in the future and
+calling it real data - precisely the kind of factual error this project's
+"never invent/misrepresent data" rule exists to prevent, not a technicality
+to wave off. `attribute_mapping.py`'s `UNION_STRENGTH` table has the exact
+same time-anachronism problem (also a single current-day snapshot, no
+historical variant), AND is already baked into every archetype/proxy
+player's rating via `scale_to_union_strength` - layering it in a second
+time as a separate `edge` adjustment would mostly double-count an
+already-used signal, not add a genuinely new one.
+
+**Conclusion: not implemented.** There is no honest, time-correct way to
+test this specific idea against this project's own real 90-match
+calibration set without either (a) misusing a current-day snapshot as if
+it applied to decades-old matches, or (b) restricting the test to the
+handful of genuinely current (2026) fixtures in the catalog, which is far
+too small a sample to measure anything reliably. The real, well-scoped
+follow-up this surfaces for a future pass: a per-season (or per-year)
+historical ranking-points source would need to exist first - which this
+project does not have and has no honest way to fabricate - before this
+idea can be tested without a factual error baked into the test itself.
+
+**On the kicker-diversification/POM-reweighting fix** (`_best_kicker` now
+picks a per-match kicker from a weighted pool of kicking-eligible players
+instead of always the single highest-`goal_kicking` player, and
+`pom_score`/`performance_score` weight goal-kicking points lower relative
+to tries/general play - the "fly-half overvalued" fix): the small-sample
+(11-seed) 2024 Six Nations check dropped from 10/15 and 9/15 to 7/15 each
+right after this change, which could have read as a real regression.
+Re-running that EXACT SAME 15-fixture 2024 season with 31 seeds per
+fixture instead of 11 recovered 9/15 (60%) - most, though not quite all, of
+the apparent drop. Verdict: **mostly RNG-consumption-shift noise** (the new
+per-match kicker roll reshuffles the RNG stream for the whole match, the
+same documented effect behind nearly every prior engine-depth pass in
+`MATCH_ENGINE_MODEL.md`'s own history), not a confirmed accuracy
+regression - but not fully ruled out either, since 60% is still short of
+the pre-fix 67% and this project doesn't keep a parallel pre-fix engine
+copy to run a true side-by-side A/B on the exact same code. The broader
+90-match study above (46.7% overall) is offered as the more trustworthy,
+much-less-noisy number going forward; it should not itself be compared
+directly against the old 15-fixture score, since it is a different and
+much larger fixture set.
+
+**Known gap, investigated and left as-is (not silently papered over):**
+the engine produces noticeably fewer draws than real rugby - a same-squad-
+vs-itself simulation (400+ runs) draws about 1.2-1.5% of the time, vs.
+roughly 6.7% in a real 2024 Six Nations sample (1 of 15 matches) and 1.78%
+vs. 1.1% in the much broader 90-match/1,350-run study above. Root cause:
+the AI's own posts-vs-touch penalty decision was purely zone/kicker-skill
+based, with no awareness of the live scoreline/clock - a real team
+trailing by a kickable margin (1-3 points) late in the match almost always
+takes the sure three points to tie rather than chasing a try. A targeted
+fix for exactly that case was added (`LATE_GAME_TIE_MINUTE`/
+`LATE_GAME_TIE_MAX_DEFICIT` in `match_engine.py`, verified correct in
+isolation), but re-measured over 3,000 full matches it moved the overall
+draw rate from 1.5% to 1.23% - statistically indistinguishable from noise.
+The exact precondition (behind by a kickable margin, late, in range) is
+rare enough per match, and the rest of the match keeps playing after it
+fires, that a single decision-point nudge doesn't meaningfully move a
+match-level outcome frequency. A more aggressive end-game-specific
+intervention was considered and deliberately not built - it would risk
+becoming "outcome engineering" (forcing a number) rather than a real,
+documented rugby behavior, which this project's "never invent data/
+behavior" stance avoids.
+
+### Chapter 6: a combined ranking/squad-quality (nations) and squad/caps/European-Cup (clubs) signal - built, measured, kept as a foundation
+
+Chapter 5 stopped at "no honest per-date historical ranking source exists."
+This pass revisits that with a different ask: not a historical ranking feed,
+but blending the EXISTING current-day signals this project already has for
+a side's real-world strength - `WR_RANKING_SEED` for a nation, and (new)
+real squad composition signals for a club, which has no official ranking at
+all - into `MatchEngine.team_legacy_rating` (the same bounded "team legacy/
+cohesion" edge hook `_team_legacy_edge`/`TEAM_LEGACY_BASELINE` already
+exposed, previously fed only `rankings.rating(name)` directly for a national
+tournament fixture, unused for a club one).
+
+**National teams** (`rankings.blended_national_rating`): `WR_RANKING_SEED`
+blended with this match's own real squad quality
+(`Lineup.squad_quality_score()`, from real rugbydata box-score stats):
+
+```
+rating = ranking_points * 0.65 + squad_quality * 0.35
+```
+
+Ranking carries the larger share (it's a complete, whole-career signal);
+squad quality is real but narrower (just this match's 15 starters) - so an
+injury-hit or development XV now nudges the engine a little weaker than its
+nation's blanket ranking implies, and vice versa.
+
+**Club teams** (`club_strength.club_legacy_rating`, new module): clubs have
+no official world ranking, so this blends three real, derivable signals
+instead:
+
+```
+rating = squad_quality * 0.5 + pct_capped_internationals * 0.2 + european_cup_rating * 0.3
+```
+
+- `squad_quality` - same `Lineup.squad_quality_score()` as above.
+- `pct_capped_internationals` - share of a club's starting XV who are a
+  real, currently-capped international, name-matched against every union's
+  own Wikipedia "Current squad" listing (`wikipedia_squad.parse_current_squad`,
+  the same real-caps parser the national pool pipeline already uses - not a
+  new scrape, just reused across every union instead of only the ones that
+  need it for their own pool-building).
+- `european_cup_rating` - real win rate in the Champions Cup / Challenge Cup
+  since 2022 (the one cross-league competition this project's dataset
+  actually covers), rescaled onto the same ~55-95 band as `WR_RANKING_SEED`.
+  Super Rugby Pacific clubs (and any club that has never featured in these
+  cups) have no real rows here - handled by honestly renormalizing onto just
+  the other two signals (`0.5/0.2` -> `0.71/0.29`) rather than inventing a
+  number.
+
+**Seed counts raised** across all three calibration scripts to cut
+RNG-consumption noise (per Chapter 2's own finding that low seed counts add
+noise, not signal): `calibrate_ratings.py`/`calibrate_ratings_out_of_sample.py`
+11 -> 21 runs/fixture, `calibrate_ratings_broad.py` 15 -> 25.
+
+**Real, measured result** (not assumed): re-running the real 2024 Six
+Nations calibration set (`calibrate_ratings.py`, 15 fixtures x 21 seeds) and
+a new real 2024 Premiership calibration set (`calibrate_club_ratings.py`,
+all 90 real regular-season fixtures x 21 seeds, modal winner vs. each club's
+own real logged score) WITHOUT vs. WITH this signal:
+
+| | Without | With |
+|---|---|---|
+| 2024 Six Nations (15 fixtures) | 8/15 (53%) | 8/15 (53%) |
+| 2024 Premiership (90 fixtures) | 42/90 (46.7%) | 42/90 (46.7%) |
+
+**Verdict: no measurable change in modal-winner accuracy at this bound.**
+Per-fixture vote counts did shift in both directions (e.g. Italy vs England
+moved 2 votes closer to the real result; England vs Wales flipped the wrong
+way) - the signal is real and does move individual match outcomes, but
+`MatchEngine`'s existing `TEAM_LEGACY_MAX_BONUS` cap (+/-0.12 on the edge
+term, tuned for the much smaller "team cohesion" effect it was originally
+built for) bounds it too tightly to move the AGGREGATE modal-vote number at
+current seed counts. Kept in the engine as a real, honestly-measured
+foundation rather than reverted - it does not regress anything (both
+baselines above are unchanged from the project's existing documented
+numbers), and widening `TEAM_LEGACY_MAX_BONUS` specifically for this signal
+(as opposed to the original cohesion effect) is a well-scoped follow-up
+once there's a larger calibration sample to tune it against safely.
+

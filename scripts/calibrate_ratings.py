@@ -31,9 +31,10 @@ from rugby_sim.data.sources.auto_draft import auto_draft_lineup
 from rugby_sim.data.sources.pool_builder import build_union_pool
 from rugby_sim.engine.match_engine import MatchEngine
 from rugby_sim.models.team import Team
+from rugby_sim.tournament.rankings import WR_RANKING_SEED, blended_national_rating
 
 SEASON = "2024"
-RUNS_PER_FIXTURE = 11  # odd, so the modal-vote tie-break below is rare
+RUNS_PER_FIXTURE = 21  # odd, so the modal-vote tie-break below is rare (raised from 11 to cut seed noise)
 
 # Union short codes used by `build_union_pool`, mapped to the display name
 # used in the real results table below.
@@ -83,29 +84,49 @@ def main() -> None:
         teams[nation] = Team(name=nation, short_code=code, lineup=lineup)
         print(f"  {nation}: {len(pool)} players in pool, lineup valid: {lineup.validate() == []}")
 
-    correct = 0
     total = len(REAL_RESULTS)
-    print(f"\nSimulating {total} fixtures x {RUNS_PER_FIXTURE} runs each...\n")
+    print(f"\nSimulating {total} fixtures x {RUNS_PER_FIXTURE} runs each, "
+          f"WITHOUT and WITH the combined ranking+squad-quality signal...\n")
 
-    for home, away, hs, as_ in REAL_RESULTS:
-        actual = real_winner(hs, as_, home, away)
-        outcomes = Counter()
-        for run_i in range(RUNS_PER_FIXTURE):
-            seed = hash((home, away, run_i)) & 0xFFFFFFFF
-            result = MatchEngine(teams[home], teams[away], seed=seed).run()
-            w = result.winner
-            outcomes[w.name if w else "draw"] += 1
-        predicted, votes = outcomes.most_common(1)[0]
-        hit = predicted == actual
-        correct += hit
-        mark = "OK" if hit else "MISS"
-        print(
-            f"[{mark}] {home} vs {away}: real={actual} (real {hs}-{as_}), "
-            f"predicted={predicted} ({votes}/{RUNS_PER_FIXTURE} runs) -> {dict(outcomes)}"
-        )
+    for condition, use_signal in (("WITHOUT combined signal (squad only)", False), ("WITH combined signal", True)):
+        modal_correct = 0
+        win_rate_sum = 0.0
+        for home, away, hs, as_ in REAL_RESULTS:
+            actual = real_winner(hs, as_, home, away)
+            legacy = None
+            if use_signal:
+                legacy = {
+                    home: blended_national_rating(WR_RANKING_SEED[home], teams[home].lineup.squad_quality_score()),
+                    away: blended_national_rating(WR_RANKING_SEED[away], teams[away].lineup.squad_quality_score()),
+                }
+            outcomes = Counter()
+            for run_i in range(RUNS_PER_FIXTURE):
+                seed = hash((home, away, run_i, use_signal)) & 0xFFFFFFFF
+                result = MatchEngine(teams[home], teams[away], seed=seed, team_legacy_rating=legacy).run()
+                w = result.winner
+                outcomes[w.name if w else "draw"] += 1
+            predicted, votes = outcomes.most_common(1)[0]
+            hit = predicted == actual
+            modal_correct += hit
+            # Monte Carlo win-rate metric: what fraction of the RUNS_PER_FIXTURE
+            # simulated runs picked the side that actually won in real life -
+            # i.e. the model's own implied win-probability for the real winner,
+            # not just whether its single modal vote matched.
+            fixture_win_rate = outcomes.get(actual, 0) / RUNS_PER_FIXTURE
+            win_rate_sum += fixture_win_rate
+            mark = "OK" if hit else "MISS"
+            print(
+                f"[{mark}] {home} vs {away}: real={actual} (real {hs}-{as_}), "
+                f"predicted={predicted} ({votes}/{RUNS_PER_FIXTURE} runs) -> {dict(outcomes)}, "
+                f"win-rate for real winner={fixture_win_rate:.0%}"
+            )
+        mc_accuracy = 100 * win_rate_sum / total
+        print(f"\n{SEASON} Six Nations calibration, {condition}:")
+        print(f"  Monte Carlo win-rate accuracy (headline): {mc_accuracy:.1f}% "
+              f"(mean, across fixtures, of the model's own run-fraction that backed the real winner)")
+        print(f"  Modal-vote accuracy (legacy, kept for continuity): {modal_correct}/{total} "
+              f"({100 * modal_correct / total:.0f}%)\n")
 
-    print(f"\n{SEASON} Six Nations calibration: {correct}/{total} correct winners picked "
-          f"({100 * correct / total:.0f}%).")
     print(
         "This is a directional sanity check, not a predictive-accuracy claim - "
         "real rugby has upsets a box-score-derived heuristic model cannot and "
