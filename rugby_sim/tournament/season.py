@@ -347,6 +347,10 @@ def run_season(
             if block.kind == "real":
                 if block.key == "nations_championship":
                     report = t.run_nations_championship(int(session.year), seed=seed)
+                elif block.key == "rugby_europe_championship":
+                    report = t.run_rugby_europe_championship(str(session.year), seed=seed)
+                elif block.key == "pacific_nations_cup":
+                    report = t.run_pacific_nations_cup(str(session.year), seed=seed)
                 else:
                     report = t.run_real(block.key, season=str(session.year), seed=seed)
             elif block.kind == "historical_world_cup":

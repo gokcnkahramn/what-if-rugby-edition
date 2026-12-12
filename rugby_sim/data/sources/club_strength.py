@@ -39,12 +39,14 @@ from .club_registry import CLUBS_BY_CODE
 from .union_registry import UNION_REGISTRY
 from .wikipedia_squad import fetch_wikitext, parse_current_squad
 
-# Weights for the three signals when European Cup data IS available for a
-# club. Squad power carries the most weight since it's this project's most
-# direct, most granular real signal; the other two are real but coarser.
-CLUB_SQUAD_WEIGHT = 0.5
-CLUB_CAPPED_WEIGHT = 0.2
-CLUB_ELO_WEIGHT = 0.3
+# Weights for the three signals when Sport Eden Elo data IS available for a
+# club. Grid-searched against every real, scored club fixture from 2022-2026
+# (Monte Carlo win-rate accuracy, see scripts/calibrate_ratings_full_history.py):
+# squad quality dominates - %capped and Elo barely moved the needle on real
+# data, so they keep only a small, non-zero share rather than being dropped.
+CLUB_SQUAD_WEIGHT = 0.8
+CLUB_CAPPED_WEIGHT = 0.1
+CLUB_ELO_WEIGHT = 0.1
 
 # Renormalized weights (same ratio) when a club has no safe Sport Eden Elo
 # match (every Super Rugby Pacific club, plus Connacht/Edinburgh/Ospreys/
@@ -133,12 +135,18 @@ def _sport_eden_rating(sport_eden_team: str, year: int) -> Optional[float]:
     return _RATING_BAND_LOW + frac * (_RATING_BAND_HIGH - _RATING_BAND_LOW)
 
 
-def club_legacy_rating(club_code: str, team, year: int = 2026) -> float:
+def club_legacy_rating(
+    club_code: str, team, year: int = 2026, weights: Optional[tuple] = None,
+) -> float:
     """The blended club strength rating fed into `MatchEngine.
     team_legacy_rating` for a real-club fixture - see module docstring for
     the three real signals combined and `CLUB_*_WEIGHT`/
     `CLUB_*_WEIGHT_NO_EUROCUP` for exactly how. `year` picks which Sport
-    Eden Elo snapshot to use (defaults to the most recent one on file)."""
+    Eden Elo snapshot to use (defaults to the most recent one on file).
+    `weights`, if given, is `(squad_weight, capped_weight, elo_weight)` and
+    overrides the module-level defaults (renormalized the same way when a
+    club has no Elo match) - used by `calibrate_ratings_full_history.py`'s
+    grid search; leave unset for normal use."""
     entry = CLUBS_BY_CODE.get(club_code)
     squad_component = team.lineup.squad_quality_score()  # already 0-100
     capped_component = percent_capped(team)  # already 0-100
@@ -148,15 +156,20 @@ def club_legacy_rating(club_code: str, team, year: int = 2026) -> float:
         else None
     )
 
+    w_sq, w_cap, w_elo = weights if weights is not None else (
+        CLUB_SQUAD_WEIGHT, CLUB_CAPPED_WEIGHT, CLUB_ELO_WEIGHT
+    )
+
     if elo_component is None:
+        no_elo_total = w_sq + w_cap
         rating = (
-            squad_component * CLUB_SQUAD_WEIGHT_NO_EUROCUP
-            + capped_component * CLUB_CAPPED_WEIGHT_NO_EUROCUP
+            squad_component * (w_sq / no_elo_total)
+            + capped_component * (w_cap / no_elo_total)
         )
     else:
         rating = (
-            squad_component * CLUB_SQUAD_WEIGHT
-            + capped_component * CLUB_CAPPED_WEIGHT
-            + elo_component * CLUB_ELO_WEIGHT
+            squad_component * w_sq
+            + capped_component * w_cap
+            + elo_component * w_elo
         )
     return rating

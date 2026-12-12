@@ -35,6 +35,20 @@ from .union_registry import UNION_REGISTRY
 from .wikipedia_squad import USER_AGENT, fetch_wikitext
 
 LOGO_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "web", "logos")
+# Subfolders under `LOGO_DIR`: national vs club (the two logo "sources" this
+# project ever draws from), each split further into crests (team/union
+# badges), tournaments (`comp_<code>.png`), and trophies (`trophy_<id>.png`)
+# - previously one single flat 120-file directory, reorganized for
+# readability. Served at the same `/logos/<nested path>.png` static URL
+# either way (see `webapp.py`'s catch-all static route - it already handles
+# arbitrary nested paths, so this split needed no route changes, only these
+# path-building constants and the writers/readers that use them).
+NATIONAL_CREST_DIR = os.path.join(LOGO_DIR, "national", "crests")
+NATIONAL_TOURNAMENT_DIR = os.path.join(LOGO_DIR, "national", "tournaments")
+NATIONAL_TROPHY_DIR = os.path.join(LOGO_DIR, "national", "trophies")
+CLUB_CREST_DIR = os.path.join(LOGO_DIR, "club", "crests")
+CLUB_TOURNAMENT_DIR = os.path.join(LOGO_DIR, "club", "tournaments")
+CLUB_TROPHY_DIR = os.path.join(LOGO_DIR, "club", "trophies")
 
 # Windows reserves these device names (case-insensitively, for ANY
 # extension - "CON.png" is just as blocked as bare "CON") - a real club
@@ -281,8 +295,8 @@ def get_logo_path(nation_code: str) -> Optional[str]:
     and rasterizing it on first use. Returns None if no badge could be
     resolved (never raises - a missing logo just means the UI falls back
     to no image, not a broken page)."""
-    os.makedirs(LOGO_DIR, exist_ok=True)
-    cache_path = os.path.join(LOGO_DIR, f"{nation_code}.png")
+    os.makedirs(NATIONAL_CREST_DIR, exist_ok=True)
+    cache_path = os.path.join(NATIONAL_CREST_DIR, f"{nation_code}.png")
     if os.path.exists(cache_path) and os.path.getsize(cache_path) > 0:
         return cache_path
 

@@ -140,7 +140,65 @@ def _opponent_quality_weight(opponent_name) -> float:
     return 0.5 + UNION_STRENGTH.get(code, DEFAULT_UNION_STRENGTH)
 
 
-def _aggregate_caps(history: pd.DataFrame, nation: str, season: str) -> Optional[tuple]:
+# Below this many matches in the target season, a player's season sample is
+# too thin to trust on its own - most often a real injury-return season
+# (a handful of matches easing back in looks statistically "worse" than a
+# full healthy season, even for an elite player) rather than a genuine
+# decline. See `_blend_thin_sample` below.
+THIN_SAMPLE_MATCHES = 6
+
+# Columns that are already a rate/mean (or a simple presence count used as
+# a boolean flag downstream, e.g. `penalty_goals`), not a per-match total -
+# blending must not "de-rate" these by multiplying back up by match count.
+_ALREADY_RATE_COLUMNS = {"kick_percent_success"}
+
+
+def _blend_thin_sample(raw_fn, history: pd.DataFrame, season: str) -> Optional[tuple]:
+    """Wraps a one-season aggregator (`raw_fn(history, season) ->
+    Optional[(summed, count, position)]`, same shape as `_aggregate_caps`/
+    `_aggregate_club_caps`) so a too-thin season (< `THIN_SAMPLE_MATCHES`)
+    gets blended with the player's own most recent prior season that had
+    enough matches, weighted toward the prior ("prime") season the fewer
+    matches the current season has. Falls back to the thin current-season
+    data as-is if no usable prior season exists - never invents data."""
+    current = raw_fn(history, season)
+    if current is None:
+        return None
+    summed, count, position = current
+    if count >= THIN_SAMPLE_MATCHES:
+        return current
+
+    dates = history["game_date"].astype(str)
+    candidate_years = sorted(
+        {d[:4] for d in dates if len(d) >= 4 and d[:4] < str(season)}, reverse=True
+    )
+    for year in candidate_years:
+        prior = raw_fn(history, year)
+        if prior is None:
+            continue
+        prior_summed, prior_count, prior_position = prior
+        if prior_count < THIN_SAMPLE_MATCHES:
+            continue
+
+        w_current = count / THIN_SAMPLE_MATCHES
+        blended = {}
+        for col in summed.index:
+            cur_rate = summed[col] if col in _ALREADY_RATE_COLUMNS else summed[col] / count
+            if col in prior_summed.index:
+                prior_rate = (
+                    prior_summed[col] if col in _ALREADY_RATE_COLUMNS
+                    else prior_summed[col] / prior_count
+                )
+            else:
+                prior_rate = cur_rate
+            blended_rate = cur_rate * w_current + prior_rate * (1 - w_current)
+            blended[col] = blended_rate if col in _ALREADY_RATE_COLUMNS else blended_rate * count
+        return pd.Series(blended), count, (position or prior_position)
+
+    return current
+
+
+def _aggregate_caps_for_season(history: pd.DataFrame, nation: str, season: str) -> Optional[tuple]:
     caps = history[
         (history["team"] == nation)
         & history["game_date"].astype(str).str.startswith(season)
@@ -171,6 +229,12 @@ def _aggregate_caps(history: pd.DataFrame, nation: str, season: str) -> Optional
     position = map_raw_position(primary_raw)
 
     return summed, len(caps), position
+
+
+def _aggregate_caps(history: pd.DataFrame, nation: str, season: str) -> Optional[tuple]:
+    return _blend_thin_sample(
+        lambda h, s: _aggregate_caps_for_season(h, nation, s), history, season
+    )
 
 
 def _latest_available_season(team_id: str) -> Optional[str]:

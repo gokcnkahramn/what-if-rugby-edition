@@ -1,0 +1,2060 @@
+// Split out of the original app.js - loaded via <script> tags in index.html, same shared global scope, same execution order.
+// ===================== Live (pausable) single match =====================
+
+async function startLiveMatch(homeTeamId, awayTeamId, seed, boxId, allowSubsFor, reportTargetId, tactics, decisionTeams) {
+  const state = await api("/api/match/live/start", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({
+      home_team_id: homeTeamId, away_team_id: awayTeamId, seed, tactics, decision_teams: decisionTeams,
+      pre_match: true, // see `renderPreMatchScreen` - every mode gets a real kickoff screen now
+    }),
+  });
+  renderLiveMatchState(state, undefined, boxId, allowSubsFor, reportTargetId);
+}
+
+// `allowSubsFor`: null/undefined = both sides can substitute (a single
+// friendly, where the user built both teams themselves); "home"/"away"
+// restricts the "Substitute..." control to just that side (an interactive
+// tournament fixture, where the opponent is an auto-drafted/CPU side the
+// user shouldn't get to make substitution calls for).
+let liveBenchSortDir = "desc";
+// Mid-match "swap positions" selection in progress - null, or
+// {side, position} for the first of the two on-field players picked so far
+// (see `liveLineupTable`/`wireSwapButtons`). Reset whenever the lineup
+// re-renders (a new state object) so a stale pending swap from a previous
+// checkpoint/side can never leak into a later render.
+let pendingSwap = null;
+
+// Position fit and match condition are two separate numbers, never combined
+// into one - `natural_fit` (how good a player is at their own normal job)
+// comes from `Player.rating_at` and never changes mid-match; `condition` is
+// the engine's own live in-match stamina (0-100, see
+// `MatchEngine.condition_for`) and ticks down as the match goes on. Both are
+// shown side by side here so it's clear which is which.
+// `live_rating` (new) is a third, distinct number: the player's own static
+// `natural_fit` run through the engine's real current fatigue/form state
+// (see `MatchEngine.live_rating_for`) - "how are they actually playing right
+// now", not their condition % and not their season-long baseline. Bench
+// players don't get one (see `_bench_json`'s docstring in webapp.py), so the
+// bench text below stays fit/condition only.
+function liveLineupTable(side, lineup, bench, allowSubs) {
+  const rows = lineup.map(p => `
+    <tr><td>${p.position}</td><td>${p.name}</td><td>${p.natural_fit.toFixed(1)}</td><td>${p.condition.toFixed(0)}</td><td>${p.live_rating.toFixed(1)}</td>
+    <td>${allowSubs ? `<button class="live-sub-btn" data-side="${side}" data-pos="${p.position}">Substitute...</button>
+      <button class="live-swap-btn" data-side="${side}" data-pos="${p.position}">Swap positions...</button>` : ""}</td></tr>
+  `).join("");
+  const sortedBench = sortPlayersByRating(bench, liveBenchSortDir, "natural_fit");
+  const benchText = sortedBench.map(p => `${p.name} (fit ${p.natural_fit.toFixed(1)}, condition ${p.condition.toFixed(0)})`).join(", ") || "(none left)";
+  return `<table class="stats"><tr><th>Position</th><th>Player</th><th>Fit</th><th>Condition</th><th>Live rating</th><th></th></tr>${rows}</table>
+    <p class="muted">Bench (by natural-position rating): ${benchText}</p>`;
+}
+
+// `renderLiveMatchState`/`renderReport` re-render the same box (same
+// `playbackId`/`targetId`) repeatedly as a live match progresses (every
+// "Resume play"/"Skip to next substitution point" click rebuilds the whole
+// box from scratch, including a brand-new `pacedEventReveal`). Without
+// this, the PREVIOUS render's `setInterval` timer kept running in the
+// background against its own stale `cursor`/`events` closure even after
+// its DOM elements were wiped out by `box.innerHTML = ...` - harmless to
+// look at (nothing visible to paint into), but it kept firing
+// `playCheerSound()` for events the user had already moved past, which is
+// exactly the "cheer plays again after I've already clicked past those
+// scores" bug. Every `pacedEventReveal(...)` call site must go through
+// this wrapper, keyed by the same stable id the caller already uses for
+// its container (`playbackId`/`targetId`), so the old timer is always
+// stopped before the new one starts.
+const activePacedReveals = {};
+function startPacedReveal(key, ...args) {
+  if (activePacedReveals[key]) activePacedReveals[key].stop();
+  const reveal = pacedEventReveal(...args);
+  activePacedReveals[key] = reveal;
+  return reveal;
+}
+
+// `liveRevealProgress`: boxId -> {sessionId, shown} - how many of this
+// session's events were already fully shown as of the LAST render, so a
+// fresh render (after a continue/substitute) only paces the reveal of
+// events that arrived since then, instead of re-revealing the whole list
+// from scratch every time (the live state response always contains every
+// event up to the current pause point, not just new ones).
+const liveRevealProgress = {};
+
+// Live match stats table: a smaller subset of `renderReport`'s own box
+// score, built from the SAME `_team_stats_json` shape the backend now
+// also includes on the in-progress `_live_match_state_json` response
+// (previously only computed at full time) - so a manager can read real
+// running totals (possession/territory/carries/tackles/set-piece/kicking)
+// while a live match is paused, not just after the final whistle.
+// Monte Carlo "what-if" comparison: the SAME two lineups run many times
+// (`/api/match/monte_carlo`, `rugby_sim/tournament/monte_carlo.py`),
+// rendered here as real percentage-bar distributions - never collapsed
+// into one single mean/median number. Every bar's width/pct comes
+// straight from the server's own real tally of simulated outcomes.
+function mcBarRowsHtml(entries, labelFn) {
+  return entries.map(e => `
+    <div class="mc-bar-row">
+      <span class="mc-bar-label" title="${labelFn ? labelFn(e) : e.label}">${labelFn ? labelFn(e) : e.label}</span>
+      <div class="mc-bar-track"><div class="mc-bar-fill" style="width:${e.pct}%"></div></div>
+      <span class="mc-bar-pct">${e.pct}%</span>
+    </div>`).join("");
+}
+
+function mcStatLabel(name) {
+  return name.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+}
+
+function monteCarloReportHtml(data, homeName, awayName) {
+  const outcomeEntries = [
+    {label: `${homeName} wins`, pct: data.outcome_pct.home_win},
+    {label: "Draw", pct: data.outcome_pct.draw},
+    {label: `${awayName} wins`, pct: data.outcome_pct.away_win},
+  ];
+  const pomEntries = (data.player_of_the_match_distribution || []).slice(0, 10)
+    .map(e => ({label: `${e.name} (${e.team})`, pct: e.pct}));
+
+  const scoreCols = [homeName, awayName].map(name => `
+    <div>
+      <h5>${name} score</h5>
+      ${mcBarRowsHtml((data.score_distribution[name] || []).map(e => ({label: `${e.label} points`, pct: e.pct})))}
+    </div>`).join("");
+
+  const statNames = Object.keys(data.team_stats_distribution[homeName] || {});
+  const statBlocks = statNames.map(statName => `
+    <div class="mc-stat-block">
+      <h5>${mcStatLabel(statName)}</h5>
+      <div class="mc-two-col">
+        <div>
+          <div class="muted">${homeName}</div>
+          ${mcBarRowsHtml(data.team_stats_distribution[homeName][statName] || [])}
+        </div>
+        <div>
+          <div class="muted">${awayName}</div>
+          ${mcBarRowsHtml(data.team_stats_distribution[awayName][statName] || [])}
+        </div>
+      </div>
+    </div>`).join("");
+
+  return `
+    <h3>Monte Carlo result (${data.runs} matches simulated)</h3>
+    <div class="mc-stat-block">
+      <h5>Match outcome distribution</h5>
+      ${mcBarRowsHtml(outcomeEntries)}
+    </div>
+    <div class="mc-two-col">${scoreCols}</div>
+    <div class="mc-stat-block">
+      <h5>Player of the Match distribution</h5>
+      ${mcBarRowsHtml(pomEntries)}
+    </div>
+    ${collapsibleHtml("mc-all-stats", "Full percentage distribution for every stat", statBlocks, false)}
+  `;
+}
+
+function liveStatsTableHtml(stats, skipHeading) {
+  const entries = Object.entries(stats || {});
+  if (!entries.length) return "";
+  const pct = v => (v === null || v === undefined) ? "-" : `${v}%`;
+  const rows = entries.map(([name, s]) => `
+    <tr><td>${name}</td><td>${s.tries}</td><td>${s.penalty_goals}</td><td>${s.drop_goals}</td>
+    <td>${s.possession_pct ?? "-"}%</td><td>${s.territory_pct}%</td>
+    <td>${s.carries ?? 0}</td><td>${s.metres_gained ?? 0}</td>
+    <td>${s.tackles_made ?? 0}/${s.tackles_missed ?? 0}</td>
+    <td>${s.turnovers_won ?? 0}/${s.turnovers_conceded ?? 0}</td>
+    <td>${s.scrums_won ?? 0}/${s.scrums_contested ?? 0} (${pct(s.scrum_success_rate)})</td>
+    <td>${s.lineouts_won ?? 0}/${s.lineouts_contested ?? 0} (${pct(s.lineout_success_rate)})</td>
+    <td>${s.kicking_accuracy !== null && s.kicking_accuracy !== undefined ? pct(s.kicking_accuracy) : "-"}</td>
+    <td>${s.yellow_cards}/${s.red_cards}</td></tr>`).join("");
+  return `
+    ${skipHeading ? "" : "<h4>Live stats</h4>"}
+    <table class="stats">
+      <tr><th>Team</th><th>Tries</th><th>Pens</th><th>DGs</th>
+      <th>Poss</th><th>Territory</th><th>Carries</th><th>Metres</th>
+      <th>Tackles m/mi</th><th>Turnovers w/c</th>
+      <th>Scrums</th><th>Lineouts</th><th>Kick acc</th><th>Cards Y/R</th></tr>
+      ${rows}
+    </table>`;
+}
+
+// Manager-controls pass: a `pending_penalty` on the live state means a
+// decision-team's own penalty is awaiting a real choice instead of the AI
+// auto-picking - "Resume play"/skip is hidden (it's a no-op server-side
+// anyway while a decision is pending) and this panel takes its place.
+// "Kick for posts" is only offered when `can_go_for_posts` is true (own-22/
+// own-tryline penalties stay realism-gated, see `_apply_penalty_decision`
+// server-side) - never shown as a button the manager could pick and have
+// silently rejected.
+function penaltyDecisionHtml(pending) {
+  if (!pending) return "";
+  return `
+    <div class="row" id="penalty-decision" style="border:1px solid var(--accent); border-radius:8px; padding:10px 14px; gap:10px;">
+      <strong>${pending.team} won a penalty - what should they do?</strong>
+      ${pending.can_go_for_posts ? `<button class="pen-decide-btn" data-choice="posts">Kick for posts</button>` : ""}
+      <button class="pen-decide-btn" data-choice="touch">Kick to touch</button>
+      <button class="pen-decide-btn" data-choice="quick_tap">Quick tap</button>
+      <button class="pen-decide-btn" data-choice="scrum">Take the scrum</button>
+      <button class="pen-decide-btn muted" data-choice="auto">Let the AI decide</button>
+      <span class="muted" id="penalty-decision-status"></span>
+    </div>`;
+}
+
+// A genuine pre-kickoff screen: the server-side engine is already
+// registered (see `_start_live_match(auto_advance_to_first_checkpoint=False)`)
+// but sitting at minute 0 with zero events - nothing has been simulated
+// yet, so a tactics choice made here genuinely applies from the very
+// first minute, not from whatever checkpoint the match happened to
+// already be at. Shown exactly once per match, in EVERY mode (Friendly,
+// Draft, Tournament/Season's own per-fixture pause, Classic Matches) -
+// `renderLiveMatchState` itself only ever sees a state whose events
+// already exist, so this is a separate, earlier screen, not a variant of
+// it. "Start match" hands off to the normal paced live-match UI; "Simulate
+// match" runs the exact same auto-continue/auto-decide-penalty loop the
+// in-match "Skip to end of match" button already uses, just before the
+// live view is ever shown, going straight to the final report.
+function isPreKickoffState(state) {
+  return !state.finished && state.minute === 0 && (!state.events || state.events.length === 0);
+}
+
+function renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview) {
+  const boxKey = boxId || "live-match-area";
+  const box = document.getElementById(boxKey);
+  const showHome = allowSubsFor === undefined || allowSubsFor === null || allowSubsFor === "home";
+  const showAway = allowSubsFor === undefined || allowSubsFor === null || allowSubsFor === "away";
+  box.innerHTML = `
+    <h3>${state.home.name} v ${state.away.name}</h3>
+    <p class="muted">Set tactics for the side(s) you control, then kick off - or simulate the
+      whole match instantly without watching it live.</p>
+    <div class="row" style="align-items:flex-start; flex-wrap:wrap; gap:14px;">
+      ${showHome ? `<div>${tacticsPickerHtml("prematch-home", state.home.name)}${favoredPlayerPickerHtml("prematch-home", state.home.lineup)}</div>` : ""}
+      ${showAway ? `<div>${tacticsPickerHtml("prematch-away", state.away.name)}${favoredPlayerPickerHtml("prematch-away", state.away.lineup)}</div>` : ""}
+    </div>
+    <div class="row">
+      <button id="prematch-start">Start match</button>
+      <button id="prematch-simulate">Simulate match</button>
+      <span class="muted" id="prematch-status"></span>
+    </div>`;
+
+  async function applyPreMatchTactics() {
+    if (showHome) {
+      const t = readTactics("prematch-home");
+      const favoredPlayer = readFavoredPlayer("prematch-home");
+      if (Object.keys(t).length || favoredPlayer) {
+        await api(`/api/match/live/${state.session_id}/set_tactics`, {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({team: state.home.name, tactics: t, favored_player: favoredPlayer}),
+        });
+      }
+    }
+    if (showAway) {
+      const t = readTactics("prematch-away");
+      const favoredPlayer = readFavoredPlayer("prematch-away");
+      if (Object.keys(t).length || favoredPlayer) {
+        await api(`/api/match/live/${state.session_id}/set_tactics`, {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({team: state.away.name, tactics: t, favored_player: favoredPlayer}),
+        });
+      }
+    }
+  }
+
+  document.getElementById("prematch-start").onclick = async () => {
+    const status = document.getElementById("prematch-status");
+    setStatus(status, "kicking off...");
+    try {
+      await applyPreMatchTactics();
+      const next = await api(`/api/match/live/${state.session_id}/continue`, {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: "{}",
+      });
+      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+    } catch (e) {
+      showError(status, "Error: " + e.message);
+    }
+  };
+
+  document.getElementById("prematch-simulate").onclick = async () => {
+    const status = document.getElementById("prematch-status");
+    setStatus(status, "simulating the whole match...");
+    try {
+      await applyPreMatchTactics();
+      let current = state;
+      let guard = 0;
+      while (!current.finished && guard < 2000) {
+        guard += 1;
+        if (current.pending_penalty) {
+          current = await api(`/api/match/live/${current.session_id}/decide_penalty`, {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({choice: "auto"}),
+          });
+        } else {
+          current = await api(`/api/match/live/${current.session_id}/continue`, {
+            method: "POST", headers: {"Content-Type": "application/json"}, body: "{}",
+          });
+        }
+      }
+      if (!current.finished) {
+        throw new Error("the match didn't reach full time within a reasonable number of steps - this is a real bug, not expected.");
+      }
+      renderLiveMatchState(current, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+    } catch (e) {
+      showError(status, "Error: " + e.message);
+    }
+  };
+}
+
+function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview) {
+  if (isPreKickoffState(state)) {
+    renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+    return;
+  }
+  const boxKey = boxId || "live-match-area";
+  const box = document.getElementById(boxKey);
+
+  // Once the match is actually over, don't render any of the mid-match live
+  // UI at all - no lineup/"Substitute..." tables (there's nothing left to
+  // substitute for), no partial "paused at X'" event log, no Resume/skip
+  // buttons. Rendering those alongside the final report used to show the
+  // match twice: the live view's own last chunk of events in one box, and
+  // the full final report's complete event list in another, right below
+  // it. Now this box is cleared and the one full report is the only thing
+  // shown, in every mode (friendly, tournament, draft) that uses this
+  // function - they all funnel through here.
+  if (state.finished) {
+    box.innerHTML = "";
+    if (state.result) {
+      renderReport(state.result, reportTargetId, true);
+    }
+    if (onFinished) onFinished(state);
+    return;
+  }
+
+  const homeSubsAllowed = allowSubsFor === undefined || allowSubsFor === null || allowSubsFor === "home";
+  const awaySubsAllowed = allowSubsFor === undefined || allowSubsFor === null || allowSubsFor === "away";
+
+  if (!liveRevealProgress[boxKey] || liveRevealProgress[boxKey].sessionId !== state.session_id) {
+    liveRevealProgress[boxKey] = {sessionId: state.session_id, shown: 0};
+  }
+  pendingSwap = null;
+  const startAt = Math.min(liveRevealProgress[boxKey].shown, state.events.length);
+  const playbackId = `${boxKey}-live-playback`;
+
+  // Manager-controls pass, follow-up: tactics are no longer picked once
+  // at tournament/season start and locked in - the live match screen
+  // itself (the real "before this match"/"mid-match" moment) is where a
+  // manager can set or change their own team's gameplan, via
+  // `MatchEngine.update_tactics` applying live. Only shown for a side the
+  // caller actually lets this user control (same `homeSubsAllowed`/
+  // `awaySubsAllowed` gate substitutions already use).
+  // Team management (tactics + substitutions): both teams side by side,
+  // names aligned in one header row - a single clickable/expandable
+  // section instead of an always-visible "Tactics" block followed
+  // separately by an always-visible lineup/bench row, so neither pushes
+  // the live pitch/events out of view until the user actually wants it
+  // (same collapsible convention "Live stats"/"Monte Carlo preview"
+  // already use, now applied consistently to every secondary panel here).
+  const teamManagementHtml = `
+    <div class="team-mgmt-cols team-mgmt-names">
+      <div><h4>${logoImgHtml(state.home.name, 32)}${state.home.name}</h4></div>
+      <div><h4>${logoImgHtml(state.away.name, 32)}${state.away.name}</h4></div>
+    </div>
+    <div class="team-mgmt-cols">
+      <div>${homeSubsAllowed ? `
+        ${tacticsPickerHtml(`${playbackId}-tac-home`, state.home.name)}
+        ${favoredPlayerPickerHtml(`${playbackId}-tac-home`, state.home.lineup)}
+        <div class="row">
+          <button class="live-apply-tactics-btn" data-side="home">Apply tactics</button>
+          <span class="muted" id="${playbackId}-tac-home-status"></span>
+        </div>` : aiControlledPanelHtml(state.home.name)}</div>
+      <div>${awaySubsAllowed ? `
+        ${tacticsPickerHtml(`${playbackId}-tac-away`, state.away.name)}
+        ${favoredPlayerPickerHtml(`${playbackId}-tac-away`, state.away.lineup)}
+        <div class="row">
+          <button class="live-apply-tactics-btn" data-side="away">Apply tactics</button>
+          <span class="muted" id="${playbackId}-tac-away-status"></span>
+        </div>` : aiControlledPanelHtml(state.away.name)}</div>
+    </div>
+    <div class="row">
+      ${sortToggleHtml("live-bench-sort")}
+    </div>
+    <div id="live-sub-picker"></div>
+    <div class="team-mgmt-cols">
+      <div>${liveLineupTable("home", state.home.lineup, state.home.bench, homeSubsAllowed)}</div>
+      <div>${liveLineupTable("away", state.away.lineup, state.away.bench, awaySubsAllowed)}</div>
+    </div>`;
+
+  // FM style: the 3 clickable tabs (Live stats / Team management / Monte
+  // Carlo preview) sit right under the playback controls, BEFORE the
+  // pitch+event-log row - previously they were the very last thing in the
+  // box, after the (potentially long, scrolling) event log, so reaching
+  // them meant scrolling past the whole match first (user-reported: "altta
+  // kalıyor ve insanın pek kullanası gelmiyor"). Only Monte Carlo
+  // preview's own expanded body is allowed to run long/scroll on its own -
+  // the tab ROW itself is always immediately reachable now.
+  box.innerHTML = `
+    <h3>Live match - paused at ${state.minute}'</h3>
+    <div id="scoreline">${state.scoreline}</div>
+    ${playbackControlsHtml(playbackId, false)}
+    ${tabGroupHtml(`${playbackId}-tabs`, [
+      {id: "stats", label: "Live stats", bodyHtml: liveStatsTableHtml(state.stats, true)},
+      {id: "teammgmt", label: "Team management", bodyHtml: teamManagementHtml},
+      ...(allowMonteCarloPreview === false ? [] : [{
+        id: "mc", label: "Monte Carlo preview",
+        bodyHtml: `<div class="row">
+          <button id="live-mc-preview">How might this match end? (can take a few seconds)</button>
+          <span class="muted" id="live-mc-status"></span>
+        </div>
+        <div id="live-mc-report"></div>`,
+      }]),
+    ])}
+    <div id="${playbackId}-penalty-slot"></div>
+    <div class="row" ${state.pending_penalty ? 'style="display:none"' : ""}>
+      <button id="live-continue">Resume play</button>
+      <button id="live-auto-to-sub">Skip to next substitution point</button>
+      <button id="live-skip-to-end">Skip to end of match</button>
+      <span class="muted" id="live-status"></span>
+    </div>
+    <div class="live-main-row">
+      <div class="live-pitch-col">
+        ${zoneBarHtml(`${playbackId}-zonebar`)}
+        ${pitchSvgHtml(`${playbackId}-pitch`)}
+      </div>
+      <div class="live-events-col">
+        <div id="${playbackId}-events" class="events"></div>
+      </div>
+    </div>`;
+
+  const eventsEl = document.getElementById(`${playbackId}-events`);
+  const scorelineEl = document.getElementById("scoreline");
+  // The decision box only appears once the paced reveal has actually
+  // caught up to the real moment that penalty was won (not immediately on
+  // page load, ahead of the commentary text that explains it) - and the
+  // whole slot goes back to empty the instant a choice is made (the
+  // decide_penalty response has `pending_penalty: null`, so the very next
+  // render's slot simply stays blank until the next one comes up).
+  const showPendingPenalty = () => {
+    const slot = document.getElementById(`${playbackId}-penalty-slot`);
+    if (!slot || !state.pending_penalty) return;
+    slot.innerHTML = penaltyDecisionHtml(state.pending_penalty);
+    slot.querySelectorAll(".pen-decide-btn").forEach(btn => {
+      btn.onclick = async () => {
+        const status = document.getElementById("penalty-decision-status");
+        setStatus(status, "applying...");
+        try {
+          const next = await api(`/api/match/live/${state.session_id}/decide_penalty`, {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({choice: btn.dataset.choice}),
+          });
+          renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+        } catch (e) {
+          showError(status, "Error: " + e.message);
+        }
+      };
+    });
+  };
+  const reveal = startPacedReveal(playbackId, eventsEl, state.events, startAt, undefined, showPendingPenalty, (h, a) => {
+    if (scorelineEl) scorelineEl.textContent = `${state.home.name} ${h} - ${a} ${state.away.name}`;
+  }, state.home_advantage_for, {
+    homeName: state.home.name, awayName: state.away.name,
+    home: state.home.lineup, away: state.away.lineup,
+  });
+  wirePlaybackControls(playbackId, reveal);
+  liveRevealProgress[boxKey].shown = state.events.length;
+  wireTabGroups(box);
+
+  box.querySelectorAll(".live-apply-tactics-btn").forEach(btn => {
+    btn.onclick = async () => {
+      const side = btn.dataset.side;
+      const teamName = side === "home" ? state.home.name : state.away.name;
+      const status = document.getElementById(`${playbackId}-tac-${side}-status`);
+      setStatus(status, "applying...");
+      try {
+        const next = await api(`/api/match/live/${state.session_id}/set_tactics`, {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            team: teamName, tactics: readTactics(`${playbackId}-tac-${side}`),
+            favored_player: readFavoredPlayer(`${playbackId}-tac-${side}`),
+          }),
+        });
+        renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+      } catch (e) {
+        showError(status, "Error: " + e.message);
+      }
+    };
+  });
+
+  wireSortToggle("live-bench-sort", () => liveBenchSortDir, (d) => { liveBenchSortDir = d; },
+    () => renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview));
+
+  box.querySelectorAll(".live-sub-btn").forEach(btn => {
+    btn.onclick = () => renderLiveSubPicker(state, btn.dataset.side, btn.dataset.pos, boxId, onFinished, allowSubsFor, reportTargetId);
+  });
+  box.querySelectorAll(".live-swap-btn").forEach(btn => {
+    btn.onclick = () => handleSwapClick(state, btn.dataset.side, btn.dataset.pos, boxId, onFinished, allowSubsFor, reportTargetId);
+  });
+  const mcPreviewBtn = document.getElementById("live-mc-preview");
+  if (mcPreviewBtn) {
+    mcPreviewBtn.onclick = async () => {
+      const status = document.getElementById("live-mc-status");
+      setStatus(status, "simulating...");
+      try {
+        const data = await api(`/api/match/live/${state.session_id}/monte_carlo_preview`, {
+          method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({n: 100}),
+        });
+        const mcBox = document.getElementById("live-mc-report");
+        mcBox.innerHTML = monteCarloReportHtml(data, state.home.name, state.away.name);
+        wireCollapsibles(mcBox);
+        setStatus(status, "");
+      } catch (e) {
+        showError(status, "Error: " + e.message);
+      }
+    };
+  }
+
+  const continueBtn = document.getElementById("live-continue");
+  continueBtn.onclick = async () => {
+    const status = document.getElementById("live-status");
+    setStatus(status, "resuming...");
+    try {
+      const next = await api(`/api/match/live/${state.session_id}/continue`, {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: "{}",
+      });
+      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+    } catch (e) {
+      showError(status, "Error: " + e.message);
+    }
+  };
+  // "Skip to next substitution" in the live/pausable context: the pause
+  // checkpoints (LIVE_MATCH_CHECKPOINTS in webapp.py, e.g. 20'/40'/60'/70')
+  // ARE the substitution opportunities - each `.../continue` call already
+  // advances to exactly the next one and stops there (never further), so
+  // this button is just that one call, not a search/loop. From 22' this
+  // lands on 40' and stops (offering the chance to sub, whether or not you
+  // take it); from 41' it lands on 60' and stops - always exactly the next
+  // checkpoint, never skipping past one looking for something "more
+  // interesting" to happen first.
+  document.getElementById("live-auto-to-sub").onclick = async () => {
+    const status = document.getElementById("live-status");
+    setStatus(status, "advancing to the next substitution point...");
+    try {
+      const next = await api(`/api/match/live/${state.session_id}/continue`, {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: "{}",
+      });
+      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+    } catch (e) {
+      showError(status, "Error: " + e.message);
+    }
+  };
+  // "Skip to end of match" - repeatedly calls the exact same `.../continue`
+  // endpoint "Resume play" uses, one checkpoint at a time, until the match
+  // reports finished - no backend change needed, this is just doing
+  // several of the same round-trips the user would otherwise click
+  // through one at a time. Unlike the plain report's "Skip to end" (which
+  // instantly reveals an already-fully-simulated event list), this one
+  // actually drives the match to completion first, then reveals it.
+  //
+  // A real, must-fix bug this had: a decision-team's own penalty pauses
+  // `advance_to` server-side (see `_pending_penalty`) - `.../continue`
+  // then just returns the SAME unfinished state again and again (the
+  // server won't advance past a pending decision on its own), so this
+  // loop never terminated and eventually the browser gave up on the
+  // flood of identical requests ("Failed to fetch"). Fixed by resolving
+  // any pending penalty with "auto" (the same "let the AI decide" quick
+  // dismiss the manual button already offers) before each `.../continue`
+  // call - skip-to-end is an explicit "I don't want to make these calls
+  // right now" action, so auto-deciding every one of them while skipping
+  // is the correct behavior, not a workaround.
+  document.getElementById("live-skip-to-end").onclick = async () => {
+    const status = document.getElementById("live-status");
+    let current = state;
+    let guard = 0;
+    try {
+      while (!current.finished && guard < 2000) {
+        guard += 1;
+        setStatus(status, "skipping to the end of the match...");
+        if (current.pending_penalty) {
+          current = await api(`/api/match/live/${current.session_id}/decide_penalty`, {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({choice: "auto"}),
+          });
+        } else {
+          current = await api(`/api/match/live/${current.session_id}/continue`, {
+            method: "POST", headers: {"Content-Type": "application/json"}, body: "{}",
+          });
+        }
+      }
+      if (!current.finished) {
+        throw new Error("the match didn't reach full time within a reasonable number of steps - this is a real bug, not expected.");
+      }
+      renderLiveMatchState(current, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+    } catch (e) {
+      showError(status, "Error: " + e.message);
+    }
+  };
+}
+
+// Like draft mode's depth chart / `/api/rank`, the bench picker shows each
+// candidate's OWN natural position plus their fit rating AT THE SPECIFIC
+// POSITION being substituted into (never the same number) - computed
+// server-side via `/api/rank` (`Player.rating_at`), not duplicated in JS.
+async function renderLiveSubPicker(state, side, position, boxId, onFinished, allowSubsFor, reportTargetId) {
+  const picker = document.getElementById("live-sub-picker");
+  const bench = state[side].bench;
+  if (!bench.length) {
+    picker.innerHTML = `<p class="muted">No bench players left for ${state[side].name}.</p>`;
+    return;
+  }
+  picker.innerHTML = `<p class="muted">Loading fit ratings...</p>`;
+  let ranked;
+  try {
+    ranked = await api("/api/rank", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({player_ids: bench.map(p => p.id), position}),
+    });
+  } catch (e) {
+    picker.innerHTML = `<p class="muted">Could not load fit ratings: ${e.message}</p>`;
+    return;
+  }
+  const sorted = liveBenchSortDir === "desc"
+    ? [...ranked].sort((a, b) => b.fit - a.fit)
+    : [...ranked].sort((a, b) => a.fit - b.fit);
+  // `/api/rank` only returns fit (it's a pure position-fit lookup, reused
+  // from draft mode) - condition is live in-match stamina the bench list
+  // already carries (`_bench_json`), so it's merged in here by id rather
+  // than duplicated into `/api/rank` itself.
+  const conditionById = new Map(bench.map(p => [p.id, p.condition]));
+  picker.innerHTML = `
+    <div class="row">
+      <span class="muted">Bring on for ${state[side].name} at ${position} (name, natural position, fit at ${position}, condition):</span>
+      ${sortToggleHtml("live-sub-picker-sort")}
+    </div>
+    <div class="row">
+      ${sorted.map(p => `<button class="live-sub-pick" data-id="${p.id}">${p.name} (${p.natural_position}) - fit ${p.fit.toFixed(1)}, condition ${(conditionById.get(p.id) ?? 100).toFixed(0)}</button>`).join("")}
+    </div>`;
+  wireSortToggle("live-sub-picker-sort", () => liveBenchSortDir, (d) => { liveBenchSortDir = d; },
+    () => renderLiveSubPicker(state, side, position, boxId, onFinished, allowSubsFor, reportTargetId));
+  picker.querySelectorAll(".live-sub-pick").forEach(btn => {
+    btn.onclick = async () => {
+      try {
+        const next = await api(`/api/match/live/${state.session_id}/substitute`, {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({team: side, position, bench_player_id: parseInt(btn.dataset.id, 10)}),
+        });
+        renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+      } catch (e) {
+        alert("Could not make that substitution: " + e.message);
+      }
+    };
+  });
+}
+
+// First click on a "Swap positions..." button remembers that on-field
+// player; a second click (same side, different position) performs the
+// actual swap via `/api/match/live/<id>/swap`. Clicking the SAME position
+// again cancels the pending swap, and picking a position on the OTHER side
+// restarts the pending swap on that side instead (a swap is always within
+// one team, same as the real rugby mechanic this models).
+function handleSwapClick(state, side, position, boxId, onFinished, allowSubsFor, reportTargetId) {
+  const picker = document.getElementById("live-sub-picker");
+  if (!pendingSwap || pendingSwap.side !== side) {
+    pendingSwap = {side, position};
+    picker.innerHTML = `<p class="muted">Swap ${position} with which other on-field position for ${state[side].name}? Click "Swap positions..." on the other player.</p>`;
+    return;
+  }
+  if (pendingSwap.position === position) {
+    pendingSwap = null;
+    picker.innerHTML = "";
+    return;
+  }
+  const positionA = pendingSwap.position;
+  const positionB = position;
+  pendingSwap = null;
+  (async () => {
+    try {
+      const next = await api(`/api/match/live/${state.session_id}/swap`, {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({team: side, position_a: positionA, position_b: positionB}),
+      });
+      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+    } catch (e) {
+      alert("Could not make that swap: " + e.message);
+    }
+  })();
+}
+
+// A self-contained HTML file (inlined CSS, no external requests) of
+// whatever's currently in a report box - the live web UI already renders
+// this, this just freezes one view into a file you can keep/share/open
+// offline without the server running.
+const SNAPSHOT_CSS = `
+:root{--bg:#0f1613;--panel:#182622;--accent:#4caf7d;--text:#e8f1ec;--muted:#9fb8ad;--border:#2a3d36}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,Segoe UI,Roboto,sans-serif;padding:24px}
+h1{font-size:1.3rem}h3,h4{margin-top:24px}
+#scoreline{font-size:1.4rem;margin:10px 0}
+#events{max-height:600px;overflow-y:auto;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px;font-size:0.85rem}
+#events div{padding:2px 0}
+table.stats{border-collapse:collapse;margin-top:12px;width:100%}
+table.stats th,table.stats td{border:1px solid var(--border);padding:6px 8px;font-size:0.82rem;text-align:left}
+.muted{color:var(--muted);font-size:0.8rem}
+.match-link{background:none;border:none;color:var(--text);text-decoration:underline;cursor:default;padding:2px 0;font:inherit}
+`;
+
+function downloadHtmlSnapshot(title, bodyHtml, filenameBase) {
+  const doc = `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>` +
+    `<style>${SNAPSHOT_CSS}</style></head><body><h1>${title}</h1>${bodyHtml}` +
+    `<p class="muted">Static snapshot from What If Rugby Edition - generated ${new Date().toISOString()}.</p>` +
+    `</body></html>`;
+  const blob = new Blob([doc], {type: "text/html"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${filenameBase.replace(/[^A-Za-z0-9]+/g, "_") || "report"}.html`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function snapshotButtonHtml(id) {
+  return `<div class="row"><button id="${id}">Download as standalone HTML file</button></div>`;
+}
+
+// ===================== Paced event reveal (client-side only) ===============
+// The server always computes a match's full event list in one shot (a
+// finished match report, or whatever's happened up to the current live
+// pause point) - this purely animates *revealing* it, a short delay
+// between each line instead of dumping the whole list at once, plus
+// "skip to next substitution" (jump the reveal cursor to the next event
+// whose text mentions a substitution or injury - see match_engine.py's
+// commentary wording: "Substitution:", "Tactical substitution:", or
+// "Injury: ... comes on."/"no replacements left") and "skip to end"
+// (reveal everything immediately - the fast path, not the only path).
+const SUB_EVENT_RE = /substitution|injury/i;
+
+// Matches a successful scoring event's commentary text ONLY - a converted
+// try, a slotted conversion, a kicked penalty, or a successful drop goal
+// (see match_engine.py's exact wording: "TRY! ... crosses the
+// whitewash...", "... slots the conversion.", "... kicks the penalty.",
+// "DROP GOAL! ... drops a goal.") - deliberately NOT a missed
+// conversion/penalty ("... drifts wide."/"... is off target."), which
+// should stay silent.
+const SCORE_EVENT_RE = /^TRY!|slots the conversion\.|kicks the penalty\.|^DROP GOAL!/;
+
+// A short (~2.5s) stadium crowd-cheer burst for a qualifying score - never
+// the full ~37s recording (real matches don't have 35-second gaps between
+// scores). `.play()` is wrapped so a browser blocking autoplay (no prior
+// user gesture) is a silent no-op, not an error.
+function playCheerSound() {
+  try {
+    const audio = new Audio("/sfx/crowd_cheer.ogg");
+    audio.play().catch(() => {});
+    setTimeout(() => { try { audio.pause(); } catch (e) {} }, 2500);
+  } catch (e) {}
+}
+
+// Whether a just-revealed scoring event should trigger the crowd-cheer sfx:
+// - At a neutral venue (`homeAdvantageFor` falsy - no real home side,
+//   e.g. Nations Championship finals, most World Cup matches, Friendly/
+//   Draft/custom matches), either team's score cheers.
+// - In a match with a genuine real-world home side, ONLY that home team's
+//   score cheers - the away/visiting side stays silent, matching real
+//   stadium atmosphere rather than a blanket "any score cheers" rule.
+function shouldPlayCheer(event, homeAdvantageFor) {
+  if (!event || !SCORE_EVENT_RE.test(event.text)) return false;
+  if (!homeAdvantageFor) return true;
+  return event.team === homeAdvantageFor;
+}
+
+function formatEventLine(e) {
+  return `<div>[${e.minute}'] ${e.text} (${e.score_home}-${e.score_away})</div>`;
+}
+
+// The score AS OF the reveal cursor - i.e. the score after the last event
+// actually revealed so far, not the match's true/final score. Each
+// `CommentaryEvent` already carries a running score snapshot
+// (`score_home`/`score_away`, see `match_engine.py`), so this is just
+// "whatever the most recently revealed event says the score was", or 0-0
+// if nothing has been revealed yet (cursor 0, kickoff).
+function scoreAtCursor(events, cursor) {
+  if (cursor <= 0 || !events.length) return {home: 0, away: 0};
+  const e = events[Math.min(cursor, events.length) - 1];
+  return {home: e.score_home, away: e.score_away};
+}
+
+// The zone (see `CommentaryEvent.zone` - "home_22"/"midfield"/"away_22")
+// AS OF the reveal cursor, same "most recently revealed event" convention
+// as `scoreAtCursor` - `null` before anything's been revealed yet.
+function zoneAtCursor(events, cursor) {
+  if (cursor <= 0 || !events.length) return null;
+  return events[Math.min(cursor, events.length) - 1].zone || null;
+}
+
+// A simple, non-SVG/canvas "where is play happening" indicator - three
+// plain segments (Home 22 / Midfield / Away 22), one highlighted via a CSS
+// class. Phase 1 of a planned simple-to-complex territory visualization
+// (see `MATCH_ENGINE_MODEL.md` item 3) - deliberately coarse, matching the
+// engine's own 3-zone model exactly, nothing fancier promised yet.
+function zoneBarHtml(id) {
+  return `<div class="zone-bar" id="${id}">
+    <div class="zone-segment" data-zone="home_tryline">Home line</div>
+    <div class="zone-segment" data-zone="home_22">Home 22</div>
+    <div class="zone-segment" data-zone="midfield">Midfield</div>
+    <div class="zone-segment" data-zone="away_22">Away 22</div>
+    <div class="zone-segment" data-zone="away_tryline">Away line</div>
+  </div>`;
+}
+
+// Looked up by a naming convention (`<events-el-id minus "-events"> +
+// "-zonebar"`) rather than threaded through as an extra parameter at every
+// `pacedEventReveal`/`startPacedReveal` call site - purely additive: a
+// caller that never rendered a zone-bar div simply finds nothing to
+// update and this is a silent no-op.
+function updateZoneBar(eventsEl, events, cursor) {
+  if (!eventsEl || !eventsEl.id) return;
+  const bar = document.getElementById(eventsEl.id.replace(/-events$/, "-zonebar"));
+  if (!bar) return;
+  const zone = zoneAtCursor(events, cursor);
+  bar.querySelectorAll(".zone-segment").forEach(seg => {
+    seg.classList.toggle("active", zone != null && seg.dataset.zone === zone);
+  });
+}
+
+// -- Pitch diagram (all 30 players, positions DERIVED from zone/side -----
+// not simulated - see MATCH_ENGINE_MODEL.md item 3/section 24 of the
+// project plan). Coordinate system: x in [0,150] (0 = home try line, 150 =
+// away try line, matching `Zone`'s own left-to-right order - a real rugby
+// pitch is roughly 100m x 70m, ~1.43:1, so a 150x100 viewBox is a close,
+// simple stand-in), y in [0,100] (0 = left touchline, 100 = right
+// touchline, matching `Side`). `preserveAspectRatio` is left at its
+// default ("xMidYMid meet") everywhere below - NOT "none" - so a circle
+// drawn in this coordinate space always renders as an actual circle
+// (letterboxed if the container's own aspect ratio doesn't exactly match,
+// never stretched into an oval).
+const ZONE_X = {home_tryline: 8, home_22: 33, midfield: 75, away_22: 117, away_tryline: 142};
+const SIDE_Y = {left: 25, middle: 50, right: 75};
+
+// A stylized "generic phase of play" formation, NOT a simulated/tracked
+// position - the same honesty convention `attribute_mapping.py`'s
+// heuristics already use elsewhere in this project. `dx` is always
+// relative to this team's OWN try line (negative = further back toward
+// it - applied via each team's fixed `xSign` in `computePlayerPositions`,
+// never flipped by who currently has the ball) and `dy` is relative to
+// the ball's current `Side` (0 = right on the ball's lateral position,
+// negative = toward the LEFT touchline, positive = toward the RIGHT
+// touchline).
+//
+// Grounded in real rugby union tactical shape (cross-checked against
+// rugbyslate.com's defending/attacking/backs-moves articles and
+// uprugbyacademy.com's 1-3-3-1 system guide, not invented - see this
+// project's plan notes for the specific pages and concepts checked):
+// attack and defense are two genuinely DIFFERENT shapes - not mirror
+// images of each other, and not the same table reused for both.
+//
+// ATTACK is a staggered pod shape (rugbyslate's "backs moves"/1-3-3-1
+// system): forwards in tight pockets close to the ball, half-backs/
+// centres/wings progressively deeper, fullback deepest of all (~10-14m
+// behind). The backline stays fairly narrow through the forwards/centres
+// (shape width is mostly carried by the wings, who swing in late) - this
+// is deliberate, not a bug: real attacking width research (Hudl's
+// Rugby Championship analysis) puts a team's actual attacking shape width
+// around 10-15m, carried by depth/pod positioning more than by every back
+// standing out wide.
+//
+// DEFENSE, per rugbyslate's own "drift defence"/"blitz defence" articles,
+// is the one that must be WIDE, not narrow: a real defensive line marks
+// the attack's own width player-for-player (a blitz line is "hard and
+// fast... negating the overlap" by meeting each attacker 1-on-1; a drift
+// line shifts the whole line outward to cover the ball once it's passed)
+// - if the defense stayed bunched near the ball the way an earlier version
+// of this table had it, a real team could simply pass to the edge and
+// beat an unmarked defender 1-on-1, exactly the failure mode reported
+// against this diagram. Fixed: DEFENSE's backline (fly-half through
+// outside centre) now spreads AT LEAST as wide as ATTACK's own backline
+// (matching the "cover the overlap" principle), while staying flat/shallow
+// in depth (within a few metres of the gain line - a real blitz/drift line
+// doesn't retreat, it's the fullback alone who drops back 8-12m to cover
+// kicks). Same depth ORDER in both tables (front row -> back row ->
+// half-backs -> centres -> wings -> fullback), genuinely different
+// magnitudes rather than a negated copy of one table - so averaging across
+// many attack/defense events still shows real depth variation instead of
+// cancelling toward a flat line (the original bug this diagram had).
+// (~1.9 diagram units per metre of real pitch length, ~1.4 per metre of
+// width - derived from this diagram's own `ZONE_X`/pitch-width scale.)
+// Forward-position offsets below are 2x their originally-researched
+// magnitude (confirmed via a direct distance trace: at the original scale
+// most forward pairs landed under ~6.4 diagram units apart - less than the
+// rendered dot's own diameter, `playerDotMarkup`'s `r="3.2"` - so the pod
+// visually read as one overlapping blob rather than 8 distinguishable
+// positions, flagged directly by the user). Doubling is a uniform scale
+// (every forward-forward distance scales by exactly 2x), so the real
+// depth-order/pod SHAPE this table's own research comment above describes
+// is unchanged - only legibility against the dot's own fixed rendered size
+// improved. Scrum/lineout get their own genuinely tight, untouched tables
+// (`EXPERIMENTAL_SCRUM_FORMATION`/`EXPERIMENTAL_LINEOUT_FORMATION`/
+// `LINEOUT_FORMATION`) - real rugby IS that tight there, and only there.
+const ATTACK_FORMATION = {
+  "Loosehead Prop": {dx: -3, dy: -8}, "Hooker": {dx: 0, dy: 0}, "Tighthead Prop": {dx: -3, dy: 8},
+  "Lock (4)": {dx: -10, dy: -6}, "Lock (5)": {dx: -10, dy: 6},
+  "Blindside Flanker": {dx: -6, dy: -13}, "Openside Flanker": {dx: -6, dy: 13}, "Number 8": {dx: -11, dy: 0},
+  "Scrum-half": {dx: -2, dy: 1.5},
+  "Fly-half": {dx: -9, dy: -3},
+  "Inside Centre": {dx: -11, dy: -6}, "Outside Centre": {dx: -13.5, dy: 8},
+  "Left Wing": {dx: -14, dy: -34, farDy: -40},
+  "Right Wing": {dx: -14, dy: 34, farDy: 40},
+  "Fullback": {dx: -23, dy: 0.5},
+};
+// Same 2x forward-spacing recalibration as `ATTACK_FORMATION` above, same
+// reason (dot-size legibility, uniform scale, shape/order unchanged).
+const DEFENSE_FORMATION = {
+  "Loosehead Prop": {dx: -2, dy: -8}, "Hooker": {dx: -1, dy: 0}, "Tighthead Prop": {dx: -2, dy: 8},
+  "Lock (4)": {dx: -4, dy: -6}, "Lock (5)": {dx: -4, dy: 6},
+  "Blindside Flanker": {dx: -7, dy: -13}, "Openside Flanker": {dx: -7, dy: 13}, "Number 8": {dx: -6, dy: 0},
+  "Scrum-half": {dx: -1.5, dy: 1.5},
+  "Fly-half": {dx: -3, dy: -6},
+  "Inside Centre": {dx: -4, dy: -11}, "Outside Centre": {dx: -5, dy: 16},
+  "Left Wing": {dx: -3, dy: -34, farDy: -40},
+  "Right Wing": {dx: -3, dy: 34, farDy: 40},
+  "Fullback": {dx: -19, dy: 0.5},
+};
+
+// Forwards vs backs, for the tactic-shape modifiers below - same grouping
+// `models/position.py`'s own `FORWARDS`/`BACKS` sets use server-side.
+const PITCH_FORWARD_POSITIONS = new Set([
+  "Loosehead Prop", "Hooker", "Tighthead Prop", "Lock (4)", "Lock (5)",
+  "Blindside Flanker", "Openside Flanker", "Number 8",
+]);
+
+// Per-event, per-team text describing which specific real decision is
+// currently in effect for THAT team, straight off the event's own text -
+// used to pick a genuinely different snapshot formation for a penalty's
+// real outcome (kick to touch / quick tap / posts attempt), not just the
+// generic attack/defense shape, matching the real mechanic the engine
+// itself resolves (`_apply_penalty_decision`). Checked against `e.text`
+// AND `e.team` (the penalty's own attacking side), so only that side's
+// snapshot changes - the opponent still uses its normal defensive shape.
+function penaltyFormationKind(e, teamName) {
+  if (!e.text || e.team !== teamName) return null;
+  if (e.text.includes("kick to the corner")) return "touch";
+  if (e.text.includes("quick tap")) return "quick_tap";
+  if (e.text.includes("opt for a scrum instead of the kick")) return "scrum";
+  if (e.text.includes("kicks the penalty") || e.text.includes("penalty attempt is off target")) return "posts";
+  return null;
+}
+
+// A conversion/penalty-goal attempt's real decided outcome, straight off
+// the engine's own real commentary text (`_score_try`/`_apply_penalty_decision`
+// in match_engine.py) - the engine already rolls and resolves a real
+// success/fail for both ("slots the conversion"/"conversion drifts wide",
+// "kicks the penalty"/"penalty attempt is off target"); this never changes
+// that roll, it only reads which way it already went.
+function kickAttemptInfo(e) {
+  const text = e.text || "";
+  if (text.includes("slots the conversion") || text.includes("conversion drifts wide")) {
+    return {type: "conversion", success: text.includes("slots the conversion")};
+  }
+  if (text.includes("kicks the penalty") || text.includes("penalty attempt is off target")) {
+    return {type: "penalty", success: text.includes("kicks the penalty")};
+  }
+  return null;
+}
+
+// Real rugby law for a conversion: the kick must be taken from a point on
+// the line through the exact spot the try was grounded, perpendicular to
+// the try line - the kicker may choose how far back along THAT line, never
+// an arbitrary spot. `e.zone`/`e.side` on a conversion's own event are the
+// real zone/side the try was scored at (no zone/side advance happens
+// between a try's own event and its conversion event - see `_score_try` -
+// so this is real simulated data, not an approximation); a wide-touchline
+// try correctly produces a difficult, acute-angle attempt from near that
+// same touchline, a central try an easy, straight-on one. A penalty-goal
+// attempt has no such rule - the kick spot is simply wherever the penalty
+// was actually awarded, same zone/side convention.
+function kickTrajectory(e, info, homeName) {
+  const tryLineX = ZONE_X[e.zone] ?? 75;
+  const isHome = e.team === homeName;
+  // Which GOAL a team kicks at must be a pure function of team identity
+  // (home always kicks toward the away try line, away always toward the
+  // home try line - exactly the same source of truth the try-grounding fix
+  // uses, `hero.isHome`) - never re-derived from a threshold on the kick
+  // spot's own x-position. The old `atHomeEnd = tryLineX < 75` thresholding
+  // happened to agree with team identity for a normal attacking-zone kick
+  // (a team naturally only finds itself kicking for goal from deep in the
+  // OPPONENT's territory), but broke in two real, reproducible cases: (1)
+  // ANY midfield kick (`tryLineX === 75` resolves to `away_tryline`
+  // regardless of which team is actually kicking, so an away team's
+  // midfield penalty incorrectly flew toward their OWN attacking end's
+  // mirror), and (2) a rare long-range counterattack try scored while the
+  // zone label was still on the scorer's own side - the try itself grounds
+  // correctly (via the `hero.isHome`-based override, see the try sequence
+  // above) but the immediately-following conversion (same zone, by design -
+  // no zone advance between a try and its conversion) would then aim at the
+  // WRONG end relative to where the try just visually grounded. This was
+  // the user's own reported bug: the same team's 2-point and 3-point
+  // attempts sometimes aimed at different goals within one half.
+  const postX = isHome ? ZONE_X.away_tryline : ZONE_X.home_tryline;
+  const spotY = SIDE_Y[e.side] ?? 50;
+  // The kick must start from the exact spot the kicker's own dot is drawn
+  // at this frame - `computeExperimentalPlayerPositions`/
+  // `computePlayerPositions` always place the kicking team's stand-in
+  // kicker at the "Fly-half" slot of `POSTS_KICK_FORMATION` (its smallest
+  // `dx` magnitude - the closest dot to the anchor), anchored on the real
+  // event zone/side (`x0`/`y0`), never on a separately-invented "near the
+  // posts" spot. This used to be computed independently as `postX +/- 9`,
+  // which only coincidentally lined up with the kicker dot when the event
+  // zone happened to already be right next to the try line - for any
+  // other zone (e.g. a kickable penalty in the attacking 22, well short of
+  // the line) the two drifted apart by double digits, so the ball visibly
+  // didn't start at the kicker. Fixed to reuse the exact same anchor/offset
+  // formula instead of a second approximation.
+  const kickerOffset = POSTS_KICK_FORMATION["Fly-half"];
+  const kickX = clamp(tryLineX + kickerOffset.dx * (isHome ? 1 : -1), 3, 147);
+  const kickY = clamp(spotY + kickerOffset.dy, 2, 98);
+  let endY;
+  if (info.success) {
+    endY = 50;
+  } else if (spotY < 50) {
+    endY = 50 - (GOAL_POST_HALF_WIDTH + 4);
+  } else if (spotY > 50) {
+    endY = 50 + (GOAL_POST_HALF_WIDTH + 4);
+  } else {
+    endY = 50 + (GOAL_POST_HALF_WIDTH + 5);
+  }
+  return {kick: {x: kickX, y: kickY}, end: {x: postX, y: clamp(endY, 2, 98)}};
+}
+
+function kickTrajectoryMarkup(traj, success) {
+  const midY = (traj.kick.y + traj.end.y) / 2 - 6;
+  const midX = (traj.kick.x + traj.end.x) / 2;
+  return `<path d="M ${traj.kick.x},${traj.kick.y} Q ${midX},${midY} ${traj.end.x},${traj.end.y}" class="pitch-kick-path ${success ? "pitch-kick-good" : "pitch-kick-miss"}"/>`;
+}
+
+// A lineout (kicked to touch): both teams' forwards form two parallel
+// lines a few metres apart, backs well back out of the way - a real,
+// distinctly different shape from open play, not the generic attack/
+// defense table.
+const LINEOUT_FORMATION = {
+  "Loosehead Prop": {dx: -1, dy: -3}, "Hooker": {dx: -1, dy: 0}, "Tighthead Prop": {dx: -1, dy: 3},
+  "Lock (4)": {dx: -1, dy: -1.5}, "Lock (5)": {dx: -1, dy: 1.5},
+  "Blindside Flanker": {dx: -1, dy: -4.5}, "Openside Flanker": {dx: -1, dy: 4.5}, "Number 8": {dx: -1, dy: 6},
+  "Scrum-half": {dx: -3, dy: -8},
+  "Fly-half": {dx: -9, dy: 0}, "Inside Centre": {dx: -11, dy: 0}, "Outside Centre": {dx: -13, dy: 0},
+  "Left Wing": {dx: -14, dy: -34, farDy: -40}, "Right Wing": {dx: -14, dy: 34, farDy: 40},
+  "Fullback": {dx: -20, dy: 0.5},
+};
+// A quick tap: the whole attacking shape is already flat and engaged
+// right around the ruck/mark, closer than a normal open-play phase - a
+// real, immediate, no-time-to-reset shape.
+const QUICK_TAP_FORMATION = {
+  "Loosehead Prop": {dx: -0.5, dy: -2}, "Hooker": {dx: 0, dy: 0}, "Tighthead Prop": {dx: -0.5, dy: 2},
+  "Lock (4)": {dx: -1.5, dy: -1.5}, "Lock (5)": {dx: -1.5, dy: 1.5},
+  "Blindside Flanker": {dx: -1, dy: -3}, "Openside Flanker": {dx: -1, dy: 3}, "Number 8": {dx: -2, dy: 0},
+  "Scrum-half": {dx: -0.5, dy: 1},
+  "Fly-half": {dx: -3, dy: -2}, "Inside Centre": {dx: -4, dy: -4}, "Outside Centre": {dx: -5, dy: 5},
+  "Left Wing": {dx: -8, dy: -20, farDy: -30}, "Right Wing": {dx: -8, dy: 20, farDy: 30},
+  "Fullback": {dx: -14, dy: 0.5},
+};
+// A place-kick at goal: the kicker's own team mostly hangs back onside,
+// clustered behind/around the kick - a real, static "waiting on the kick"
+// shape, nothing like a phase of open play.
+const POSTS_KICK_FORMATION = {
+  "Loosehead Prop": {dx: -4, dy: -2}, "Hooker": {dx: -4, dy: 0}, "Tighthead Prop": {dx: -4, dy: 2},
+  "Lock (4)": {dx: -5, dy: -1.5}, "Lock (5)": {dx: -5, dy: 1.5},
+  "Blindside Flanker": {dx: -6, dy: -3}, "Openside Flanker": {dx: -6, dy: 3}, "Number 8": {dx: -6, dy: 0},
+  "Scrum-half": {dx: -3, dy: -5},
+  "Fly-half": {dx: -2, dy: 0}, "Inside Centre": {dx: -7, dy: -4}, "Outside Centre": {dx: -7, dy: 4},
+  "Left Wing": {dx: -8, dy: -16, farDy: -20}, "Right Wing": {dx: -8, dy: 16, farDy: 20},
+  "Fullback": {dx: -10, dy: 0.5},
+};
+
+// Deterministic pseudo-random in [0,1) from a string seed (same event +
+// same player always renders identically on replay/re-render - this is a
+// visual-variety device, not a second simulation, so it must be stable,
+// not re-rolled every paint) - a plain string hash (FNV-1a-ish), not a
+// cryptographic one, that's all this needs.
+function seededRandom01(seed) {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % 100000) / 100000;
+}
+
+// Real phase-of-play variety, closing the "every phase looks like the
+// identical choreographed set-piece" gap: a team's own real tactical
+// tendency biases which of two genuinely different shapes it uses THIS
+// phase, but doesn't lock it to always the same one - a forward-heavy
+// team mostly (not always) crashes it up through the pods; a backs-heavy
+// team mostly spreads it wide - picked fresh per phase (seeded by this
+// event's own minute+team, so it's a real "different phase, different
+// call" feel across a match, not one frozen shape, while staying
+// deterministic on replay).
+// Same 2x forward-spacing recalibration, same reason.
+const ATTACK_WIDE_FORMATION = {
+  "Loosehead Prop": {dx: -3, dy: -10}, "Hooker": {dx: 0, dy: 0}, "Tighthead Prop": {dx: -3, dy: 10},
+  "Lock (4)": {dx: -10, dy: -8}, "Lock (5)": {dx: -10, dy: 8},
+  "Blindside Flanker": {dx: -6, dy: -16}, "Openside Flanker": {dx: -6, dy: 16}, "Number 8": {dx: -10, dy: 0},
+  "Scrum-half": {dx: -2, dy: 2},
+  "Fly-half": {dx: -8, dy: -9},
+  "Inside Centre": {dx: -9, dy: -16}, "Outside Centre": {dx: -10, dy: 20},
+  "Left Wing": {dx: -10, dy: -40, farDy: -45},
+  "Right Wing": {dx: -10, dy: 40, farDy: 45},
+  "Fullback": {dx: -22, dy: 0.5},
+};
+// Same 2x forward-spacing recalibration, same reason.
+const DEFENSE_PRESS_FORMATION = {
+  "Loosehead Prop": {dx: -1, dy: -7}, "Hooker": {dx: -0.6, dy: 0}, "Tighthead Prop": {dx: -1, dy: 7},
+  "Lock (4)": {dx: -2, dy: -6}, "Lock (5)": {dx: -2, dy: 6},
+  "Blindside Flanker": {dx: -3, dy: -13}, "Openside Flanker": {dx: -3, dy: 13}, "Number 8": {dx: -3, dy: 0},
+  "Scrum-half": {dx: -1, dy: 1.5},
+  "Fly-half": {dx: -1.5, dy: -7},
+  "Inside Centre": {dx: -2, dy: -10}, "Outside Centre": {dx: -2.5, dy: 12},
+  "Left Wing": {dx: -2, dy: -30, farDy: -36},
+  "Right Wing": {dx: -2, dy: 30, farDy: 36},
+  "Fullback": {dx: -18, dy: 0.5},
+};
+
+// Which real commentary phrase goes with which real shape mismatch - a
+// defense that gets beaten a specific way SHOULD look like it was shaped
+// wrong for that break, not just "a defender happened to be a bit off" -
+// this ties the diagram directly to what the engine itself actually
+// resolved that phase, never a random coincidence dressed up as insight.
+function forcedPhaseVariants(text) {
+  if (!text) return null;
+  if (text.includes("steps the last defender") || text.includes("cross-field kick") || text.includes("chips over the onrushing")) {
+    // A real wide/edge break - the defense was caught in a narrow PRESS
+    // shape with the edge undermanned, whichever shape the attack used.
+    return {defense: "press"};
+  }
+  if (text.includes("picks up from the base") || text.includes("peels off the back of") || text.includes("grubbers it through")) {
+    // A real tight/middle break - the defense had drifted/spread WIDE,
+    // leaving the middle exposed to a crash-ball/pick-and-go score.
+    return {attack: "crash", defense: "cover"};
+  }
+  if (text.includes("sniffs out a gap and snipes") || text.includes("jackals over the ball")) {
+    return {attack: "crash"};
+  }
+  return null;
+}
+
+// Scales/shifts a base `{dx, dy}` offset by this team's own REAL, live
+// tactical tendency (see `CommentaryEvent.home_attack_shape`/etc.) -
+// turns the generic attack/defense tables above into a genuinely
+// different shape per team identity, not one fixed diagram reused for
+// every match regardless of tactics. Tuned to be a real, visible shift
+// at the +/-1 extremes (a manager-chosen tactic, or a strong attribute-
+// derived tendency) while staying close to the original researched
+// shape at 0 (no tendency either way) - the SAME formulas this project's
+// probability-formula passes already use for "a modest, bounded nudge",
+// not an invented multiplier chasing a specific look.
+function tacticAdjustedOffset(position, isNear, side, attackShape, defensiveStyle, kickTendency, variant) {
+  const baseTable = isNear
+    ? (variant === "wide" ? ATTACK_WIDE_FORMATION : ATTACK_FORMATION)
+    : (variant === "press" ? DEFENSE_PRESS_FORMATION : DEFENSE_FORMATION);
+  const base = baseTable[position];
+  if (!base) return {dx: 0, dy: 0};
+  let dx = base.dx;
+  let dy = (base.farDy !== undefined && !isNear) ? base.farDy : base.dy;
+  const isBack = !PITCH_FORWARD_POSITIONS.has(position);
+  if (isNear) {
+    // Attacking: `attack_shape_tendency` > 0 is forward-heavy (the real
+    // pick-and-go/driving-maul identity - the backline holds even
+    // narrower while the pack does the work), < 0 is backs-heavy (the
+    // backline spreads wider to use it). Forwards' own pod width is left
+    // alone - their real tactical difference is in HOW OFTEN they carry,
+    // not where they stand.
+    if (isBack) dy *= (1 - attackShape * 0.3);
+    // `kick_tendency` > 0 (kick-heavy) drops the back three a little
+    // deeper - genuinely positioned to launch/cover a territorial kick,
+    // not just stand flat in the attacking line.
+    if (position === "Fullback" || position === "Left Wing" || position === "Right Wing") {
+      dx -= kickTendency * 3;
+    }
+  } else {
+    // Defending: `defensive_style` > 0 is blitz (a flatter, more
+    // aggressive line - less retreat toward their own line); < 0 is
+    // drift (a patient line that shifts bodily toward the ball's current
+    // side as it's worked across - a real, visible lateral shift, not
+    // just a different depth).
+    dx *= (1 - Math.max(0, defensiveStyle) * 0.3);
+    if (defensiveStyle < 0 && side !== "middle") {
+      dy += Math.abs(defensiveStyle) * 6 * (side === "left" ? -1 : 1);
+    }
+  }
+  return {dx, dy};
+}
+
+// One {name, position, x, y, isHome} per player (30 total) for a single
+// revealed event - `e`'s own `zone`/`side`/`team` AND each side's real
+// live tactical tendency (`home_attack_shape`/`away_defensive_style`/etc,
+// added alongside `zone`/`side` for exactly this purpose) together decide
+// the shape, not a single fixed diagram. A penalty's own real decided
+// outcome (`penaltyFormationKind`) overrides the generic attack/defense
+// shape for whichever side it happened to with its own distinct snapshot.
+function computePlayerPositions(e, homeName, awayName, homeLineup, awayLineup) {
+  const x0 = ZONE_X[e.zone] ?? 75;
+  const y0 = SIDE_Y[e.side] ?? 50;
+  const forced = forcedPhaseVariants(e.text);
+  const positions = [];
+  for (const [lineup, teamName, isHome] of [[homeLineup, homeName, true], [awayLineup, awayName, false]]) {
+    const isNear = teamName === e.team;
+    const attackShape = (isHome ? e.home_attack_shape : e.away_attack_shape) ?? 0;
+    const defensiveStyle = (isHome ? e.home_defensive_style : e.away_defensive_style) ?? 0;
+    const kickTendency = (isHome ? e.home_kick_tendency : e.away_kick_tendency) ?? 0;
+    const penaltyKind = penaltyFormationKind(e, teamName);
+    const kickInfo = kickAttemptInfo(e);
+    const specialTable = penaltyKind === "touch" ? LINEOUT_FORMATION
+      : penaltyKind === "quick_tap" ? QUICK_TAP_FORMATION
+      : penaltyKind === "posts" ? POSTS_KICK_FORMATION
+      // A conversion attempt has no `penaltyFormationKind` of its own (it's
+      // not a penalty) - reuse the same static "waiting on the kick" shape
+      // for the kicking team only, same `e.team === teamName` convention
+      // `penaltyFormationKind` already uses.
+      : (kickInfo && e.team === teamName) ? POSTS_KICK_FORMATION
+      : null;
+    // Real per-phase variety, not one frozen choreography: which of two
+    // genuinely different shapes this side uses THIS phase is picked
+    // fresh (seeded by this event's own minute+team+role, so a replay of
+    // the same match always looks the same, but different phases
+    // genuinely differ) - biased by the team's own real tendency (a
+    // forward-heavy team favors "crash" more often, but not every single
+    // time), and FORCED to the real mismatched shape when this exact
+    // event's own commentary names a specific break that only happens
+    // against that real shape (see `forcedPhaseVariants`) - the engine
+    // already decided the real outcome; this only makes the diagram agree
+    // with it instead of coincidentally matching.
+    const variantSeed = `${e.minute}|${teamName}|${isNear ? "atk" : "def"}`;
+    let variant;
+    if (isNear) {
+      variant = (forced && forced.attack) || (
+        seededRandom01(variantSeed) < 0.5 + attackShape * 0.3 ? "crash" : "wide"
+      );
+    } else {
+      variant = (forced && forced.defense) || (
+        seededRandom01(variantSeed) < 0.5 + defensiveStyle * 0.3 ? "press" : "cover"
+      );
+    }
+    // Home's own try line is at x=0 (HOME_TRYLINE), away's is at x=150
+    // (AWAY_TRYLINE) - fixed for the whole match, independent of who's
+    // attacking at any given moment.
+    const xSign = isHome ? 1 : -1;
+    for (const slot of lineup) {
+      let dx, dy;
+      if (specialTable) {
+        const offsets = specialTable[slot.position] || {dx: 0, dy: 0};
+        dx = offsets.dx;
+        dy = (offsets.farDy !== undefined && !isNear) ? offsets.farDy : offsets.dy;
+      } else {
+        ({dx, dy} = tacticAdjustedOffset(slot.position, isNear, e.side, attackShape, defensiveStyle, kickTendency, variant));
+        // A small, deterministic per-player scatter (seeded by this exact
+        // event + player, never re-rolled on repaint) - a real rugby
+        // phase is never perfectly ruler-straight the way a pure formula
+        // alone renders; this is purely cosmetic noise, not a second
+        // simulated signal, so it's kept small relative to any of the
+        // real tactic-driven shifts above.
+        const jx = (seededRandom01(`${variantSeed}|${slot.name}|x`) - 0.5) * 3;
+        const jy = (seededRandom01(`${variantSeed}|${slot.name}|y`) - 0.5) * 3;
+        dx += jx; dy += jy;
+      }
+      positions.push({
+        name: slot.name, position: slot.position, isHome,
+        x: clamp(x0 + dx * xSign, 3, 147), y: clamp(y0 + dy, 2, 98),
+      });
+    }
+  }
+  return positions;
+}
+
+// Where the ball itself is, for this zone/side - just the anchor point
+// every player's offset above is built from, surfaced as its own marker
+// too (see `ballDotMarkup`).
+function ballPosition(zone, side) {
+  return {x: ZONE_X[zone] ?? 75, y: SIDE_Y[side] ?? 50};
+}
+
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+// Position abbreviations for the small dot label - jersey-number-free,
+// just enough to tell positions apart at a glance on a small diagram.
+const POSITION_ABBREV = {
+  "Loosehead Prop": "LH", "Hooker": "HK", "Tighthead Prop": "TH",
+  "Lock (4)": "L4", "Lock (5)": "L5",
+  "Blindside Flanker": "BF", "Openside Flanker": "OF", "Number 8": "N8",
+  "Scrum-half": "SH", "Fly-half": "FH",
+  "Inside Centre": "IC", "Outside Centre": "OC",
+  "Left Wing": "LW", "Right Wing": "RW", "Fullback": "FB",
+};
+
+// Half the real goal posts' width in diagram units (top-down view has no
+// height axis, so the posts render as two short uprights the real width
+// apart, not actual poles) - used both to draw them and to judge a kicked
+// attempt's real "through the posts" vs. "wide" end point. Posts stand ON
+// the try line in real rugby (`ZONE_X.home_tryline`/`away_tryline`), NOT at
+// the outer field edge - `kickTrajectory`'s own `postX` already uses these
+// exact x values as the real ball-flight end point, so the drawn posts must
+// use the same x or the ball would visibly arrive somewhere the posts
+// aren't.
+const GOAL_POST_HALF_WIDTH = 4;
+
+function goalPostsSvg() {
+  // Top-down view: the crossbar (seen edge-on, spanning the real post
+  // width) IS the long line; each real upright - which runs straight up,
+  // invisible as a line from directly above - gets a short tick at its own
+  // end instead, just enough to read as "a goal frame", not literally a
+  // 3-D bracket.
+  const y1 = 50 - GOAL_POST_HALF_WIDTH, y2 = 50 + GOAL_POST_HALF_WIDTH;
+  const xh = ZONE_X.home_tryline, xa = ZONE_X.away_tryline;
+  const post = (x) => `
+      <line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}"/>
+      <line x1="${x - 1.2}" y1="${y1}" x2="${x + 1.2}" y2="${y1}" class="pitch-posts-crossbar"/>
+      <line x1="${x - 1.2}" y1="${y2}" x2="${x + 1.2}" y2="${y2}" class="pitch-posts-crossbar"/>`;
+  return `<g class="pitch-posts">${post(xh)}${post(xa)}</g>`;
+}
+
+// Real rugby-union field markings, all derived proportionally from the
+// SAME anchor x-values `ZONE_X`/the engine's own `Zone` model already use
+// (try line at `home_tryline`/`away_tryline`, 22m line at `home_22`/
+// `away_22`, halfway at `midfield`) - so none of this changes, or risks
+// de-syncing from, the real player/ball coordinate system above. A real
+// pitch is 100m try-line-to-try-line with a further 6-22m of in-goal at
+// each end before the dead-ball line, 70m wide, with a dashed 5m line and
+// solid 22m line in each in-goal-to-halfway half, a dashed 10m line each
+// side of halfway, and "hash marks" (short ticks) at 5m/15m from each
+// touchline running the length of the field - this fixes the earlier,
+// too-plain version (which drew only the try line, 22m lines and halfway,
+// with the try line placed at the outer field edge instead of a real,
+// visibly inset in-goal area) to actually read as a real marked pitch.
+function pitchLineX(fracFromTryline, nearHome) {
+  // `fracFromTryline` is a fraction of the REAL 22m try-line-to-22m-line
+  // distance (0 = on the try line, 1 = on the 22m line) - interpolated
+  // using this diagram's own existing try-line/22m-line anchor points, so
+  // it always lands correctly regardless of their exact values.
+  const tryX = nearHome ? ZONE_X.home_tryline : ZONE_X.away_tryline;
+  const twentyTwoX = nearHome ? ZONE_X.home_22 : ZONE_X.away_22;
+  return tryX + (twentyTwoX - tryX) * fracFromTryline;
+}
+function pitchTenMetreX(nearHome) {
+  // 10m in from halfway, measured along the 22m-line-to-halfway segment
+  // (that segment is a real 28m in rugby - from each 22m line to halfway).
+  const twentyTwoX = nearHome ? ZONE_X.home_22 : ZONE_X.away_22;
+  const frac = 10 / 28;
+  return ZONE_X.midfield + (twentyTwoX - ZONE_X.midfield) * frac;
+}
+function pitchHashMarksSvg() {
+  // Touchlines are y=0/100 (70m real width) - 5m/15m-from-touchline rows,
+  // mirrored on both sides (each `m` measured in from its OWN nearest
+  // touchline, not a single running coordinate).
+  const rows = [5, 15].flatMap(m => { const y = (m / 70) * 100; return [y, 100 - y]; });
+  const xs = [
+    ZONE_X.home_tryline, pitchLineX(5 / 22, true), ZONE_X.home_22, pitchTenMetreX(true),
+    ZONE_X.midfield,
+    pitchTenMetreX(false), ZONE_X.away_22, pitchLineX(5 / 22, false), ZONE_X.away_tryline,
+  ];
+  const ticks = [];
+  for (const y of rows) {
+    for (const x of xs) {
+      ticks.push(`<line x1="${x - 1}" y1="${y}" x2="${x + 1}" y2="${y}" class="pitch-hashmark"/>`);
+    }
+  }
+  return `<g>${ticks.join("")}</g>`;
+}
+// The static field/lines, shared by every pitch diagram below - a 150x100
+// viewBox (see the coordinate-system comment above `ZONE_X`).
+function pitchFrameSvg() {
+  const homeFive = pitchLineX(5 / 22, true), awayFive = pitchLineX(5 / 22, false);
+  const homeTen = pitchTenMetreX(true), awayTen = pitchTenMetreX(false);
+  return `
+    <rect x="0" y="0" width="150" height="100" class="pitch-field"/>
+    <rect x="0" y="0" width="${ZONE_X.home_tryline}" height="100" class="pitch-ingoal"/>
+    <rect x="${ZONE_X.away_tryline}" y="0" width="${150 - ZONE_X.away_tryline}" height="100" class="pitch-ingoal"/>
+    <line x1="0" y1="0" x2="0" y2="100" class="pitch-line pitch-deadball"/>
+    <line x1="150" y1="0" x2="150" y2="100" class="pitch-line pitch-deadball"/>
+    <line x1="${ZONE_X.home_tryline}" y1="0" x2="${ZONE_X.home_tryline}" y2="100" class="pitch-line pitch-tryline"/>
+    <line x1="${ZONE_X.away_tryline}" y1="0" x2="${ZONE_X.away_tryline}" y2="100" class="pitch-line pitch-tryline"/>
+    <line x1="${homeFive}" y1="0" x2="${homeFive}" y2="100" class="pitch-line pitch-fivemetre"/>
+    <line x1="${awayFive}" y1="0" x2="${awayFive}" y2="100" class="pitch-line pitch-fivemetre"/>
+    <line x1="${ZONE_X.home_22}" y1="0" x2="${ZONE_X.home_22}" y2="100" class="pitch-line"/>
+    <line x1="${ZONE_X.away_22}" y1="0" x2="${ZONE_X.away_22}" y2="100" class="pitch-line"/>
+    <line x1="${homeTen}" y1="0" x2="${homeTen}" y2="100" class="pitch-line pitch-tenmetre"/>
+    <line x1="${awayTen}" y1="0" x2="${awayTen}" y2="100" class="pitch-line pitch-tenmetre"/>
+    <line x1="${ZONE_X.midfield}" y1="0" x2="${ZONE_X.midfield}" y2="100" class="pitch-line pitch-halfway"/>
+    ${pitchHashMarksSvg()}
+    ${goalPostsSvg()}`;
+}
+
+// Plain luminance check (standard relative-luminance weights) to decide
+// whether a dot's position label should be dark or light text - works for
+// ANY real jersey color (some are very dark, e.g. New Zealand black; some
+// are very light, e.g. England white), not just the two fallback colors.
+function readableTextColor(hex) {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || "");
+  if (!m) return "#0a0f0d";
+  const [r, g, b] = m.slice(1).map(h => parseInt(h, 16));
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.55 ? "#0a0f0d" : "#f5f5f5";
+}
+
+// Markup for one player dot - colored by the REAL team's own jersey color
+// when it's a known real union (`colors.home`/`colors.away`, from
+// `data/sources/team_colors.py` via `/api/logos`), falling back to the
+// generic high-contrast home/away colors (style.css's `.pitch-dot-home`/
+// `-away`) for a custom/mixed-pool/Legends team that has no single real
+// jersey to look up - 2-letter position label, text color auto-picked for
+// readability against whatever the actual fill color turns out to be.
+function playerDotMarkup(p, colors) {
+  const color = p.isHome ? colors?.home : colors?.away;
+  const fillStyle = color ? ` style="fill:${color}"` : "";
+  const fallbackClass = color ? "" : (p.isHome ? " pitch-dot-home" : " pitch-dot-away");
+  return `
+    <g class="pitch-dot${fallbackClass}" transform="translate(${p.x},${p.y})">
+      <circle r="2.2"${fillStyle}/>
+      <text y="0.8" style="fill:${readableTextColor(color)}">${POSITION_ABBREV[p.position] || ""}</text>
+    </g>`;
+}
+
+// The ball itself - a small, neutral marker distinct from either team's
+// color, at the exact zone/side anchor point every player offset above is
+// built from.
+// A stylized rugby ball matching the classic white Gilbert look - white
+// body, bold black outline, and two curved seam lines bowing toward each
+// other from tip to tip (forming the lens/eye shape where they cross
+// mid-ball), not a single straight lace line like an American football.
+// Rounder/fatter proportions than a football too (roughly 1.6:1
+// length:width), not the elongated, pointy-tipped shape earlier versions
+// of this marker accidentally read as.
+function ballDotMarkup(ball, extraClass) {
+  const cls = extraClass ? ` ${extraClass}` : "";
+  return `<g class="pitch-ball${cls}" transform="translate(${ball.x},${ball.y})">
+    <ellipse rx="1.5" ry="0.95"/>
+    <path d="M -1.4,0 Q 0,-0.55 1.4,0" class="pitch-ball-seam"/>
+    <path d="M -1.4,0 Q 0,0.55 1.4,0" class="pitch-ball-seam"/>
+  </g>`;
+}
+
+// Team of the Tournament/Season (`report.team_of_tournament`/
+// `state.team_of_season`) - a real, if stylized, "team sheet" shape on the
+// SAME pitch coordinate system every other diagram here uses, NOT a
+// simulated in-play moment (no zone/side/tactics to derive one from - this
+// is an all-star XV assembled from up to 15 different real teams, not one
+// team's own live match), so it gets its own simple, fixed layout instead
+// of reusing `computePlayerPositions`'s event-driven formation logic. Each
+// player's marker is their OWN real team's crest (the user's own request:
+// use team logos as the point marker), not a generic colored dot - since a
+// different slot can come from a different real team entirely.
+const TEAM_SHEET_FORMATION = {
+  "Loosehead Prop": {x: 18, y: 38}, "Hooker": {x: 18, y: 50}, "Tighthead Prop": {x: 18, y: 62},
+  "Lock (4)": {x: 28, y: 42}, "Lock (5)": {x: 28, y: 58},
+  "Blindside Flanker": {x: 36, y: 30}, "Openside Flanker": {x: 36, y: 70}, "Number 8": {x: 40, y: 50},
+  "Scrum-half": {x: 54, y: 50}, "Fly-half": {x: 66, y: 50},
+  "Left Wing": {x: 90, y: 12}, "Inside Centre": {x: 76, y: 38}, "Outside Centre": {x: 82, y: 62}, "Right Wing": {x: 90, y: 88},
+  "Fullback": {x: 100, y: 50},
+};
+
+function teamOfTournamentPitchHtml(rows, idPrefix) {
+  const markers = (rows || []).map(row => {
+    const pos = TEAM_SHEET_FORMATION[row.position] || {x: 50, y: 50};
+    const code = logoCodeFor(row.team);
+    const logoSrc = code ? LOGOS[code] : null;
+    const marker = logoSrc
+      ? `<image href="${logoSrc}" x="${pos.x - 4.5}" y="${pos.y - 4.5}" width="9" height="9" preserveAspectRatio="xMidYMid meet"/>`
+      : `<circle cx="${pos.x}" cy="${pos.y}" r="3.2" class="pitch-dot-home" />`;
+    return `<g class="team-of-tournament-marker">${marker}
+      <text x="${pos.x}" y="${pos.y + 8.5}">${row.name}</text></g>`;
+  }).join("");
+  return `
+    <svg class="pitch-svg" id="${idPrefix}-svg" viewBox="0 0 150 100">
+      ${pitchFrameSvg()}
+      ${markers}
+    </svg>`;
+}
+
+function pitchSvgHtml(id) {
+  return `<svg class="pitch-svg" id="${id}" viewBox="0 0 150 100">
+    ${pitchFrameSvg()}
+    <g id="${id}-dots"></g>
+  </svg>`;
+}
+
+// The end-of-match "average positions" heatmap panel (used to live here)
+// was removed per user feedback - it wasn't showing much useful
+// information in practice. The live pitch diagram (`pitchSvgHtml`/
+// `updatePitchSvg`, shown while a match is actually being watched) is
+// unaffected - this only removed the after-the-fact averaged snapshot.
+
+// A kick's ball marker previously snapped straight to its final resting
+// spot the instant the event was revealed (the dashed trajectory line was
+// drawn, but the ball itself never visibly traveled it) - this is what the
+// user saw as "the ball teleports" on a conversion/penalty attempt. Fixed
+// below by animating the ball marker itself, frame by frame, along the
+// real trajectory - a quadratic Bezier through the SAME arc apex
+// `kickTrajectoryMarkup`'s own dashed-line curve already uses, so the ball
+// visibly follows the drawn path rather than ignoring it. Tracked per
+// dots-group element so a later repaint (a new event, or skip-to-end)
+// cleanly cancels any still-running kick animation instead of stacking
+// two at once.
+const PITCH_KICK_ANIMATIONS = new Map();
+function quadBezierPoint(t, p0, p1, p2) {
+  const mt = 1 - t;
+  return mt * mt * p0 + 2 * mt * t * p1 + t * t * p2;
+}
+function animatePitchKickBall(dotsGroup, ballEl, kick, end, durationMs) {
+  const midX = (kick.x + end.x) / 2;
+  const midY = (kick.y + end.y) / 2 - 6;
+  const start = (typeof performance !== "undefined" ? performance.now() : Date.now());
+  function step(now) {
+    const t = Math.min(1, (now - start) / durationMs);
+    const x = quadBezierPoint(t, kick.x, midX, end.x);
+    const y = quadBezierPoint(t, kick.y, midY, end.y);
+    if (!ballEl.isConnected) { PITCH_KICK_ANIMATIONS.delete(dotsGroup); return; }
+    ballEl.setAttribute("transform", `translate(${x},${y})`);
+    if (t < 1) {
+      PITCH_KICK_ANIMATIONS.set(dotsGroup, requestAnimationFrame(step));
+    } else {
+      PITCH_KICK_ANIMATIONS.delete(dotsGroup);
+    }
+  }
+  PITCH_KICK_ANIMATIONS.set(dotsGroup, requestAnimationFrame(step));
+}
+
+// Superseded by `updatePitchSvgRich` below (every mode's live-match pitch
+// now uses the same real multi-keyframe sequence animation the
+// experimental "Animation test" screen built - see that function's own
+// comment) - kept, unused, only as a plain reference for the single-snap
+// shape this replaced; not called from anywhere anymore.
+function updatePitchSvg(eventsEl, events, cursor, lineups) {
+  if (!eventsEl || !eventsEl.id || !lineups) return;
+  const dotsGroup = document.getElementById(`${eventsEl.id.replace(/-events$/, "-pitch")}-dots`);
+  if (!dotsGroup) return;
+  const runningKick = PITCH_KICK_ANIMATIONS.get(dotsGroup);
+  if (runningKick) { cancelAnimationFrame(runningKick); PITCH_KICK_ANIMATIONS.delete(dotsGroup); }
+  if (cursor <= 0 || !events.length) return;
+  const e = events[Math.min(cursor, events.length) - 1];
+  if (!e.zone || !e.side) return;
+  const positions = computePlayerPositions(e, lineups.homeName, lineups.awayName, lineups.home, lineups.away);
+  let ball = ballPosition(e.zone, e.side);
+  const colors = resolveTeamColors(lineups.homeName, lineups.awayName);
+  let kickHtml = "";
+  let animTraj = null;
+  const kickInfo = kickAttemptInfo(e);
+  if (kickInfo) {
+    const traj = kickTrajectory(e, kickInfo, lineups.homeName);
+    ball = traj.kick; // the ball starts this paint at the real kicker's own spot, not the resting point
+    kickHtml = kickTrajectoryMarkup(traj, kickInfo.success);
+    animTraj = traj;
+  }
+  dotsGroup.innerHTML = positions.map(p => playerDotMarkup(p, colors)).join("") + kickHtml + ballDotMarkup(ball, "pitch-ball-anim");
+  if (animTraj) {
+    const ballEl = dotsGroup.querySelector(".pitch-ball-anim");
+    if (ballEl) animatePitchKickBall(dotsGroup, ballEl, animTraj.kick, animTraj.end, 650);
+  }
+}
+
+// Brings the experimental "Animation test" screen's own proven dynamic
+// system (real multi-keyframe try/penalty/lineout/scrum sequences, real
+// per-phase passing/defense movement, per-player speed variance/idle
+// wobble, smooth kick-ball travel) into the MAIN app's shared live-match
+// pitch (`renderLiveMatchState`, used by every regular mode - Friendly,
+// Draft, Tournament, Season, Classic Matches) - the user's own explicit
+// request once that screen was judged "ready" ("Bence artık baya hazır
+// oldu bura test yeri olarak kalsın. Biz bütün modlara bu dinamik hareketi
+// entegre edelim"). The experimental screen's own sequence/formation engine
+// (`experimentalSequenceKind`/`experimentalBuildFrames`/`experimentalPaint`/
+// `computeExperimentalPlayerPositions`, etc.) was already written as pure
+// functions over a plain `{homeName, awayName, homeLineup, awayLineup}`-
+// shaped state object, not tied to that screen's own globals - so this
+// reuses those exact functions directly rather than forking a second copy
+// to keep in sync. Only a thin, main-app-specific adapter is new here:
+// persistent per-pitch state (keyed by the dots-group element, mirroring
+// `PITCH_KICK_ANIMATIONS`'s own existing keying convention) driving a
+// continuous requestAnimationFrame loop, and a normal-tick-vs-skip
+// distinction `pacedEventReveal`'s own cursor already implies (a single
+// event advancing by exactly one plays the real animated sequence; a
+// multi-event jump - "Skip to end", "Skip to next substitution", or simply
+// re-rendering a live match that's already partway through - snaps
+// straight to the real final position instead of replaying N sequences
+// instantly, matching the OLD system's own always-instant "skip" feel).
+const PITCH_RICH_ANIM_STATES = new Map();
+
+// A single real event, played as a real animated sequence (normal,
+// one-event-at-a-time tick) - identical in spirit to
+// `experimentalApplyEvent`, minus that screen's own event-text DOM update.
+function pitchApplyEvent(state, e) {
+  if (!e.zone || !e.side) return;
+  const kind = experimentalSequenceKind(e);
+  const frames = experimentalBuildFrames(kind, e, state);
+  experimentalScheduleSequence(state, frames);
+  if (kind === "kick") {
+    const info = kickAttemptInfo(e);
+    const traj = kickTrajectory(e, info, state.homeName);
+    state.extraMarkup = kickTrajectoryMarkup(traj, info.success);
+  } else {
+    state.extraMarkup = "";
+  }
+}
+
+// A multi-event jump ("Skip to end"/"Skip to next substitution", or the
+// already-watched portion of a live match being re-rendered from scratch) -
+// instant placement at the real final position, same as the old system's
+// own always-instant behavior, never an N-sequence replay.
+function pitchSnapToEvent(state, e) {
+  if (!e.zone || !e.side) { state.targets = {}; state.extraMarkup = ""; return; }
+  const positions = computeExperimentalPlayerPositions(e, state.homeName, state.awayName, state.homeLineup, state.awayLineup);
+  state.targets = experimentalMapFromPositions(positions);
+  const kickInfo = kickAttemptInfo(e);
+  if (kickInfo) {
+    const traj = kickTrajectory(e, kickInfo, state.homeName);
+    state.targets.ball = traj.end;
+    state.extraMarkup = kickTrajectoryMarkup(traj, kickInfo.success);
+  } else {
+    state.targets.ball = ballPosition(e.zone, e.side);
+    state.extraMarkup = "";
+  }
+  state.current = {};
+  for (const key of Object.keys(state.targets)) state.current[key] = {x: state.targets[key].x, y: state.targets[key].y};
+}
+
+function updatePitchSvgRich(eventsEl, events, cursor, lineups) {
+  if (!eventsEl || !eventsEl.id || !lineups) return;
+  const dotsGroup = document.getElementById(`${eventsEl.id.replace(/-events$/, "-pitch")}-dots`);
+  if (!dotsGroup) return;
+  // A stale kick-only animation from the now-superseded `updatePitchSvg`
+  // should never still be running on this element - harmless no-op once
+  // nothing calls that function anymore, kept as a defensive safety net.
+  const runningKick = PITCH_KICK_ANIMATIONS.get(dotsGroup);
+  if (runningKick) { cancelAnimationFrame(runningKick); PITCH_KICK_ANIMATIONS.delete(dotsGroup); }
+
+  let entry = PITCH_RICH_ANIM_STATES.get(dotsGroup);
+  const sameMatch = entry && entry.homeName === lineups.homeName && entry.awayName === lineups.awayName;
+  if (!entry || !sameMatch) {
+    if (entry) { cancelAnimationFrame(entry.rafId); for (const t of entry.state.sequenceTimers || []) clearTimeout(t); }
+    const colors = resolveTeamColors(lineups.homeName, lineups.awayName);
+    const state = {
+      homeName: lineups.homeName, awayName: lineups.awayName,
+      homeLineup: lineups.home, awayLineup: lineups.away,
+      dots: [
+        ...lineups.home.map(slot => ({isHome: true, position: slot.position, name: slot.name})),
+        ...lineups.away.map(slot => ({isHome: false, position: slot.position, name: slot.name})),
+      ],
+      current: {}, targets: {}, speedFactors: {}, sequenceTimers: [], extraMarkup: "",
+    };
+    entry = {state, rafId: null, homeName: lineups.homeName, awayName: lineups.awayName, lastCursor: 0};
+    PITCH_RICH_ANIM_STATES.set(dotsGroup, entry);
+    const loop = () => {
+      if (!dotsGroup.isConnected) {
+        PITCH_RICH_ANIM_STATES.delete(dotsGroup);
+        return;
+      }
+      experimentalPaint(entry.state, dotsGroup, colors);
+      entry.rafId = requestAnimationFrame(loop);
+    };
+    entry.rafId = requestAnimationFrame(loop);
+  }
+
+  if (cursor <= 0 || !events.length) { entry.state.targets = {}; entry.lastCursor = 0; return; }
+  const e = events[Math.min(cursor, events.length) - 1];
+  if (!e.zone || !e.side) return;
+  const delta = cursor - entry.lastCursor;
+  if (delta === 1) {
+    pitchApplyEvent(entry.state, e);
+  } else {
+    pitchSnapToEvent(entry.state, e);
+  }
+  entry.lastCursor = cursor;
+}
+
+// Rebuilds a "Home X - Y Away" scoreline string (the exact format
+// `MatchResult.scoreline()` produces server-side) with a different score
+// substituted in, by locating the FINAL score's "X - Y" substring and
+// swapping it for the in-progress one - avoids needing the home/away team
+// names as separate fields when only the finished scoreline string is on
+// hand (e.g. `renderReport`'s `data.scoreline`).
+function scorelineWithScore(fullScoreline, finalHome, finalAway, curHome, curAway) {
+  const finalPattern = `${finalHome} - ${finalAway}`;
+  const idx = fullScoreline.indexOf(finalPattern);
+  if (idx === -1) return fullScoreline;
+  return fullScoreline.slice(0, idx) + `${curHome} - ${curAway}` + fullScoreline.slice(idx + finalPattern.length);
+}
+
+/**
+ * Drives paced reveal of `events` (starting from `startAt`, so a live
+ * match's already-shown events aren't re-revealed) into `eventsEl`.
+ * Returns {skipToEnd, skipToNextEvent, setDelay, isDone} for a caller's
+ * control buttons to use.
+ */
+// `onComplete` fires once the reveal cursor first reaches the end of the
+// events list - by natural playback, "Skip to end", or "Skip to next
+// substitution" happening to land on the last event - whichever happens
+// first. This is what lets a caller hide the final score/Player of the
+// Match/box score until the viewer has actually watched (or explicitly
+// skipped) their way to full time, instead of spoiling the result the
+// instant the report loads.
+// `homeAdvantageFor`: the match's `home_advantage_for` (the genuine home
+// team's name, or null/undefined at a neutral venue - see
+// `shouldPlayCheer`) - only consulted during natural tick-by-tick
+// playback, never on "skip to next substitution"/"skip to end" (which can
+// jump over, or instantly reveal, many events at once - playing a cheer
+// per skipped-over score would spam N sounds simultaneously).
+function pacedEventReveal(eventsEl, events, startAt, delayMs, onComplete, onScoreUpdate, homeAdvantageFor, pitchLineups) {
+  let cursor = startAt || 0;
+  let delay = delayMs || 650;
+  let timer = null;
+  let completed = false;
+
+  function paint() {
+    eventsEl.innerHTML = events.slice(0, cursor).map(formatEventLine).join("");
+    eventsEl.scrollTop = eventsEl.scrollHeight;
+    if (onScoreUpdate) {
+      const s = scoreAtCursor(events, cursor);
+      onScoreUpdate(s.home, s.away);
+    }
+    updateZoneBar(eventsEl, events, cursor);
+    updatePitchSvgRich(eventsEl, events, cursor, pitchLineups);
+  }
+  function stop() {
+    if (timer) { clearInterval(timer); timer = null; }
+  }
+  function checkComplete() {
+    if (!completed && cursor >= events.length) {
+      completed = true;
+      if (onComplete) onComplete();
+    }
+  }
+  function tick() {
+    if (cursor >= events.length) { stop(); return; }
+    cursor++;
+    if (shouldPlayCheer(events[cursor - 1], homeAdvantageFor)) playCheerSound();
+    paint();
+    if (cursor >= events.length) stop();
+    checkComplete();
+  }
+  function start() {
+    stop();
+    if (cursor < events.length) timer = setInterval(tick, delay);
+  }
+
+  paint();
+  checkComplete();
+  start();
+
+  return {
+    skipToEnd() { cursor = events.length; paint(); stop(); checkComplete(); },
+    skipToNextEvent() {
+      let idx = -1;
+      for (let i = cursor; i < events.length; i++) {
+        if (SUB_EVENT_RE.test(events[i].text)) { idx = i; break; }
+      }
+      const found = idx >= 0;
+      cursor = found ? idx + 1 : events.length;
+      paint();
+      if (cursor >= events.length) stop();
+      checkComplete();
+      return found;
+    },
+    setDelay(ms) { delay = ms; if (timer) start(); },
+    isDone() { return cursor >= events.length; },
+    stop,
+  };
+}
+
+const PLAYBACK_SPEEDS = [
+  {label: "Slower", ms: 1400},
+  {label: "Normal", ms: 650},
+  {label: "Faster", ms: 250},
+];
+
+// `withSkipButtons` (default true): the plain, already-fully-simulated
+// report view (friendly/draft/tournament-detail matches run without the
+// live-pause toggle) knows its ENTIRE event list up front, so "skip to next
+// substitution"/"skip to end" are unambiguous local operations over that
+// full list. The live/pausable view (`renderLiveMatchState`) only ever
+// knows the small handful of events in the *current* paused chunk (since
+// future minutes haven't been simulated yet) - reusing these same two
+// buttons there made "skip to next substitution" and "skip to end" often
+// reveal the exact same tiny chunk (confusingly identical), since there's
+// nothing meaningfully different to skip *to* within 1-4 minutes of drives.
+// The live view instead gets its own, unambiguous backend-driven controls
+// (see `renderLiveMatchState`'s "Skip to next substitution point"/"Skip to
+// end of match" buttons) and passes `withSkipButtons: false` here to keep
+// only the speed selector (still a nice touch for animating a chunk's
+// reveal) without the confusing duplicate skip buttons.
+function playbackControlsHtml(idPrefix, withSkipButtons) {
+  const skipButtons = withSkipButtons === false ? "" : `
+      <button id="${idPrefix}-skip-sub">Skip to next substitution</button>
+      <button id="${idPrefix}-skip-end">Skip to end</button>`;
+  return `
+    <div class="row">
+      <label class="muted">Playback speed:
+        <select id="${idPrefix}-speed">
+          ${PLAYBACK_SPEEDS.map((s, i) => `<option value="${s.ms}" ${i === 1 ? "selected" : ""}>${s.label}</option>`).join("")}
+        </select>
+      </label>${skipButtons}
+    </div>`;
+}
+
+function wirePlaybackControls(idPrefix, reveal) {
+  const speedSel = document.getElementById(`${idPrefix}-speed`);
+  const skipSubBtn = document.getElementById(`${idPrefix}-skip-sub`);
+  const skipEndBtn = document.getElementById(`${idPrefix}-skip-end`);
+  if (speedSel) speedSel.onchange = () => reveal.setDelay(parseInt(speedSel.value, 10));
+  if (skipSubBtn) {
+    skipSubBtn.onclick = () => {
+      const found = reveal.skipToNextEvent();
+      const status = document.getElementById(`${idPrefix}-skip-status`);
+      if (status) {
+        setStatus(status, found ? "" : "No more injuries/substitutions in this match - showing full time.");
+      }
+    };
+  }
+  if (skipEndBtn) skipEndBtn.onclick = () => reveal.skipToEnd();
+}
+
+// `startRevealed`: true skips the paced-reveal animation entirely, showing
+// every event and the final score/stats immediately. Used when a live/
+// pausable match (friendly, tournament, or draft) finishes - the user
+// already watched it unfold checkpoint by checkpoint (or explicitly chose
+// "Skip to end of match"), so re-animating the *entire* match from minute 0
+// here would be a confusing, redundant ~30-second replay, not a reveal of
+// anything new. A genuinely fresh, never-before-seen report (a plain
+// "Run match" with no live toggle, or a tournament match clicked open from
+// "Results so far") still animates from 0 by default.
+// FM style: once a report is actually showing, the team-building panels
+// above it are done being useful and just push the result down the page
+// (the exact "sonuçlar alttan gitmemiş" scroll complaint) - collapse them
+// and offer a one-click way back. Keyed by the report box's own id so this
+// stays a no-op for any `renderReport` caller with no matching setup block
+// (e.g. a tournament fixture's in-place report, which already hides its
+// own setup via `setSetupSectionsVisible`).
+const REPORT_SETUP_IDS = {report: "friendly-setup", "draft-report": "draft-setup"};
+function collapseReportSetup(targetId) {
+  const setupId = REPORT_SETUP_IDS[targetId || "report"];
+  if (!setupId) return "";
+  const setupEl = document.getElementById(setupId);
+  if (!setupEl) return "";
+  setupEl.classList.add("hidden");
+  const btnId = `${setupId}-restore`;
+  setTimeout(() => {
+    const btn = document.getElementById(btnId);
+    if (btn) btn.onclick = () => { setupEl.classList.remove("hidden"); btn.closest(".row").remove(); };
+  }, 0);
+  return `<div class="row"><button id="${btnId}">Change teams / new match</button></div>`;
+}
+
+function renderReport(data, targetId, startRevealed) {
+  const box = document.getElementById(targetId || "report");
+  const statRows = Object.entries(data.stats).map(([name, s]) => `
+    <tr><td>${name}</td><td>${s.tries}</td><td>${s.penalty_goals}</td><td>${s.drop_goals}</td>
+    <td>${s.turnovers_won}</td><td>${s.handling_errors}</td><td>${s.penalties_conceded}</td>
+    <td>${s.yellow_cards}/${s.red_cards}</td><td>${s.territory_pct}%</td>
+    <td>${s.injuries}</td><td>${s.substitutions}</td>
+    <td>${s.carries ?? 0}</td><td>${s.metres_gained ?? 0}</td><td>${s.passes ?? 0}</td>
+    <td>${s.tackles_made ?? 0}/${s.tackles_missed ?? 0}</td><td>${s.rucks_won ?? 0}</td>
+    <td>${s.scrums_won ?? 0}</td><td>${s.lineouts_won ?? 0}</td></tr>`).join("");
+  const pomLine = data.player_of_the_match
+    ? (() => {
+        const pom = data.player_of_the_match;
+        // Show BOTH club and nation when both are actually known; `nation`
+        // itself already means "club" for a club-pool player (see
+        // `club_pool_builder.py`), so only fall back to it alone when
+        // `club` wasn't separately captured (the user's own explicit
+        // request: show whichever of the two is known, both if both are).
+        const affiliation = pom.club && pom.club !== pom.nation ? `${pom.club}, ${pom.nation}` : pom.nation;
+        return `<p><strong>Player of the Match:</strong> ${pom.name} (${affiliation}, ${pom.natural_position})</p>`;
+      })()
+    : "";
+  // A team's natural kick-vs-carry tendency, purely derived from its own
+  // starting lineup's kicking/handling sub-ratings (`team_tactical_identity`
+  // in match_engine.py) - a real, attribute-driven label, not flavor text.
+  const tacticalLine = data.tactical_identity
+    ? `<p class="muted">` + Object.entries(data.tactical_identity)
+        .map(([team, label]) => {
+          const defLabel = data.defensive_identity?.[team];
+          return defLabel ? `${team}: ${label} · ${defLabel}` : `${team}: ${label}`;
+        }).join(" | ") + `</p>`
+    : "";
+  // Team strength/ranking system: squad quality (a snapshot of this
+  // lineup's own real player ratings) shown next to the rating swing this
+  // specific result produced (if a ranking tracker was in play - a plain
+  // friendly/draft match has neither) - deliberately kept as two separate
+  // numbers, not blended into one, so a team visibly over/under-performing
+  // its own squad quality is something the user can actually see.
+  const swingText = v => (v === null || v === undefined) ? "" : ` (${v > 0 ? "+" : ""}${v} ranking pts)`;
+  const squadQualityLine = data.squad_quality
+    ? `<p class="muted">` + Object.entries(data.squad_quality)
+        .map(([team, score]) => {
+          const swing = team === data.home_name ? data.rating_swing_home : data.rating_swing_away;
+          return `${team} squad quality: ${score}/100${swingText(swing)}`;
+        }).join(" | ") + `</p>`
+    : "";
+  // A knockout fixture (`decide_winner`/Classic Match `must_have_winner`)
+  // that was still level after extra time + sudden death - decided by a
+  // kicking competition. The scoreline itself stays tied (never changed by
+  // a shootout - see `MatchResult.shootout_winner`), so this note is the
+  // only place the frontend shows who actually went through.
+  const shootoutLine = data.shootout_winner
+    ? `<p><strong>Decided by a kicking competition:</strong> ${data.shootout_winner} win it` +
+      (data.shootout_detail
+        ? ` ${data.shootout_detail.home.made}-${data.shootout_detail.away.made}.</p>`
+        : `.</p>`)
+    : "";
+  const scorerRows = (data.top_scorers || []).slice(0, 6).map(s =>
+    `<tr><td>${s.name}</td><td>${s.team}</td><td>${s.points}</td><td>${s.tries}</td><td>${s.conversions}</td><td>${s.penalty_goals}</td></tr>`
+  ).join("");
+  // Match stats/analysis system (match-engine-depth Phase 16): a second,
+  // separate "advanced stats" table for the new DERIVED percentages
+  // (possession/success rates/kicking accuracy/red zone efficiency) - kept
+  // apart from the main box score above rather than cramming an already
+  // 17-column table even wider.
+  const pct = v => (v === null || v === undefined) ? "-" : `${v}%`;
+  const advancedStatRows = Object.entries(data.stats || {}).map(([name, s]) => `
+    <tr><td>${name}</td><td>${s.possession_pct ?? "-"}%</td>
+    <td>${s.defenders_beaten ?? 0}</td><td>${s.turnovers_conceded ?? 0}</td><td>${s.rucks_lost ?? 0}</td>
+    <td>${s.scrums_won ?? 0}/${s.scrums_contested ?? 0} (${pct(s.scrum_success_rate)})</td>
+    <td>${s.lineouts_won ?? 0}/${s.lineouts_contested ?? 0} (${pct(s.lineout_success_rate)})</td>
+    <td>${s.kicks_successful ?? 0}/${s.kicks_attempted ?? 0} (${pct(s.kicking_accuracy)})</td>
+    <td>${s.kicking_metres ?? 0}</td>
+    <td>${pct(s.try_conversion_rate)}</td>
+    <td>${s.red_zone_tries ?? 0}/${s.red_zone_possessions ?? 0} (${pct(s.red_zone_efficiency)})</td></tr>`
+  ).join("");
+  const performerRows = (data.top_performers || []).slice(0, 8).map(p => `
+    <tr><td>${p.name}</td><td>${p.team}</td><td>${p.performance_score}</td>
+    <td>${p.tries}</td><td>${p.carries}</td><td>${p.metres_gained}</td>
+    <td>${p.tackles_made}/${p.tackles_missed}</td><td>${p.turnovers_won}</td></tr>`
+  ).join("");
+  // "Injuries this match" - a clear, standalone section (not just buried in
+  // the commentary log, see task notes) built straight from `data.injuries`
+  // (`MatchResult.injury_details` server-side - who, which team, which
+  // position, at what minute).
+  const injuryRows = (data.injuries || []).map(inj => `
+    <tr><td>${inj.minute}'</td><td>${inj.team}</td><td>${inj.player}</td><td>${inj.position}</td>
+    <td>${inj.type || ""}</td><td>${inj.severity || ""}</td><td>${layoffText(inj.layoff_matches)}</td></tr>`
+  ).join("");
+  const injuryHtml = injuryRows
+    ? `<h3>Injuries this match</h3><table class="stats">
+        <tr><th>Minute</th><th>Team</th><th>Player</th><th>Position</th><th>Type</th><th>Severity</th><th>Expected out</th></tr>
+        ${injuryRows}
+      </table>`
+    : "";
+  // "Cards this match" - same convention as "Injuries this match" above,
+  // built from `data.cards` (`MatchResult.card_details` server-side). A red
+  // card that came from a second yellow to the same player is flagged so
+  // it doesn't read like an ordinary straight red (see README/engine).
+  const cardRows = (data.cards || []).map(c => `
+    <tr><td>${c.minute}'</td><td>${c.team}</td><td>${c.player}</td>
+    <td>${c.card_type === "red" ? "Red" : "Yellow"}</td>
+    <td>${c.escalated_second_yellow ? "2nd yellow - sent off" : ""}</td></tr>`
+  ).join("");
+  const cardHtml = cardRows
+    ? `<h3>Cards this match</h3><table class="stats">
+        <tr><th>Minute</th><th>Team</th><th>Player</th><th>Card</th><th>Note</th></tr>
+        ${cardRows}
+      </table>`
+    : "";
+  const playbackId = `${targetId || "report"}-playback`;
+  const fullEventsHtml = data.events.map(formatEventLine).join("");
+  // `reportHtml` (used for the downloadable snapshot) always shows every
+  // event - the paced reveal is a live-viewing animation only, never a
+  // reason to ship an incomplete snapshot.
+  const reportHtml = `
+    <div id="scoreline">${data.scoreline}</div>
+    ${shootoutLine}
+    ${pomLine}
+    ${tacticalLine}
+    ${squadQualityLine}
+    <div id="events">${fullEventsHtml}</div>
+    <table class="stats">
+      <tr><th>Team</th><th>Tries</th><th>Pens</th><th>DGs</th><th>Turnovers</th><th>Errors</th>
+      <th>Pens conceded</th><th>Cards Y/R</th><th>Territory</th><th>Injuries</th><th>Subs</th><th>Carries</th><th>Metres</th><th>Passes</th><th>Tackles made/missed</th><th>Rucks won</th><th>Scrums won</th><th>Lineouts won</th></tr>
+      ${statRows}
+    </table>
+    ${scorerRows ? `<h3>Top scorers</h3><table class="stats">
+      <tr><th>Player</th><th>Team</th><th>Pts</th><th>Tries</th><th>Conv</th><th>Pens</th></tr>
+      ${scorerRows}
+    </table>` : ""}
+    <h3>Advanced stats</h3>
+    <table class="stats">
+      <tr><th>Team</th><th>Possession</th><th>Defenders beaten</th><th>Turnovers conceded</th><th>Rucks lost</th>
+      <th>Scrum success</th><th>Lineout success</th><th>Kicking accuracy</th><th>Kicking metres</th>
+      <th>Try conversion</th><th>Red zone efficiency</th></tr>
+      ${advancedStatRows}
+    </table>
+    ${performerRows ? `<h3>Top performers (match performance score)</h3><table class="stats">
+      <tr><th>Player</th><th>Team</th><th>Score</th><th>Tries</th><th>Carries</th><th>Metres</th><th>Tackles made/missed</th><th>Turnovers won</th></tr>
+      ${performerRows}
+    </table>` : ""}
+    ${injuryHtml}
+    ${cardHtml}`;
+  // The final score/Player of the Match/box score are spoilers - they stay
+  // hidden (`spoilersId`, class "hidden") until the paced reveal actually
+  // reaches full time (naturally, or via "Skip to end"/"Skip to next
+  // substitution" happening to land there), so watching the commentary
+  // unfold still has suspense instead of giving the result away instantly.
+  const spoilersId = `${playbackId}-spoilers`;
+  // FM-style: box score stays always-visible (it's the headline result),
+  // everything deeper (scorers/advanced stats/performers/injuries/cards)
+  // sits behind one tab row - same split `renderTournamentReport` uses.
+  const reportTabs = [];
+  if (scorerRows) {
+    reportTabs.push({id: `${playbackId}-tab-scorers`, label: "Top scorers", bodyHtml: `<table class="stats">
+      <tr><th>Player</th><th>Team</th><th>Pts</th><th>Tries</th><th>Conv</th><th>Pens</th></tr>
+      ${scorerRows}
+    </table>`});
+  }
+  reportTabs.push({id: `${playbackId}-tab-advanced`, label: "Advanced stats", bodyHtml: `<table class="stats">
+    <tr><th>Team</th><th>Possession</th><th>Defenders beaten</th><th>Turnovers conceded</th><th>Rucks lost</th>
+    <th>Scrum success</th><th>Lineout success</th><th>Kicking accuracy</th><th>Kicking metres</th>
+    <th>Try conversion</th><th>Red zone efficiency</th></tr>
+    ${advancedStatRows}
+  </table>`});
+  if (performerRows) {
+    reportTabs.push({id: `${playbackId}-tab-performers`, label: "Top performers", bodyHtml: `<table class="stats">
+      <tr><th>Player</th><th>Team</th><th>Score</th><th>Tries</th><th>Carries</th><th>Metres</th><th>Tackles made/missed</th><th>Turnovers won</th></tr>
+      ${performerRows}
+    </table>`});
+  }
+  if (injuryHtml) reportTabs.push({id: `${playbackId}-tab-injuries`, label: "Injuries", bodyHtml: injuryHtml});
+  if (cardHtml) reportTabs.push({id: `${playbackId}-tab-cards`, label: "Cards", bodyHtml: cardHtml});
+  // The playback-speed/skip-to-end controls are useful but shouldn't be
+  // the first thing on screen for a fresh reveal (user: "Playback speed...
+  // kısımlarının gözükmemesi lazım") - tucked behind a closed-by-default
+  // <details> disclosure instead of a permanently-visible row, same
+  // "don't show it unless asked for" spirit as this session's tab groups.
+  const liveHtml = `
+    <details class="playback-controls-disclosure">
+      <summary class="muted">Playback controls</summary>
+      ${playbackControlsHtml(playbackId)}
+      <div class="row muted" id="${playbackId}-skip-status"></div>
+    </details>
+    ${zoneBarHtml(`${playbackId}-zonebar`)}
+    <div id="${spoilersId}" class="${startRevealed ? "" : "hidden"}">
+      <div id="scoreline">${data.scoreline}</div>
+      ${shootoutLine}
+      ${pomLine}
+      ${tacticalLine}
+      ${squadQualityLine}
+      <table class="stats">
+        <tr><th>Team</th><th>Tries</th><th>Pens</th><th>DGs</th><th>Turnovers</th><th>Errors</th>
+        <th>Pens conceded</th><th>Cards Y/R</th><th>Territory</th><th>Injuries</th><th>Subs</th><th>Carries</th><th>Metres</th><th>Passes</th><th>Tackles made/missed</th><th>Rucks won</th><th>Scrums won</th><th>Lineouts won</th></tr>
+        ${statRows}
+      </table>
+      ${tabGroupHtml(`${playbackId}-tabs`, reportTabs)}
+    </div>
+    <div id="${playbackId}-events" class="events"></div>`;
+  // The downloadable HTML snapshot button is deliberately not rendered
+  // (user: "o butonu kaldıralım... belki daha işe yaracak bir şey
+  // olacağını düşünürsek ekleyebiliriz") - the underlying mechanism
+  // (`downloadHtmlSnapshot`/`reportHtml`) stays intact and unused for now,
+  // so it can be re-surfaced later without rebuilding it.
+  box.innerHTML = collapseReportSetup(targetId) + liveHtml;
+  wireTabGroups(box);
+  const eventsEl = document.getElementById(`${playbackId}-events`);
+  const reveal = startPacedReveal(playbackId, eventsEl, data.events, startRevealed ? data.events.length : 0, undefined, () => {
+    const spoilers = document.getElementById(spoilersId);
+    if (spoilers) spoilers.classList.remove("hidden");
+  }, (h, a) => {
+    // The spoilers scoreline stays hidden until the reveal completes (see
+    // above), but keep its text in sync with the reveal cursor the whole
+    // time anyway, same as the always-visible live-match scoreboard - so
+    // the instant it's unhidden (naturally or via a skip) it already shows
+    // the right (by then final) score, never a stale one.
+    const spoilersScoreline = document.querySelector(`#${spoilersId} #scoreline`);
+    if (spoilersScoreline) spoilersScoreline.textContent = scorelineWithScore(data.scoreline, data.score_home, data.score_away, h, a);
+  }, data.home_advantage_for);
+  wirePlaybackControls(playbackId, reveal);
+}
+

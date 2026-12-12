@@ -31,14 +31,49 @@ confirmed live: the number of unique team_ids per competition_id in a recent
 season matches the real, current league size exactly (Premiership 10,
 Top 14 14, URC 16, Super Rugby Pacific 11 - 51 clubs total).
 
-One honest note: `fetch_season_fixture_index("2025")`'s Top 14 fixtures
-contained a 15th team_id (`2fd4e8bc`, "Vannes") beyond the 14 real current
-Top 14 members the Wikipedia season page lists - because the dataset's
-`season="2025"` label spans parts of TWO real seasons (months 01-06 AND
-09-12, i.e. the tail of 2024-25 and the start of 2025-26), and Vannes was
-relegated out of Top 14 between them. Vannes is deliberately NOT included
-below (not a current Top 14 member), same "only currently-in-the-league
-clubs" convention `union_registry.py`/`uncapped_pool.py` already follow.
+## Historical clubs (real, no-longer-current, within the 2022+ scope)
+
+This project replays real PAST seasons (Tournament/Season mode), so a
+"current clubs only" registry silently drops every real match a since-
+relegated/collapsed club played - confirmed live as a real bug: e.g.
+Wikipedia's "2022-23 Premiership Rugby" article genuinely lists London
+Irish/Wasps RFC/Worcester Warriors alongside today's 10 clubs, but this
+registry (pre-fix) only recognised the current 10, so `club_fixtures_wiki.
+_resolve_team` silently dropped every fixture naming one of those 3 -
+not just THEIR matches, but it also meant the season's remaining clubs'
+own match counts came out short (they really did play those 3 clubs
+before they collapsed).
+
+`ClubEntry.first_season`/`last_season` (added below) fix this: a season-
+start-year string (same convention as `load_real_club_fixtures`'s own
+`season` parameter), inclusive, `None` meaning "not bounded on this side"
+(still-open for a currently-active club's `last_season`; unresearched for
+a historical club's `first_season` - this project's scope starts at 2022,
+so no club's `first_season` needed confirming further back than that).
+Every span below was confirmed live against `fetch_season_fixture_index`
+per real season (not guessed): a club's own name/team_id only appears in
+the seasons listed.
+
+- Premiership: **Wasps RFC** (`117c9911`), **Worcester Warriors**
+  (`b150e716`), **London Irish** (`83533902`) - all three real, now-defunct
+  clubs, confirmed present in the real 2021-22 AND 2022-23 seasons, absent
+  from 2023-24 onward (all three went into administration/were expelled
+  during 2022-23) - `last_season="2022"`.
+- Top 14: **Brive** (`d416d837`) confirmed in 2021-22 and 2022-23, relegated
+  before 2023-24 - `last_season="2022"`. **Oyonnax** (`f16ac41b`) confirmed
+  ONLY in 2023-24 (promoted in, relegated back out the same season) -
+  `first_season=last_season="2023"`. **Vannes** (`2fd4e8bc`) confirmed
+  ONLY in 2024-25 (promoted in, relegated back out) - `first_season=
+  last_season="2024"` (this supersedes the old, more conservative "just
+  leave it out" note that used to live here).
+- Super Rugby Pacific: **Melbourne Rebels** (`9d80e635`) confirmed present
+  2022-23 through 2024, absent from 2025 onward (the club was placed into
+  administration and axed from the competition after the 2024 season) -
+  `last_season="2024"`.
+
+(Biarritz Olympique - confirmed present only in the real 2021-22 season,
+entirely before this project's 2022+ scope - is deliberately left
+unregistered; it would need no further Top 14 fixture anyway.)
 """
 
 from __future__ import annotations
@@ -82,6 +117,21 @@ class ClubEntry:
     # Scarlets) also have no safe match (their only name-hits are suffixed
     # development/select sides).
     sport_eden_team: Optional[str] = None
+    # Season-start-year strings (same convention as `load_real_club_fixtures`'s
+    # `season` param), inclusive on both ends - see the module docstring's
+    # "Historical clubs" section. `None` on `first_season` means "not bounded
+    # this far back" (true for every currently-active club, since this
+    # project's scope starts at 2022); `None` on `last_season` means "still
+    # active today" - the default for every club below unless overridden.
+    first_season: Optional[str] = None
+    last_season: Optional[str] = None
+    # Single real one-season (or more) GAPS inside an otherwise-continuous
+    # span - e.g. Vannes: in Top 14 2024, out for 2025 (Montauban's one
+    # promoted season), back in for 2026 - a plain first/last range alone
+    # can't express that "back in" without also re-admitting the 2025 gap.
+    # Confirmed live per-season from real fixture data, same as every other
+    # span on this page - never guessed.
+    excluded_seasons: tuple = ()
 
 
 CLUB_REGISTRY: List[ClubEntry] = [
@@ -101,6 +151,11 @@ CLUB_REGISTRY: List[ClubEntry] = [
     ClubEntry("SAL", "Sale Sharks", "premiership", "bd69e43e", "Sale Sharks", "Sale Sharks", sport_eden_team="Sale Sharks"),
     ClubEntry("SAR", "Saracens", "premiership", "ebd7f173", "Saracens", "Saracens F.C.", sport_eden_team="Saracens"),
 
+    # -- Premiership: real, now-defunct clubs (see module docstring) --
+    ClubEntry("WAS", "Wasps RFC", "premiership", "117c9911", "Wasps", "Wasps RFC", last_season="2022"),
+    ClubEntry("WOR", "Worcester Warriors", "premiership", "b150e716", "Worcester Warriors", "Worcester Warriors", last_season="2022"),
+    ClubEntry("LIR", "London Irish", "premiership", "83533902", "London Irish", "London Irish", last_season="2022"),
+
     # -- Top 14 (France) - competition_id d0f3c9d2, 14 clubs --
     ClubEntry("BAY", "Aviron Bayonnais", "top14", "0a881579", "Bayonne", "Aviron Bayonnais", sport_eden_team="Aviron Bayonnais"),
     ClubEntry("UBB", "Bordeaux Begles", "top14", "d0460f08", "Bordeaux Begles", "Union Bordeaux Bègles", "f7391250", sport_eden_team="Bordeaux Begles"),
@@ -115,7 +170,28 @@ CLUB_REGISTRY: List[ClubEntry] = [
     ClubEntry("SFP", "Stade Francais", "top14", "530517e1", "Stade Francais Paris", "Stade Français", "1324eb9d", sport_eden_team="Stade Francais Paris"),
     ClubEntry("TLN", "RC Toulon", "top14", "94c0327a", "Toulon", "RC Toulon", sport_eden_team="RC Toulonnais"),
     ClubEntry("TLS", "Stade Toulousain", "top14", "69106d50", "Toulouse", "Stade Toulousain", sport_eden_team="Stade Toulousain"),
-    ClubEntry("MTB", "US Montauban", "top14", "05746ea3", "Us Montauban", "US Montauban", sport_eden_team="Montauban"),
+    # Promoted into Top 14 for the real 2025-26 season (confirmed absent
+    # from the real 2022-23/2023-24/2024-25 seasons' own fixture data) -
+    # `first_season="2025"` so a historical-season query doesn't wrongly
+    # treat Montauban as already in the league before it really was.
+    # Confirmed live against the real `transientlunatic/Rugby-Data` repo's
+    # own 2026-27 Top 14 fixture list: Montauban is ABSENT from it (Vannes
+    # is back instead) - a real one-season-only promotion/relegation
+    # (confirmed in 2025-26, confirmed out by 2026-27), not an open-ended
+    # "still there" - `last_season="2025"` reflects that.
+    ClubEntry("MTB", "US Montauban", "top14", "05746ea3", "Us Montauban", "US Montauban", sport_eden_team="Montauban", first_season="2025", last_season="2025"),
+
+    # -- Top 14: real clubs that were relegated/only briefly promoted
+    # within this project's 2022+ scope (see module docstring) --
+    ClubEntry("BRV", "Brive", "top14", "d416d837", "Brive", "CA Brive", last_season="2022"),
+    ClubEntry("OYO", "Oyonnax", "top14", "f16ac41b", "Oyonnax", "Oyonnax Rugby", first_season="2023", last_season="2023"),
+    # Relegated after the real 2024-25 season (`last_season="2024"` below
+    # used to be correct for that), but confirmed live back in Top 14 for
+    # the real, currently in-progress 2026-27 season (per the same
+    # Rugby-Data repo check above) - `last_season=None` (open-ended)
+    # reflects that it's active again as of the latest real data checked,
+    # with 2025 itself (the one Montauban season) as the only real gap.
+    ClubEntry("VAN", "Vannes", "top14", "2fd4e8bc", "Vannes", "RC Vannes", first_season="2024", last_season=None, excluded_seasons=("2025",)),
 
     # -- United Rugby Championship - competition_id ab1bbd78, 16 clubs --
     ClubEntry("BEN", "Benetton Rugby", "urc", "7509b4b0", "Benetton Treviso", "Benetton Rugby", "3cb0bc07", sport_eden_team="Benetton"),
@@ -155,6 +231,21 @@ CLUB_REGISTRY: List[ClubEntry] = [
     # same honest "real club, thin extra coverage" situation as every other
     # club whose rugbydata stats carry the pool, not its Wikipedia page.
     ClubEntry("MOA", "Moana Pasifika", "super_rugby", "9009af65", "Moana Pasifika", "Moana Pasifika"),
+
+    # -- Super Rugby Pacific: real, now-axed club (see module docstring) --
+    ClubEntry("REB", "Melbourne Rebels", "super_rugby", "9d80e635", "Melbourne Rebels", "Melbourne Rebels", last_season="2024"),
+
+    # -- European-cup-only clubs - real Challenge Cup pool members whose own
+    # domestic competition is NONE of this project's 4 tracked leagues
+    # (confirmed live, 2026-12: all 3 DO have real, usable rugbydata
+    # player-level rosters - no Wikipedia fallback needed, unlike several
+    # Tier 2 unions). Each gets its OWN single-club "league" bucket (not
+    # folded into an existing one) since none of the 4 tracked leagues is
+    # its real domestic competition - `LEAGUE_COMPETITION_IDS`/
+    # `LEAGUE_SEASON_MONTHS` below carry a matching entry for each.
+    ClubEntry("CHE", "Cheetahs", "currie_cup", "578241c8", "Cheetahs", "Cheetahs (rugby union)"),
+    ClubEntry("BLL", "Black Lion", "georgia_rugby", "5180682b", "Black Lion", "Black Lion (rugby union)"),
+    ClubEntry("BIA", "Biarritz Olympique", "pro_d2", "6cd4b046", "Biarritz Olympique", "Biarritz Olympique Pays Basque"),
 ]
 
 
@@ -172,14 +263,28 @@ LEAGUE_COMPETITION_IDS: Dict[str, List[str]] = {
     # domestic leagues' own clubs - `38d2154f` had 29 real teams across
     # Premiership/Top14/URC, matching the real 2025-26 Champions Cup field
     # size; `deb277b2` had 27 across the same 3 leagues, matching the real
-    # Challenge Cup field). A handful of real participants in both cups
-    # (Black Lion, Cheetahs, Lions, Vannes, US Montauban - clubs outside this
-    # project's 4-league scope) have no `ClubEntry`, so fixtures involving
-    # them are honestly dropped by `load_real_club_fixtures`'s existing
-    # "both sides must be a known club" filter, same as any other gap in
-    # this project's real-data coverage - never invented or guessed around.
+    # Challenge Cup field). Black Lion/Cheetahs/Biarritz Olympique (real
+    # participants outside this project's original 4-league scope) now have
+    # their own `ClubEntry` below, each with its own real competition_id for
+    # its own domestic competition (confirmed live by grouping their own
+    # match rows by `competition_id`) - Lions/Vannes/US Montauban were
+    # already covered (URC/Top14 members respectively), contrary to an
+    # earlier, stale version of this comment.
     "champions_cup": ["38d2154f"],
     "challenge_cup": ["deb277b2"],
+    # Cheetahs' real South African domestic competition (confirmed live).
+    "currie_cup": ["62772efd"],
+    # Black Lion has no other real competition_id in this dataset at all
+    # (its domestic Georgian league isn't tracked here) - its own Challenge
+    # Cup appearances are the only real stats available for it, so they're
+    # deliberately included here too (used only for this club's OWN squad-
+    # building pass, not for any fixture recovery).
+    "georgia_rugby": ["deb277b2"],
+    # Biarritz Olympique: real Pro D2 id, plus its real 2022 Top 14 id (a
+    # since-relegated stint, still real rugbydata rows) and its own
+    # Challenge Cup appearances, all included for a broader real stat
+    # sample (same rationale as Black Lion above).
+    "pro_d2": ["91f4b76e", "d0f3c9d2", "deb277b2"],
 }
 
 # Each league's real season window, as 2-digit month strings - confirmed live
@@ -195,6 +300,17 @@ LEAGUE_SEASON_MONTHS: Dict[str, Set[str]] = {
     "super_rugby": {"02", "03", "04", "05", "06"},
     "champions_cup": {"12", "01", "02", "03", "04", "05"},
     "challenge_cup": {"12", "01", "02", "03", "04", "05"},
+    # These 3 single-club "leagues" never have `load_real_club_fixtures`
+    # called on their OWN key directly (no second same-league club is
+    # registered to play against) - this entry only exists so the European-
+    # cup fixture-recovery loop above (which walks every key here) includes
+    # each of these 3 clubs in its "known real club" set. The actual month
+    # window used is each club's own real domestic season (Currie Cup/
+    # Pro D2 both run roughly the same Sept-June window the French/South
+    # African leagues already tracked here use).
+    "currie_cup": {"09", "10", "11", "12", "01", "02", "03", "04", "05", "06"},
+    "georgia_rugby": {"09", "10", "11", "12", "01", "02", "03", "04", "05", "06"},
+    "pro_d2": {"08", "09", "10", "11", "12", "01", "02", "03", "04", "05", "06"},
 }
 
 LEAGUE_DISPLAY_NAMES: Dict[str, str] = {
@@ -204,6 +320,9 @@ LEAGUE_DISPLAY_NAMES: Dict[str, str] = {
     "super_rugby": "Super Rugby Pacific",
     "champions_cup": "European Rugby Champions Cup",
     "challenge_cup": "EPCR Challenge Cup",
+    "currie_cup": "Currie Cup",
+    "georgia_rugby": "Georgian Rugby",
+    "pro_d2": "Pro D2",
 }
 
 # Competitions that span MULTIPLE domestic leagues' clubs at once (as opposed
@@ -218,3 +337,19 @@ CLUBS_BY_CODE: Dict[str, ClubEntry] = {c.code: c for c in CLUB_REGISTRY}
 CLUBS_BY_LEAGUE: Dict[str, List[ClubEntry]] = {}
 for _c in CLUB_REGISTRY:
     CLUBS_BY_LEAGUE.setdefault(_c.league, []).append(_c)
+
+
+def clubs_active_in_season(league_key: str, season: str) -> List[ClubEntry]:
+    """Every club (current AND historical) that was really a member of
+    `league_key` during the real season starting in `season` - the
+    season-aware replacement for blindly using `CLUBS_BY_LEAGUE[league_key]`
+    (which would wrongly include e.g. today's "US Montauban" for a 2024
+    Top 14 query, and wrongly exclude that season's real "Vannes") - see
+    the module docstring's "Historical clubs" section for why this matters."""
+    season_year = int(season)
+    return [
+        entry for entry in CLUBS_BY_LEAGUE.get(league_key, [])
+        if (entry.first_season is None or int(entry.first_season) <= season_year)
+        and (entry.last_season is None or season_year <= int(entry.last_season))
+        and season not in entry.excluded_seasons
+    ]

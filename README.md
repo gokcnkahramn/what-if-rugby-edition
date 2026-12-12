@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests](<https://img.shields.io/badge/tests-450%20passed%2C%206%20failed%20(456%20total)-yellow.svg>)](tests/)
+[![Tests](<https://img.shields.io/badge/tests-482%20passed%2C%206%20failed%20(488%20total)-yellow.svg>)](tests/)
 
 **What if you played Antoine Dupont at fullback? What if Jonah Lomu started
 at tighthead?** Build real squads from real players, drop anyone into any
@@ -28,8 +28,9 @@ player, run the match.
   squads from real national-team pools (or Legends, or historical World
   Cup/Six Nations squads), replay real competitions (Six Nations, Rugby
   Championship, Pacific Nations Cup, Rugby Europe Championship, the real
-  2027 World Cup draw, historical World Cups 1995-2023, historical Six
-  Nations 2000-2021 (real fixture order for 2000-2008), historical Rugby
+  2027 World Cup draw, the real announced-but-unplayed 2027 Six Nations
+  fixture list, historical World Cups 1995-2023, historical Six Nations
+  2000-2021 (real fixture order for 2000-2008), historical Rugby
   Championship/Tri Nations 1996-2025 (real fixture order throughout)), or
   merge pools into a shared draft-and-protect/poach mode. Season mode
   chains every real tournament a union played in a given year back to
@@ -69,80 +70,34 @@ player, run the match.
   Legends vs. 2026 World Rugby Dream Team matchup, used to try out this
   project's richer dot-animation pitch visualization without needing to
   build a squad first.
-- **Manager controls** - pick real pre-match tactics (attack shape,
-  defensive style, kick tendency/style) for your own team, and make real
-  in-match decisions (what to do with a just-awarded penalty: kick for
-  posts, touch, or a quick tap) - across every mode, not just a single
-  friendly.
-- **Live play** - pause mid-match to make a substitution, swap two
-  on-field players, or resolve a pending manager decision, with a paced,
-  spoiler-free event reveal, a live pitch diagram, and live-updating stats.
-  Every match (Friendly, Draft, Tournament, Season, Classic Matches) now
-  gets a genuine pre-match screen first - adjust tactics BEFORE a single
-  minute is simulated (previously the engine had already auto-advanced 20
-  minutes before you ever saw it, so a pre-match tactic choice only
-  applied from minute 20 onward), then "Start match" (live) or "Simulate
-  match" (instant full result, no live viewing).
+- **Manager controls** - pre-match tactics (attack shape, defensive style,
+  kick tendency/style) and real in-match decisions (posts/touch/quick tap
+  off a penalty) for your own team, in every mode.
+- **Live play** - a real pre-match tactics screen before kickoff, then pause
+  mid-match for substitutions/swaps/pending decisions with a paced event
+  feed, live pitch diagram, and live stats - or skip straight to an instant
+  "Simulate match" result.
 - **Stamina, injuries, cards** - a four-input fatigue model, named injury
-  types with real matches-missed tiers, and real World Rugby card rules
-  (yellow = 10-min sin bin, red = next-match suspension, a second yellow
-  escalates per law 19.2).
-- **Team rankings** - a real World-Rugby-formula ranking that moves after
-  every match (seeded from a dated real snapshot, not a live feed), plus a
-  squad-quality score kept separate from it so over/under-performance is
-  visible. A **historical** replay (Historical Rugby World Cup/Six
-  Nations/Rugby Championship) starts every team LEVEL instead - the real
-  World Rugby Rankings system didn't exist before October 2003 at all, and
-  no reliable per-date historical snapshot exists for later years either,
-  so showing today's real points for e.g. a "2000 Six Nations" replay
-  would be factually wrong, not just approximate. The "Team form" section
-  says so plainly and shows only rating movement during that replay.
+  types with real matches-missed tiers, and real World Rugby card rules.
+- **Team rankings** - a real World-Rugby-formula ranking plus a separate
+  squad-quality score, updated after every match. Historical replays start
+  every team level instead, since no reliable historical ranking snapshot
+  exists for those dates.
 - **Monte Carlo "what-if" comparison** - run the same two lineups many times
-  (Friendly/Draft modes directly, or an opt-in "how would this likely end?"
-  preview before a Tournament/Season live match) and see real percentage
-  distributions - match outcome, each side's scoreline spread, Player of
-  the Match, and every real per-team stat - never a single collapsed
-  mean/median.
-- **Real competition logos** (Six Nations, Rugby Championship, Nations
-  Championship, Pacific Nations Cup, 2027/historical Rugby World Cup, and
-  every individual 1995-2023 Rugby World Cup edition's own distinct real
-  emblem for Classic Matches) - pulled from each competition's own
-  Wikipedia infobox `logo =` field, same pipeline as the team crests below
-  (`rugby_sim/data/sources/competition_logos.py`), shown as a large,
-  blurred watermark behind each tournament-type/competition card (and each
-  Classic Match's own card) rather than a small corner icon. Rugby Europe
-  Championship/Autumn Nations Series have no usable logo on their own
-  Wikipedia page, so those two stay without one - not an error. Team
-  crests get the same transparent-background treatment: a few real
-  unions' own Wikipedia badge upload (Georgia, Uruguay) turned out to be a
-  flat white/black-background file rather than a real transparent PNG/SVG
-  - `team_logos.py` now flood-fills that flat background away (bounded,
-    corner-anchored, never touches a disconnected light/dark element that's
-    genuinely part of the crest's own design).
-- **Real 2007 EA Sports Rugby 08 ratings** for pre-2018 historical players -
-  sourced from the already-published `marnoux/rugby08-player-explorer`
-  fan extraction of the game's own database (1,904 players, 23 real raw
-  ratings each), overlaid on top of this project's own archetype baseline
-  for every honest 1:1 attribute match (see
-  `rugby_sim/data/sources/rugby08_dataset.py`) - a real individual game
-  rating instead of a generic estimate wherever a historical player's own
-  career overlaps that era. That source has no LICENSE file, so every
-  player built from it is tagged `data_source="rugby08_dataset"`, same
-  "no license, fan-sourced, use at own risk" transparency convention
-  `EA_RATED_PLAYERS` already uses.
-- **World Rugby Dream Team of the Year** (2026 edition) - the real,
-  officially-announced Men's 15s best XV, selectable as a draftable squad
-  in Friendly, Draft mode, and Custom Tournament (and mixable into Season
-  mode's own squad-draft pool) - never in Tournament/Season mode's actual
-  competing-union slots, since it's a real honour, not a real competing
-  union with its own schedule/ranking. Shows the real World Rugby
-  governing-body logo as its crest (`rugby_sim/data/dream_team.py`).
-- **Team of the Season / Player of the Season** - once a full interactive
-  Season finishes, the same real "best average performance per starting
-  slot" award Tournament mode already gives per tournament is computed
-  across EVERY real block that nation played that year (Six Nations +
-  Rugby Championship + any World Cup year, chained), not just the final
-  block.
+  and see real percentage distributions (outcome, scoreline spread, Player
+  of the Match, every stat) instead of one collapsed result.
+- **Real competition/team logos and crests** - pulled from each
+  competition's/union's own Wikipedia page, shown as a large watermark
+  rather than a small icon.
+- **Real 2007 EA Sports Rugby 08 ratings** for pre-2018 historical players,
+  overlaid on this project's own archetype baseline wherever a real 1:1
+  attribute match exists.
+- **World Rugby Dream Team of the Year** (2026) - the real, officially
+  announced Men's 15s best XV, draftable in Friendly/Draft/Custom
+  Tournament/Season.
+- **Team of the Season / Player of the Season** - the same per-tournament
+  "best average performance" award, computed across every real block a
+  full interactive Season played that year.
 
 See the module docstrings (`rugby_sim/engine/MATCH_ENGINE_MODEL.md`,
 `rugby_sim/data/sources/ATTRIBUTE_MAPPING.md`, and the code itself) for the
@@ -153,72 +108,30 @@ documentation, not just comments.
 
 Every choice below is a REAL lever on the simulation (see
 `rugby_sim/engine/MATCH_ENGINE_MODEL.md` for the exact formula behind each
-one) - this section explains what each one actually does and how to think
-about it, in plain language, not just where to click.
+one) - this section explains what each one actually does, in plain language.
 
 - **Pre-match tactics** (attack shape / defensive style / kick tendency /
   kick style) - pick one of 3 settings per axis, or leave it unset. Left
-  unset, a team's tendency is derived live from its own real lineup
-  attributes (e.g. a pack of big ball-carrying forwards naturally plays
-  forward-heavy) and shifts naturally over the match as you sub players in
-  and out. Picking a setting REPLACES that derived value for the rest of
-  the match - a real coach's gameplan overriding what the squad would
-  "naturally" do, not just a small nudge. There's no single "best" choice:
-  pick to match your own squad's real strengths (a big, mobile pack ->
-  forward-heavy/blitz; a fast, skillful backline -> backs-heavy/drift) or
-  to deliberately counter the opponent's own likely shape. Kick style
-  (grubber/chip/cross-field/box kick) is a softer preference on top -
-  it raises the odds of that one kick TYPE being attempted, it never
-  guarantees it fires, and a kicker with poor skill for that kick still
-  won't suddenly pull it off just because you picked it.
+  unset, a team's tendency is derived live from its own lineup and shifts
+  as you sub players; picking a setting REPLACES that derived value for the
+  rest of the match. Kick style is a softer preference - it raises the odds
+  of that kick type being attempted, never guarantees it.
 - **Captain** - required to field a valid lineup (real rugby law), but has
-  **no mechanical effect on the simulation at all** - purely a real-rugby
-  formality this project doesn't pretend otherwise about. Pick whoever you
-  like; it won't change the result.
+  **no mechanical effect on the simulation at all**.
 - **"Favor this player"** - one named starter per team gets a real, bounded
-  boost to how often they're chosen as ball-carrier/scorer (not a
-  guarantee, not a attribute change) - use it on a player you specifically
-  want to see get more of the ball (your star back, a player you're
-  testing), not necessarily your highest-rated one; it's a steering wheel
-  for the story you want to watch, not a win-more button.
+  boost to how often they're chosen as ball-carrier/scorer - a steering
+  wheel for the story you want to watch, not a win-more button.
 - **A just-awarded penalty** (posts / touch / quick tap / scrum) - real,
-  zone-gated choices: "posts" isn't even offered pinned in your own 22
-  (too far out to be realistic), so the genuine decision only comes up in
-  kickable range. Think like a real captain: **posts** banks 3 sure points
-  (best when you're close to goal, or a draw/narrow deficit makes 3 points
-  valuable, or your kicker is strong); **touch** gives up the points for a
-  attacking lineout close to the opposition's line (best when you're
-  already well ahead on tries/attack and want field position over a
-  guaranteed-but-small score); **quick tap** keeps the ball alive
-  immediately with no stoppage (best against a tired/disorganized defence,
-  or when you're chasing the game late and need a try, not 3 points);
-  **scrum** trades the kick for a scrum put-in (best when your own pack is
-  dominant and you'd rather force a territorial/pushover advantage or a
-  likely follow-up penalty than bank 3 points).
+  zone-gated choices ("posts" isn't offered pinned in your own 22): posts
+  banks 3 sure points, touch trades them for an attacking lineout, quick tap
+  keeps the ball alive with no stoppage, scrum trades the kick for a put-in.
 - **Substitutions** - stamina/condition decays continuously and really
-  affects outcomes (see "Stamina, injuries, cards" below) - watch a
-  player's live condition (shown next to their name on the live pitch/
-  bench screen) and sub before it drags their effective rating down too
-  far, not only after an injury forces your hand. As a rough guide: a
-  player below ~60% condition is meaningfully weaker than their listed
-  rating; real tactical subs (not injury-forced ones) tend to land in the
-  real 50th-75th-minute window for exactly this reason. The **live rating**
-  shown right alongside condition is the same idea made concrete: it's that
-  player's listed rating already discounted for their current fatigue and
-  today's form, so you don't have to do the mental math yourself - when it's
-  sagging well below their static rating, that's your cue to make the swap.
-- **Injuries and cards** - an injury auto-replaces the player from your
-  bench immediately (no choice needed in the moment), but think ahead:
-  if you have no bench cover left at a position, that team plays a player
-  down there for the rest of the match (a real, meaningful disadvantage) -
-  it's worth checking your bench depth at the positions most likely to
-  need it (front row/midfield tend to take the most forced changes) before
-  a match starts, not just reacting position-by-position as it happens. A
-  yellow card means 10 real minutes a player down - consider your own
-  tactical shape (e.g. leaning more drift/defensive for those 10 minutes)
-  rather than treating it as a no-op; a red card is for the rest of the
-  match, no bench replacement at all - a real, lasting disadvantage, not
-  just a temporary one.
+  affects outcomes; watch a player's live condition/live rating (shown next
+  to their name) and sub before it drags their effective rating down too far.
+- **Injuries and cards** - an injury auto-replaces the player from your bench
+  immediately; with no bench cover left at that position, the team plays a
+  man down for the rest of the match. A yellow card is a real 10-minute sin
+  bin; a red card is for the rest of the match, no replacement.
 
 ## Project layout
 
@@ -228,8 +141,46 @@ about it, in plain language, not just where to click.
 | `rugby_sim/engine/`                        | `MatchEngine` - the phase-by-phase match simulator                    |
 | `rugby_sim/data/`                          | Real player pools, Legends, the rugbydata/Wikipedia data pipeline       |
 | `rugby_sim/tournament/`                    | Real & synthetic tournament formats, standings, rankings, season        |
-| `rugby_sim/webapp.py` + `rugby_sim/web/` | The Flask API + clickable web UI (no rugby logic in JS)                 |
+| `rugby_sim/webapp.py` + `rugby_sim/api_*.py` + `rugby_sim/web/` | The Flask API (a thin entry point registering one Blueprint per mode - team builder, classic matches, single/live match, tournament, season, draft, plus `api_catalog.py` for read-only reference data) + clickable web UI (no rugby logic in JS, split into several `app_*.js` files loaded in order) |
 | `rugby_sim/interactive_cli.py`             | A terminal-only alternative to the web UI                               |
+
+## Where fixtures and data come from
+
+This project never invents a real-world fixture, pairing, or roster - every
+real season replay is grounded in one of these real sources, picked by what's
+actually available for that competition/season:
+
+```mermaid
+flowchart LR
+    RD["rugbydata\nreal match logs, 2018-2026\n(rugby_data_client.py)"]
+    GH["transientlunatic/Rugby-Data\nGitHub repo, per-match JSON\n(club_fixtures_rugby_data_repo.py)"]
+    WK["Wikipedia\nlive-fetched, disk-cached\n(wikipedia_squad.py)"]
+
+    RD -->|primary: fixtures, already played| NAT["National tournaments\nSix Nations, Rugby Championship,\nAutumn Nations Series, past World Cups"]
+    RD -->|fallback when GitHub repo\ndoesn't cover that league/season| CLUB["Club leagues\nPremiership, Top 14, URC"]
+    RD -->|unioned across every domestic\nleague's clubs that season| EURO["European cross-league cups\nChampions Cup, Challenge Cup"]
+    GH -->|primary: fixtures| CLUB
+
+    WK -->|current roster, every competition| SQUADS["Real squads/rosters\n(every mode)"]
+    WK -->|real draw + R16 bracket,\ncaptured once| WC27["2027 Rugby World Cup\n(not yet played)"]
+    WK -->|live fixture list,\nrugbydata has no rows yet| NC26["2026 Nations Championship"]
+    WK -->|live fixture list,\nrugbydata has no rows yet| SN27["2027 Six Nations"]
+
+    SQUADS -.->|merged with rugbydata\ncareer stats| RD
+```
+
+| Competition state                                                                                                   | Source                                                                        | Module                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Already played (Six Nations, Rugby Championship, past club-league/European Cup seasons, past Rugby World Cups, ...) | **rugbydata** real match logs                                           | `real_fixtures.load_real_fixtures`/`load_real_club_fixtures` - real chronological order; knockout **shape** comes from the real bracket, but who advances always comes from this simulation's own results (see `tournament.run_real_club`) |
+| Club leagues (Premiership, Top 14, URC) specifically                                                                | **`transientlunatic/Rugby-Data`** GitHub repo                         | `club_fixtures_rugby_data_repo.py` - primary source for these 3 leagues; the rugbydata path above is the fallback                                                                                                                                    |
+| European cross-league cups (Champions Cup, Challenge Cup)                                                           | **rugbydata**, unioned across every domestic league's clubs that season | same `load_real_club_fixtures` path, since the field is drawn from several domestic leagues at once                                                                                                                                                  |
+| Real squads/rosters (every competition/mode)                                                                        | **Wikipedia**, live-fetched and disk-cached                             | `wikipedia_squad.py` builds each nation's/club's current roster; merged with rugbydata career stats by `uncapped_pool.py`/`club_pool_builder.py`                                                                                                 |
+| 2027 Rugby World Cup (not yet played)                                                                               | **Wikipedia**, captured once                                            | `world_cup_2027.py` - the real pool draw + R16 permutation table are frozen in; everything simulated is ours                                                                                                                                         |
+| 2026 Nations Championship / 2027 Six Nations (not yet played / in progress)                                         | **Wikipedia**, live-fetched and disk-cached                             | `nations_championship_2026.py` / `six_nations_2027.py` parse the live page's own fixture list - rugbydata has no rows for these yet                                                                                                                |
+
+Every Wikipedia-sourced fixture list is scoped to exactly the one
+competition/season it was built for, and is meant to be retired once
+rugbydata's own dataset catches up with real coverage for that season.
 
 ## A quick taste of the API
 
@@ -254,14 +205,11 @@ to a perfect score - real rugby has upsets on purpose; they exist to catch
 regressions when the model changes, and every number below is reported
 as-measured, never tuned/cherry-picked to look better.
 
-**Metric: Monte Carlo win-rate accuracy.** Each real fixture is simulated
-many times with different seeds (the engine is randomized, so a single run
-is noise). Instead of only checking whether the *modal* (most common)
-simulated winner matches the real winner, the headline number is the mean,
-across all fixtures, of the fraction of runs that actually backed the real
-winner - i.e. the model's own implied win-probability for the side that
-really won. A modal-vote accuracy is still printed alongside it for
-continuity, but the Monte Carlo win-rate is the number to read.
+**Metric: Monte Carlo win-rate accuracy.** Each real fixture is simulated many
+times with different seeds; the headline number is the mean, across all
+fixtures, of the fraction of runs that backed the real winner - the model's
+own implied win-probability for the side that really won (a modal-vote
+accuracy is also printed, but this is the number to read).
 
 ### Team-strength signal
 
@@ -274,82 +222,91 @@ into the match engine's edge calculation:
   derived from real rugbydata box-score stats):
 
   ```
-  rating = ranking_points * 0.65 + squad_quality * 0.35
+  rating = ranking_points * 0.30 + squad_quality * 0.70
   ```
-
 - **Club teams** (`club_strength.club_legacy_rating`): clubs have no
   official world ranking, so this blends three real, derivable signals
   instead:
 
   ```
-  rating = squad_quality * 0.5 + pct_capped_internationals * 0.2 + sport_eden_elo * 0.3
+  rating = squad_quality * 0.8 + pct_capped_internationals * 0.1 + sport_eden_elo * 0.1
   ```
 
   - `squad_quality` - same `Lineup.squad_quality_score()` as above.
   - `pct_capped_internationals` - share of a club's starting XV who are a
-    real, currently-capped international (name-matched against every
-    union's own Wikipedia "Current squad" listing).
+    real, currently-capped international.
   - `sport_eden_elo` - a real, dated Elo rating from
-    [Sport Eden's rugby Elo dataset](https://sporteden.com/rankings/elo/rugby/download)
-    (month-end ratings, vendored under `rugby_sim/data/sport_eden_elo/`,
-    CC BY 4.0 - credit "Sport Eden Elo (https://sporteden.com)"), rescaled
-    onto the same band as `WR_RANKING_SEED`. Each club was individually,
-    carefully name-matched against the dataset (elo-value plausibility
-    checked, ambiguous suffixed entries like "Ospreys PS"/"Scarlets PS"
-    rejected as unsafe). Real coverage: all 10 Premiership and all 14 Top 14
-    clubs, 12 of 16 URC clubs (Connacht, Edinburgh, Ospreys, Scarlets have
-    no safe match), and **zero** Super Rugby Pacific clubs (the dataset
-    only carries New Zealand's domestic NPC provinces, not the Super Rugby
-    franchises). Clubs with no safe match honestly renormalize onto just
-    the other two signals (`0.5/0.2` -> `0.71/0.29`) rather than inventing
-    a number.
+    [Sport Eden&#39;s rugby Elo dataset](https://sporteden.com/rankings/elo/rugby/download)
+    (CC BY 4.0, vendored under `rugby_sim/data/sport_eden_elo/`), rescaled
+    onto the same band as `WR_RANKING_SEED`. Real coverage: all 10
+    Premiership and all 14 Top 14 clubs, 12 of 16 URC clubs, and **zero**
+    Super Rugby Pacific clubs (not in the dataset). Clubs with no safe match
+    honestly renormalize onto just the other two signals (`0.8/0.1` ->
+    `0.89/0.11`) rather than inventing a number.
 
 Both are a bounded edge hook (`TEAM_LEGACY_MAX_BONUS`, +/-0.12), so a side's
 real-world strength nudges the simulation rather than deciding it outright.
 
+Club-league fixture schedules (Premiership, Top 14, URC) are sourced from
+[transientlunatic/Rugby-Data](https://github.com/transientlunatic/Rugby-Data)
+on GitHub - used with the maintainer's permission for this personal,
+non-commercial project. Super Rugby Pacific keeps using this project's own
+rugbydata-derived fixture list instead (Rugby-Data's own files for that
+league stop before the real finals each year).
+
+### Thin-sample (injury-return) blending
+
+A real injury-return season (e.g. a player back from injury for only 3
+recorded matches) is a noisy sample on its own. Below
+`pool_builder.THIN_SAMPLE_MATCHES` (6) matches, that season's rates are
+blended with the player's own most recent prior season with >= 6 matches,
+weighted toward the current season in proportion to how close it already is
+to that threshold - e.g. a 3-match season blends 50/50 with the last healthy
+one. Falls back to the thin season as-is if no qualifying prior season
+exists. Shared by the national and club pipelines.
+
 ### Real, measured results
 
-- **`scripts/calibrate_ratings.py`** - real 2024 Six Nations, 15 fixtures,
-  21 seeded runs each:
+- **`scripts/calibrate_ratings_full_history.py`** - the broadest, most
+  current check: every real, scored fixture (2022-2026) this project can
+  pull live from rugbydata, both for national unions (152 fixtures) and for
+  all four club leagues (1491 fixtures), 21 seeded runs each, plus a small
+  weight grid-search for both blends:
 
-  | | Without combined signal | With combined signal |
-  |---|---|---|
-  | Monte Carlo win-rate accuracy | 47.6% | **54.0%** |
-  | Modal-vote accuracy | 8/15 (53%) | 9/15 (60%) |
+  |                                        | Without combined signal | With combined signal (current weights) |
+  | -------------------------------------- | ----------------------- | -------------------------------------- |
+  | National Monte Carlo win-rate accuracy | 53.2%                   | 55.5% (`w_rank=0.30`)                |
+  | Club Monte Carlo win-rate accuracy     | 47.1%                   | 47.6% (`0.8/0.1/0.1`)                |
 
-- **`scripts/calibrate_club_ratings.py`** - real 2024 Premiership, 90
-  regular-season fixtures, 21 seeded runs each (using the Sport Eden Elo
-  signal described above):
+  The weights above are the grid-search's best point on this data, not the
+  first defaults tried. For nations, squad quality now carries most of the
+  blend - the single current-day WR ranking value has no per-season history
+  to match real fixtures against. For clubs, neither `%capped internationals` nor the Sport Eden Elo signal moved the metric much;
+  they're kept at a small, non-zero weight rather than dropped to zero.
+- **`scripts/calibrate_ratings.py`** / **`scripts/calibrate_club_ratings.py`**
 
-  | | Without combined signal | With combined signal |
-  |---|---|---|
-  | Monte Carlo win-rate accuracy | 49.5% | 49.3% |
-  | Modal-vote accuracy | 44/90 (48.9%) | 52/90 (57.8%) |
-
-  Honest read: the combined signal measurably improves which side it
-  *picks* per fixture (modal-vote), but the Monte Carlo win-rate - the
-  headline metric - doesn't move, because `TEAM_LEGACY_MAX_BONUS` (+/-0.12)
-  caps how far this signal can shift any single simulated match's
-  probabilities. Unlike the national-team result above, this is not yet a
-  measured win on the headline metric.
-
+  - narrower, faster single-season checks for quick iteration.
 - **`calibrate_ratings_out_of_sample.py`** reruns the Six Nations set with a
-  leakage-free prior-season roster (no real match outcome being predicted
-  contributed to the ratings used to predict it).
-- **`scripts/calibrate_ratings_broad.py`** runs the same Monte Carlo
-  win-rate metric against all 90 real fixtures in this project's Classic
-  Matches catalog (1995-2026, Rugby World Cup / Six Nations / Rugby
-  Championship), 25 seeded runs each, including the engine's real
-  `home_advantage` flag for any fixture genuinely played at the home side's
-  own venue.
+  leakage-free prior-season roster.
+- **`scripts/calibrate_ratings_broad.py`** runs the same metric against all
+  90 real fixtures in this project's Classic Matches catalog (1995-2026).
+- **`scripts/ablation_study.py`** - a diagnostic, not a calibration check:
+  re-runs the 90-match Classic Matches set with one situational subsystem
+  (per-match form, tactics derivation, home advantage, stamina decay) at a
+  time surgically disabled, to see how much each actually moves accuracy on
+  its own, isolated from the others.
+- **`scripts/monte_carlo_tournament.py`** - a different question again: not
+  "is each match's winner predicted correctly," but "if a whole real
+  tournament (fresh squads auto-drafted match to match, same as Tournament
+  mode) is replayed hundreds of times, what's the real percentage
+  distribution of who wins it." Deliberately not wired into the web app
+  itself - Tournament mode stays single-outcome "what if" by design.
 
-**Reading these numbers honestly:** the combined signal is a real,
-measurable improvement for national teams under this metric, and neutral
-(not a regression) for clubs - the Champions Cup/Challenge Cup component
-currently has little room to move club matches, since most Premiership
-fixtures are between two clubs that both have that data (so the signal is
-present on both sides and partially cancels) or involve the `TEAM_LEGACY_MAX_BONUS`
-bound limiting how far any single signal can swing the engine's edge.
+**Reading these numbers honestly:** neither blend is chased to a high score -
+real rugby has upsets on purpose. The combined signal is a real, measured
+(if modest) improvement for nations, and close to neutral for clubs, which is
+why both are kept. `TEAM_LEGACY_MAX_BONUS` (+/-0.12) still bounds how far
+either blend can move any single match's probabilities.
 
 ## Developing / verifying changes
 

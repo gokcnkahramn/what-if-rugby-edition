@@ -91,6 +91,17 @@ UNION_REGISTRY: List[UnionEntry] = [
                needs_wiki_squad_fallback=True),
     UnionEntry("SAM", "Samoa", "tier2", "23778ceb", "Samoa", "Samoa national rugby union team",
                needs_wiki_squad_fallback=True),
+    # Tonga's own Wikipedia infobox `| Badge = ` field is genuinely empty
+    # (confirmed live - no crest file was ever uploaded there, unlike the 6
+    # unions below whose infobox is missing the field for a different
+    # reason) and neither Commons nor the article's own image list has a
+    # crest anywhere else either (also confirmed live - only a flag and kit
+    # diagrams). `has_logo_page` stays `True` (the default) anyway: the
+    # crest PNG is manually supplied straight into the on-disk cache
+    # (`rugby_sim/web/logos/TGA.png`) rather than fetched from Wikipedia -
+    # `get_logo_path` always serves an existing cached file first and never
+    # touches Wikipedia for a code that's already cached, so this is safe
+    # and won't be overwritten by a future `fetch_all_logos()` re-run.
     UnionEntry("TGA", "Tonga", "tier2", "be110f80", "Tonga", "Tonga national rugby union team",
                needs_wiki_squad_fallback=True),
     # Dataset's own team-name spelling is "Usa" (confirmed - see `real_fixtures.py`'s
@@ -121,25 +132,26 @@ UNION_REGISTRY: List[UnionEntry] = [
     # six are deliberately folded into `ALL_TEAM_IDS` (see `tier` docstring
     # above) so every `ALL_TEAM_IDS`-walking consumer (season blocks, squad
     # lookups, fixture name canonicalization) picks them up automatically.
-    # `TEAM_LOGO_PAGES` doesn't cover these 6 today (`has_logo_page=False`
-    # preserved exactly - unverified whether these specific pages even
-    # expose a `Badge=` infobox field; not this migration's job to add).
+    # `TEAM_LOGO_PAGES` now covers these 6 - confirmed live each one's own
+    # Wikipedia infobox DOES carry a real `Badge=` crest file (e.g.
+    # "Swiss Rugby Logo.png", "Russia Rugby Logo.svg") - the earlier
+    # `has_logo_page=False` here was never actually verified, just assumed.
     UnionEntry("SUI", "Switzerland", "wiki_only", None, "Switzerland",
-               "Switzerland national rugby union team", needs_wiki_squad_fallback=True, has_logo_page=False),
+               "Switzerland national rugby union team", needs_wiki_squad_fallback=True),
     UnionEntry("GER", "Germany", "wiki_only", None, "Germany",
-               "Germany national rugby union team", needs_wiki_squad_fallback=True, has_logo_page=False),
+               "Germany national rugby union team", needs_wiki_squad_fallback=True),
     UnionEntry("POL", "Poland", "wiki_only", None, "Poland",
-               "Poland national rugby union team", needs_wiki_squad_fallback=True, has_logo_page=False),
+               "Poland national rugby union team", needs_wiki_squad_fallback=True),
     # Netherlands/Belgium DO appear as team names in rugbydata's fixture
     # index (Russia doesn't, even at match level) but none of the three has
     # a resolvable per-player box score any more than Switzerland/Germany/
     # Poland do, so they get the identical wiki-only treatment.
     UnionEntry("NED", "Netherlands", "wiki_only", None, "Netherlands",
-               "Netherlands national rugby union team", needs_wiki_squad_fallback=True, has_logo_page=False),
+               "Netherlands national rugby union team", needs_wiki_squad_fallback=True),
     UnionEntry("BEL", "Belgium", "wiki_only", None, "Belgium",
-               "Belgium national rugby union team", needs_wiki_squad_fallback=True, has_logo_page=False),
+               "Belgium national rugby union team", needs_wiki_squad_fallback=True),
     UnionEntry("RUS", "Russia", "wiki_only", None, "Russia",
-               "Russia national rugby union team", needs_wiki_squad_fallback=True, has_logo_page=False),
+               "Russia national rugby union team", needs_wiki_squad_fallback=True),
     # -- Unions with no rugbydata team_id at all (not found in the dataset
     # under any name) but needed for the 2027 Rugby World Cup draw -
     # display name only, since there's no team-level box score to pull

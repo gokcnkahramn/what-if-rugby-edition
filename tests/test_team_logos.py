@@ -3,7 +3,7 @@ import os
 from PIL import Image
 
 from rugby_sim.data.sources.team_logos import (
-    LOGO_DIR, TEAM_LOGO_PAGES, _strip_flat_background, resolve_logo_code,
+    NATIONAL_CREST_DIR, TEAM_LOGO_PAGES, _strip_flat_background, resolve_logo_code, safe_logo_stem,
 )
 from rugby_sim.webapp import app
 
@@ -12,14 +12,17 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 def test_cached_logos_are_valid_pngs():
     """Doesn't hit the network - just checks whatever's already cached in
-    `web/logos/` (populated by `python -m rugby_sim.data.sources.team_logos`)
-    is really a PNG, not an error page or a truncated download."""
-    assert os.path.isdir(LOGO_DIR), "no logos cached - run `python -m rugby_sim.data.sources.team_logos` first"
+    `web/logos/national/crests/` (populated by `python -m rugby_sim.data.
+    sources.team_logos`) is really a PNG, not an error page or a truncated
+    download."""
+    assert os.path.isdir(NATIONAL_CREST_DIR), (
+        "no logos cached - run `python -m rugby_sim.data.sources.team_logos` first"
+    )
     codes = list(TEAM_LOGO_PAGES.keys()) + ["BAR"]
-    cached = [c for c in codes if os.path.exists(os.path.join(LOGO_DIR, f"{c}.png"))]
+    cached = [c for c in codes if os.path.exists(os.path.join(NATIONAL_CREST_DIR, f"{safe_logo_stem(c)}.png"))]
     assert len(cached) >= 20, f"expected most unions to have a cached logo, only found {cached}"
     for code in cached:
-        with open(os.path.join(LOGO_DIR, f"{code}.png"), "rb") as f:
+        with open(os.path.join(NATIONAL_CREST_DIR, f"{safe_logo_stem(code)}.png"), "rb") as f:
             assert f.read(8) == PNG_MAGIC, f"{code}.png isn't a real PNG"
 
 
@@ -61,7 +64,8 @@ def test_api_logos_endpoint_matches_disk_cache():
     assert "logos" in data and "name_to_code" in data and "colors" in data
     assert data["colors"]["ENG"].startswith("#") and len(data["colors"]["ENG"]) == 7
     for code, url in data["logos"].items():
-        assert url == f"/logos/{code}.png"
+        stem = safe_logo_stem(code)
+        assert url in (f"/logos/national/crests/{stem}.png", f"/logos/club/crests/{stem}.png")
         static_res = client.get(url)
         assert static_res.status_code == 200
         assert static_res.data[:8] == PNG_MAGIC

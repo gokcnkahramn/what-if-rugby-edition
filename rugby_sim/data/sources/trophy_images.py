@@ -39,7 +39,16 @@ from __future__ import annotations
 import os
 from typing import Dict, Optional
 
-from .team_logos import LOGO_DIR, _ensure_png, _fetch_thumbnail_png
+from .team_logos import CLUB_TROPHY_DIR, NATIONAL_TROPHY_DIR, _ensure_png, _fetch_thumbnail_png
+
+# Same national/club split `competition_logos.py` uses for its own
+# tournament logos, applied here to trophy photos - see `web/logos`'s own
+# national/club directory split.
+CLUB_TROPHY_CODES = {"premiership", "top14", "urc", "super_rugby", "champions_cup", "challenge_cup"}
+
+
+def _trophy_dir_for(trophy_id: str) -> str:
+    return CLUB_TROPHY_DIR if trophy_id in CLUB_TROPHY_CODES else NATIONAL_TROPHY_DIR
 
 # trophy catalog id -> Commons filename to fetch, or `None` if the real
 # photo was sourced by hand and already placed directly at
@@ -80,8 +89,9 @@ def get_trophy_image_path(trophy_id: str) -> Optional[str]:
     logo - never raises)."""
     if trophy_id not in TROPHY_IMAGE_FILES:
         return None
-    os.makedirs(LOGO_DIR, exist_ok=True)
-    cache_path = os.path.join(LOGO_DIR, f"trophy_{trophy_id}.png")
+    trophy_dir = _trophy_dir_for(trophy_id)
+    os.makedirs(trophy_dir, exist_ok=True)
+    cache_path = os.path.join(trophy_dir, f"trophy_{trophy_id}.png")
     if os.path.exists(cache_path) and os.path.getsize(cache_path) > 0:
         return cache_path
     filename = TROPHY_IMAGE_FILES[trophy_id]

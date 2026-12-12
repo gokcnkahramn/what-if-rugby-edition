@@ -32,6 +32,7 @@ from ...models.position import Position
 from .attribute_mapping import build_peer_proxies, map_stats_to_attributes
 from .club_registry import CLUBS_BY_CODE, LEAGUE_COMPETITION_IDS
 from .pool_builder import (
+    _blend_thin_sample,
     _collect_season_player_ids,
     _era_suffix,
     _latest_available_season,
@@ -47,6 +48,13 @@ DEFAULT_SEASON = "2025"
 
 
 def _aggregate_club_caps(history, club_team_ids: Set[str], competition_ids: List[str], season: str):
+    return _blend_thin_sample(
+        lambda h, s: _aggregate_club_caps_for_season(h, club_team_ids, competition_ids, s),
+        history, season,
+    )
+
+
+def _aggregate_club_caps_for_season(history, club_team_ids: Set[str], competition_ids: List[str], season: str):
     import pandas as pd
     from collections import Counter
 

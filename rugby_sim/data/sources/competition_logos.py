@@ -28,8 +28,21 @@ import os
 import re
 from typing import Dict, Optional
 
-from .team_logos import LOGO_DIR, _clean_filename, _ensure_png, _fetch_thumbnail_png
+from .team_logos import (
+    CLUB_TOURNAMENT_DIR, NATIONAL_TOURNAMENT_DIR, _clean_filename, _ensure_png, _fetch_thumbnail_png,
+)
 from .wikipedia_squad import fetch_wikitext
+
+# The 6 domestic/cross-league CLUB competitions this project tracks -
+# everything else in `COMPETITION_LOGO_PAGES`/`HAND_SOURCED_LOGO_CODES` is a
+# national/international competition. Used only to pick which of
+# `CLUB_TOURNAMENT_DIR`/`NATIONAL_TOURNAMENT_DIR` a code's cached logo lives
+# in (see `web/logos`'s own national/club split).
+CLUB_COMPETITION_CODES = {"premiership", "top14", "urc", "super_rugby", "champions_cup", "challenge_cup"}
+
+
+def _tournament_dir_for(competition_code: str) -> str:
+    return CLUB_TOURNAMENT_DIR if competition_code in CLUB_COMPETITION_CODES else NATIONAL_TOURNAMENT_DIR
 
 # competition code -> Wikipedia page title. Codes match
 # `rugby_sim.tournament.real_fixtures.list_tournaments()` for the 6 real
@@ -113,8 +126,9 @@ def get_competition_logo_path(competition_code: str) -> Optional[str]:
     """Returns the on-disk path to this competition's cached PNG logo,
     fetching and rasterizing it on first use. Returns None if no logo
     could be resolved (never raises)."""
-    os.makedirs(LOGO_DIR, exist_ok=True)
-    cache_path = os.path.join(LOGO_DIR, f"comp_{competition_code}.png")
+    tournament_dir = _tournament_dir_for(competition_code)
+    os.makedirs(tournament_dir, exist_ok=True)
+    cache_path = os.path.join(tournament_dir, f"comp_{competition_code}.png")
     if os.path.exists(cache_path) and os.path.getsize(cache_path) > 0:
         return cache_path
 

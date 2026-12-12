@@ -10,107 +10,52 @@ Two usage modes:
 `teams` maps a fixture-side name (e.g. "England", or a user's own team code)
 to the `Team` the user has drafted a lineup for - the orchestrator never
 builds lineups itself, same philosophy as the rest of the project.
-"""
+
+This file holds the `Tournament` class's own core machinery (state,
+`_play`, the two fully-synthetic formats, and the generic real-fixture
+replay `run_real`) plus one thin dispatch method per *other* real
+competition - each of those simply forwards to a plain function living in a
+sibling module, since several of those formats (particularly the European
+club cups and the Rugby World Cup) have enough of their own real-format
+rules to be a substantial, self-contained block of logic in their own
+right:
+- `club_leagues.run_real_club` - domestic club leagues + European cups.
+- `international_cups.run_nations_championship`/
+  `run_rugby_europe_championship`/`run_pacific_nations_cup` - the real
+  "pool stage + OUR OWN generated finals weekend" cups.
+- `world_cup_runner.run_world_cup_2027`/`run_historical_world_cup` - the
+  Rugby World Cup (2027 draw + every historical professional-era edition).
+- `historical_replays.run_historical_six_nations`/
+  `run_historical_rugby_championship` - historical squads replays.
+- `pool_seeding.py` - pool-qualification helpers shared by several of the
+  above (`_detect_two_pools`, `_european_cup_tiered_seeding`).
+- `report.py` - the shared `TournamentReport`/`BracketRound` result shape
+  (re-exported below for backward compatibility - every external import of
+  `TournamentReport` from this module keeps working unchanged).
+
+Every dispatch method below just calls `some_module.some_function(self, ...)`
+- the function bodies are the exact same code that used to live directly in
+this class, operating on this exact same `Tournament` instance (`self.teams`,
+`self._play`, `self.current_stage`, etc.), just physically relocated so this
+file stays a manageable size."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional
 
 from ..data.sources.auto_draft import auto_draft_team
-from ..data.sources.club_registry import CLUBS_BY_CODE, LEAGUE_DISPLAY_NAMES
 from ..data.sources.club_strength import club_legacy_rating
-from ..data.sources.nations_championship_2026 import NORTH_POOL, SOUTH_POOL
 from ..engine.match_engine import MatchEngine, MatchResult
 from ..models.player import Player
-from ..models.position import Position
 from ..models.team import Lineup, Team
+from . import club_leagues, historical_replays, international_cups, world_cup_runner
 from .availability import TournamentAvailability
 from .fixtures import Fixture, knockout_bracket, next_knockout_round, pool_stage, round_robin
 from .rankings import TeamRankingTracker, blended_national_rating
-from .real_fixtures import (
-    RealFixture, load_real_club_fixtures, load_real_fixtures, split_regular_season_and_playoffs,
-)
+from .real_fixtures import RealFixture, _group_fixtures_into_rounds, load_real_fixtures
+from .report import BracketRound, TournamentReport  # noqa: F401 (re-exported)
 from .standings import Standings
-from .tournament_stats import PlayerTournamentStats, TeamTournamentStats, attach_tournament_awards
-
-
-@dataclass
-class BracketRound:
-    stage: str
-    fixtures: List[Fixture]
-    results: List[MatchResult] = field(default_factory=list)
-
-
-@dataclass
-class TournamentReport:
-    name: str
-    standings: Optional[Standings] = None
-    results: List[MatchResult] = field(default_factory=list)
-    pools: Optional[Dict[str, Standings]] = None
-    bracket: List[BracketRound] = field(default_factory=list)
-    champion: Optional[str] = None
-    # Tournament-wide awards (see `tournament_stats.py`), filled in by
-    # `attach_tournament_awards` at the end of every `run_*` method.
-    team_stats: Dict[str, TeamTournamentStats] = field(default_factory=dict)
-    player_stats_aggregate: Dict[tuple, PlayerTournamentStats] = field(default_factory=dict)
-    team_of_tournament: Dict[Position, PlayerTournamentStats] = field(default_factory=dict)
-    player_of_tournament: Optional[PlayerTournamentStats] = None
-    # Only set by `run_nations_championship`: every finals-weekend match's
-    # real decisive winner (Grand Final + the 5 placement matches), keyed
-    # by stage name - see that method for why all 6 get `decide_winner=True`.
-    finals_placements: Dict[str, str] = field(default_factory=dict)
-
-    def print_report(self) -> None:
-        print(f"\n=== {self.name} ===")
-        for result in self.results:
-            print(f"  {result.scoreline()}")
-        if self.pools:
-            for pool_name, standings in self.pools.items():
-                print(f"\n-- {pool_name} --")
-                standings.print_table()
-        if self.standings:
-            print()
-            self.standings.print_table()
-        for rnd in self.bracket:
-            print(f"\n-- {rnd.stage} --")
-            for r in rnd.results:
-                print(f"  {r.scoreline()}")
-        if self.champion:
-            print(f"\nChampion: {self.champion}")
-        if self.team_stats:
-            print("\n-- Team tournament stats --")
-            for s in self.team_stats.values():
-                print(
-                    f"  {s.team}: {s.played} played, {s.tries} tries, {s.penalty_goals} pens, "
-                    f"{s.drop_goals} drop goals, {s.turnovers_won} turnovers won, "
-                    f"{s.handling_errors} errors, {s.penalties_conceded} pens conceded, "
-                    f"{s.yellow_cards} YC / {s.red_cards} RC, avg territory {s.avg_territory_pct}%, "
-                    f"{s.injuries} injuries, {s.substitutions} subs"
-                )
-        if self.player_stats_aggregate:
-            top_scorers = sorted(
-                (s for s in self.player_stats_aggregate.values() if s.points > 0),
-                key=lambda s: s.points, reverse=True,
-            )[:10]
-            if top_scorers:
-                print("\n-- Tournament top scorers --")
-                for s in top_scorers:
-                    print(
-                        f"  {s.player.name} ({s.team}): {s.points} pts "
-                        f"({s.tries} tries, {s.conversions} conv, {s.penalty_goals} pens) "
-                        f"over {s.matches_started} starts"
-                    )
-        if self.team_of_tournament:
-            print("\n-- Team of the Tournament --")
-            for position, s in self.team_of_tournament.items():
-                print(f"  {position.value}: {s.player.name} ({s.team}) - avg {s.average_performance}")
-        if self.player_of_tournament:
-            s = self.player_of_tournament
-            print(
-                f"\nPlayer of the Tournament: {s.player.name} ({s.team}) - "
-                f"avg performance {s.average_performance} over {s.matches_started} starts"
-            )
+from .tournament_stats import attach_tournament_awards
 
 
 class Tournament:
@@ -452,10 +397,12 @@ class Tournament:
         team_names = sorted(self.known_names())
         fixtures = round_robin(team_names, home_and_away=home_and_away)
         standings = Standings(team_names)
+        total_rounds = max((f.round_no for f in fixtures), default=1)
         self.current_stage = "Round-robin"
         self.current_standings = standings
         results = []
         for i, fx in enumerate(fixtures):
+            self.current_stage = f"Round-robin - Round {fx.round_no} of {total_rounds}"
             result = self._play(fx.home, fx.away, seed=None if seed is None else seed + i)
             standings.add_result(result)
             results.append(result)
@@ -493,7 +440,13 @@ class Tournament:
         all_results: List[MatchResult] = []
         counter = 0
         for pool_name, teams in named_pools.items():
+            pool_total_rounds = max(len(teams) - 1, 1)
             for fx in round_robin(teams):
+                # `round_robin()` already numbers each fixture's real
+                # round - surfaced here so the live/paused match screen
+                # shows "Pool stage - Matchday N of M", not just "Pool
+                # stage" for every single match regardless of progress.
+                self.current_stage = f"Pool stage - Matchday {fx.round_no} of {pool_total_rounds}"
                 adv = host_nation if host_nation in (fx.home, fx.away) else None
                 result = self._play(
                     fx.home, fx.away, seed=None if seed is None else seed + counter,
@@ -549,10 +502,26 @@ class Tournament:
             )
         team_names = sorted({f.home for f in real_fixtures} | {f.away for f in real_fixtures})
         standings = Standings(team_names)
-        self.current_stage = tournament_key.replace("_", " ").title()
+        display_name = tournament_key.replace("_", " ").title()
+        # Which real round each fixture belongs to (a round-robin round is
+        # spread across a real weekend, not one exact date - see
+        # `_group_fixtures_into_rounds`), so the live/paused match screen
+        # can show "Round 2 of 5" instead of just the competition's name for
+        # every single match regardless of how far into it we are.
+        rounds = _group_fixtures_into_rounds(real_fixtures)
+        round_of_fixture: Dict[int, int] = {}
+        for round_idx, rnd in enumerate(rounds):
+            for fx in rnd:
+                round_of_fixture[id(fx)] = round_idx + 1
+        total_rounds = len(rounds)
+        self.current_stage = display_name
         self.current_standings = standings
         results = []
         for i, fx in enumerate(real_fixtures):
+            round_no = round_of_fixture.get(id(fx))
+            self.current_stage = (
+                f"{display_name} - Round {round_no} of {total_rounds}" if round_no else display_name
+            )
             # Real fixture - `fx.home` is a genuine real-world home side
             # (see `real_fixtures.py`), so it gets the real, scoped
             # home_advantage (see `MatchEngine.__init__`).
@@ -566,616 +535,50 @@ class Tournament:
         return attach_tournament_awards(TournamentReport(name=name, standings=standings, results=results))
 
     # -- domestic club league replay (Premiership/Top14/URC/Super Rugby) -
+    # and the European cups (Champions Cup/Challenge Cup) - see
+    # `club_leagues.run_real_club`'s own docstring.
     def run_real_club(self, league_key: str, season: str, seed: Optional[int] = None,
                        mid_season_fraction: Optional[float] = None,
                        mid_season_hook: Optional[Callable[[], None]] = None,
                        skip_first_n: int = 0,
                        preloaded_results: Optional[List[MatchResult]] = None) -> TournamentReport:
-        """Same shape as `run_real`, for a domestic club league instead of
-        an international competition - real fixtures via
-        `real_fixtures.load_real_club_fixtures` (matched by team_id, not
-        name - see that function's own docstring for why), squads resolved
-        from `self.squads` (the caller passes `{club_name: pool}`, built
-        from `data.clubs.CLUB_POOLS`, exactly the same `squads=` mode every
-        national real-fixture replay already uses).
-
-        `mid_season_fraction`/`mid_season_hook` (Season mode's Phase 2
-        "medical joker" mid-season transfer window): `mid_season_hook`, if
-        given, is called exactly ONCE, right before fixture index
-        `int(len(real_fixtures) * mid_season_fraction)` is played - an
-        actual fixture-count fraction rather than a fixed calendar month
-        (see `transfers.MID_SEASON_FRACTION`'s own docstring for why: this
-        dataset's own season labels can start mid-real-season, so a fixed
-        month could fall on fixture #0). The SAME `self.squads` dict is
-        still in scope afterward, so if the hook mutates a team's squad
-        list in place (e.g. appending a newly-signed player), every
-        following `_play` call for that team picks up the new roster with
-        no need to split this into two separate tournament runs.
-
-        `skip_first_n`/`preloaded_results` (server-restart checkpoint
-        recovery - see `season.run_season`'s own docstring): resumes this
-        block from fixture `skip_first_n` onward, instead of simulating
-        everything from fixture 0 again - `preloaded_results` are this
-        block's own already-recorded `MatchResult`s (same order as the real
-        fixture list), fed into the returned report/standings exactly as if
-        they'd just been played, rather than re-simulated (both because
-        that would double-count them, and because an already-played
-        `my_team` fixture was a REAL human-played result that a fresh
-        re-simulation could never reproduce anyway)."""
-        real_fixtures: List[RealFixture] = load_real_club_fixtures(league_key, season)
-        if not real_fixtures:
-            raise ValueError(
-                f"No fixtures recovered for club league '{league_key}' in {season} - "
-                f"the dataset may not cover that season."
-            )
-        # Real regular-season round-robin table vs. real knockout playoffs
-        # (Premiership/Top 14/URC all finish their real season with a
-        # top-N playoff bracket - see `split_regular_season_and_playoffs`'s
-        # own docstring for how this is told apart without a dataset
-        # "stage" column to read it from directly). `regular_count` draws
-        # the line: fixture index `< regular_count` counts toward the
-        # league table, `>= regular_count` is a real knockout fixture
-        # (same real pairing as actually happened, fresh engine result).
-        regular_fixtures, playoff_rounds = split_regular_season_and_playoffs(real_fixtures)
-        regular_count = len(regular_fixtures)
-        playoff_round_of_position = [
-            round_idx for round_idx, rnd in enumerate(playoff_rounds) for _ in rnd
-        ]
-        team_names = sorted({f.home for f in real_fixtures} | {f.away for f in real_fixtures})
-        # Tells `_play`/`_legacy_rating_for` these fixture-side names are
-        # real clubs, not unions - routes them to `club_strength.
-        # club_legacy_rating` instead of the nation ranking/squad blend.
-        self.club_code_by_name = {
-            entry.name: code for code, entry in CLUBS_BY_CODE.items() if entry.name in team_names
-        }
-        standings = Standings(team_names)
-        self.current_stage = league_key.replace("_", " ").title()
-        self.current_standings = standings
-        results = list(preloaded_results or [])
-        playoff_round_results: List[List[MatchResult]] = [[] for _ in playoff_rounds]
-        for idx, r in enumerate(results):
-            if idx < regular_count:
-                standings.add_result(r)
-            else:
-                playoff_round_results[playoff_round_of_position[idx - regular_count]].append(r)
-        mid_index = int(len(real_fixtures) * mid_season_fraction) if mid_season_fraction is not None else None
-        # A checkpoint restore never re-asks a mid-season window that had
-        # already fired (or was already due) before the restart - the safe
-        # default is "don't surprise the user with a duplicate pause",
-        # never fire it twice for the same season.
-        hook_fired = mid_season_hook is None or (mid_index is not None and skip_first_n > mid_index)
-        for i, fx in enumerate(real_fixtures):
-            if i < skip_first_n:
-                continue
-            if not hook_fired and mid_index is not None and i == mid_index:
-                hook_fired = True
-                mid_season_hook()
-            is_playoff = i >= regular_count
-            result = self._play(
-                fx.home, fx.away, seed=None if seed is None else seed + i,
-                home_advantage_for=fx.home, decide_winner=is_playoff,
-            )
-            results.append(result)
-            if is_playoff:
-                playoff_round_results[playoff_round_of_position[i - regular_count]].append(result)
-            else:
-                standings.add_result(result)
-
-        # Stage names by real distance-from-the-final (1 = Final, 2 =
-        # Semi-final, ...) by BOTH distance-from-final and that round's own
-        # match count - distance alone isn't enough: Top 14's real top-6
-        # format plays its OWN round of 2 matches/4 teams twice in a row
-        # (first the "barrage" play-in - the two already-qualified top 2
-        # seeds sit it out - then the true semi-final including those 2
-        # seeds), so a round 3-from-the-final with only 2 matches is a
-        # barrage, not a "quarter-final" the way URC's real round 3-from-
-        # the-final (4 matches/8 teams) actually is. Covers every real
-        # bracket shape seen across these 3 leagues (Premiership top4,
-        # Top 14 top6 w/ barrages, URC top8) without hardcoding any one
-        # league's exact format.
-        bracket: List[BracketRound] = []
-        champion: Optional[str] = None
-        for round_idx, rnd in enumerate(playoff_rounds):
-            rounds_from_final = len(playoff_rounds) - round_idx
-            if rounds_from_final == 1:
-                stage = "Final"
-            elif rounds_from_final == 2 and len(rnd) == 2:
-                stage = "Semi-final"
-            elif len(rnd) == 4:
-                stage = "Quarter-final"
-            elif len(rnd) == 8:
-                stage = "Round of 16"
-            elif len(rnd) == 2:
-                stage = "Barrage"
-            else:
-                stage = f"Playoff round {round_idx + 1}"
-            fxs = [Fixture(home=fx.home, away=fx.away, round_no=round_idx, stage=stage) for fx in rnd]
-            round_results = playoff_round_results[round_idx]
-            bracket.append(BracketRound(stage=stage, fixtures=fxs, results=round_results))
-            if round_idx == len(playoff_rounds) - 1 and len(round_results) == 1:
-                champion = round_results[0].winner.name if round_results[0].winner else None
-        self.current_bracket = bracket
-
-        name = f"{LEAGUE_DISPLAY_NAMES.get(league_key, league_key.replace('_', ' ').title())} {season} (real fixtures, simulated)"
-        return attach_tournament_awards(TournamentReport(
-            name=name, standings=standings, results=results, bracket=bracket, champion=champion,
-        ))
+        return club_leagues.run_real_club(
+            self, league_key, season, seed=seed,
+            mid_season_fraction=mid_season_fraction, mid_season_hook=mid_season_hook,
+            skip_first_n=skip_first_n, preloaded_results=preloaded_results,
+        )
 
     # -- 2026 Nations Championship (real round-robin + generated finals) -
+    # see `international_cups.run_nations_championship`'s own docstring.
     def run_nations_championship(self, year: int = 2026, seed: Optional[int] = None) -> TournamentReport:
-        """Replays the real 36-fixture North-pool-vs-South-pool round robin
-        (see `real_fixtures.load_real_fixtures("nations_championship", ...)`
-        and `data/sources/nations_championship_2026.py`), then plays the
-        real competition's actual "Finals weekend" structure: each pool's
-        Nth-ranked team (by our own simulated bonus-point standings, via
-        `standings.py` - the same table-building logic every other
-        tournament format here already reuses) plays the other pool's
-        Nth-ranked team - 1st v 1st is the Grand Final, 2nd v 2nd down to
-        6th v 6th a placement match, six single matches with no further
-        elimination bracket.
+        return international_cups.run_nations_championship(self, year=year, seed=seed)
 
-        IMPORTANT HONESTY NOTE: as of this writing the real 2026 Finals
-        weekend (27-29 Nov 2026) hasn't been played, and the real pairings
-        aren't published anywhere yet - they're explicitly rank-dependent
-        on the real competition's own real standings, which don't exist
-        yet either. The finals pairings this method generates are entirely
-        OUR OWN construction: computed from OUR engine's simulated results
-        of the real round-robin fixtures, following the real competition's
-        known PAIRING RULE (Nth v Nth) - not a claim or prediction about
-        what the real 2026 Finals weekend will actually produce. This is
-        the same honesty convention `run_world_cup_2027` already uses for
-        its own not-yet-played bracket.
-        """
-        pool_teams = {"North": sorted(NORTH_POOL), "South": sorted(SOUTH_POOL)}
-        real_fixtures: List[RealFixture] = load_real_fixtures("nations_championship", str(year))
-        if not real_fixtures:
-            raise ValueError(
-                f"No fixtures recovered for 'nations_championship' in {year} - "
-                f"the dataset may not cover that season."
-            )
+    # -- Rugby Europe Championship (real 2-pool + cross-pool knockout) ----
+    # see `international_cups.run_rugby_europe_championship`'s own docstring.
+    def run_rugby_europe_championship(self, season: str, seed: Optional[int] = None) -> TournamentReport:
+        return international_cups.run_rugby_europe_championship(self, season, seed=seed)
 
-        pool_standings = {name: Standings(teams) for name, teams in pool_teams.items()}
-        self.current_stage = "Nations Championship - round-robin stage"
-        self.current_pools = pool_standings
-        results: List[MatchResult] = []
-        counter = 0
-        for fx in real_fixtures:
-            # Real round-robin fixture - genuine `fx.home` gets the real,
-            # scoped home_advantage (see `MatchEngine.__init__`). The 6
-            # generated finals-weekend matches below are deliberately
-            # NEUTRAL - see that loop's own comment.
-            result = self._play(
-                fx.home, fx.away, seed=None if seed is None else seed + counter,
-                home_advantage_for=fx.home,
-            )
-            counter += 1
-            results.append(result)
-            # Every real fixture here is cross-pool (a North union vs. a
-            # South union - see `nations_championship_2026.py`'s pool
-            # docstring), so `Standings.add_result` (generic `Standings`
-            # behaviour, see `standings.py`) auto-adds a row for BOTH teams
-            # involved, regardless of which pool's `Standings` object we
-            # call it on - every fixture satisfies both the North and the
-            # South "home/away in pool" condition below, so without
-            # pruning, each pool's table would accumulate rows for every
-            # team in the whole competition. We prune each pool's table
-            # back to just its own 6 members immediately after every
-            # result (not just once at the end of the loop) so that
-            # `self.current_pools` - which live/in-progress callers such as
-            # `_tournament_progress_json` read directly off this same dict
-            # mid-run - is always correctly pool-separated, not just the
-            # final report.
-            if fx.home in NORTH_POOL or fx.away in NORTH_POOL:
-                pool_standings["North"].add_result(result)
-            if fx.home in SOUTH_POOL or fx.away in SOUTH_POOL:
-                pool_standings["South"].add_result(result)
-            for name, teams in pool_teams.items():
-                standings = pool_standings[name]
-                standings.rows = {t: standings.rows[t] for t in teams if t in standings.rows}
-
-        north_table = pool_standings["North"].table()
-        south_table = pool_standings["South"].table()
-
-        def _ordinal(n: int) -> str:
-            if 10 <= n % 100 <= 20:
-                suffix = "th"
-            else:
-                suffix = {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
-            return f"{n}{suffix}"
-
-        finals_fixtures: List[Fixture] = []
-        for rank in range(6):
-            stage = "Grand Final" if rank == 0 else f"Placement match ({_ordinal(rank + 1)})"
-            finals_fixtures.append(Fixture(
-                home=north_table[rank].team, away=south_table[rank].team, round_no=1, stage=stage,
-            ))
-
-        self.current_stage = "Nations Championship - finals weekend"
-        finals_round = BracketRound(stage="Finals weekend (our simulation's own rank-based pairings)", fixtures=finals_fixtures)
-        self.current_bracket = [finals_round]
-        finals_results: List[MatchResult] = []
-        for fx in finals_fixtures:
-            # Rank-paired, constructed fixtures (real-world equivalent: a
-            # neutral Twickenham/London finals weekend, not either team's
-            # home ground - see the method docstring) - deliberately NO
-            # home_advantage for either side, `home_advantage_for` left at
-            # its default `None`. Every one of these 6 matches (the Grand
-            # Final AND the 5 placement matches) is still a single,
-            # decisive, no-rematch occasion, so all 6 get `decide_winner=True`
-            # (see `MatchEngine.decide_winner`) - a genuine tie must never
-            # silently default to the home side.
-            result = self._play(
-                fx.home, fx.away, seed=None if seed is None else seed + counter,
-                decide_winner=True,
-            )
-            counter += 1
-            finals_results.append(result)
-            results.append(result)
-        finals_round.results = finals_results
-
-        # Every finals-weekend match's real decisive winner (`result.winner`
-        # is now guaranteed non-None - see above), keyed by stage name, not
-        # just the Grand Final's - future-proofs any later UI that wants to
-        # show the full finals-weekend placements, even though nothing else
-        # consumes a "placement" ranking today.
-        finals_placements: Dict[str, str] = {
-            fx.stage: result.winner.name for fx, result in zip(finals_fixtures, finals_results)
-        }
-        champion = finals_placements[finals_fixtures[0].stage]
-        name = (
-            f"Nations Championship {year} (real round-robin fixtures, simulated; "
-            f"finals weekend generated from OUR OWN simulated standings - not a real-world prediction)"
-        )
-        return attach_tournament_awards(TournamentReport(
-            name=name, pools=pool_standings, results=results,
-            bracket=[finals_round], champion=champion,
-            finals_placements=finals_placements,
-        ))
+    # -- Pacific Nations Cup (real 2-pool-of-3 + cross-pool knockout) -----
+    # see `international_cups.run_pacific_nations_cup`'s own docstring.
+    def run_pacific_nations_cup(self, season: str, seed: Optional[int] = None) -> TournamentReport:
+        return international_cups.run_pacific_nations_cup(self, season, seed=seed)
 
     # -- 2027 Rugby World Cup (real draw, no fixtures exist yet) ---------
+    # see `world_cup_runner.run_world_cup_2027`'s own docstring.
     def run_world_cup_2027(self, fixture_mode: str = "specific", seed: Optional[int] = None) -> TournamentReport:
-        """`fixture_mode`: "specific" plays each pool's round-robin in the
-        fixed order the pool was drawn in; "random" shuffles each pool's
-        team order first (same pools, just a different match order) -
-        there's no real fixture list to replay since the tournament hasn't
-        been played, only a real draw (see `world_cup_2027.py`)."""
-        import random
-
-        from .world_cup_2027 import HOST_NATION, POOLS_2027, THIRD_PLACE_PAIRINGS
-
-        if fixture_mode not in ("specific", "random"):
-            raise ValueError("fixture_mode must be 'specific' or 'random'")
-        self.is_world_cup = True
-        rng = random.Random(seed)
-        # Real host nation (Australia, 2027) - only their own matches get
-        # home_advantage; every other match (the vast majority) stays
-        # neutral - see `world_cup_2027.HOST_NATION`.
-        host_nation = HOST_NATION[2027]
-
-        pool_letters = list(POOLS_2027.keys())  # ["A", "B", "C", "D", "E", "F"]
-        pools = {name: list(teams) for name, teams in POOLS_2027.items()}
-        if fixture_mode == "random":
-            for teams in pools.values():
-                rng.shuffle(teams)
-
-        pool_standings: Dict[str, Standings] = {}
-        self.current_stage = "Pool stage"
-        self.current_pools = pool_standings
-        all_results: List[MatchResult] = []
-        counter = 0
-        for pool_name, teams in pools.items():
-            standings = Standings(teams)
-            pool_standings[f"Pool {pool_name}"] = standings
-            for fx in round_robin(teams):
-                adv = host_nation if host_nation in (fx.home, fx.away) else None
-                result = self._play(
-                    fx.home, fx.away, seed=None if seed is None else seed + counter,
-                    home_advantage_for=adv,
-                )
-                counter += 1
-                standings.add_result(result)
-                all_results.append(result)
-            pool_standings[f"Pool {pool_name}"] = standings
-
-        winner_by_letter, runner_up_by_letter, third_by_letter = {}, {}, {}
-        for letter, standings in zip(pool_letters, pool_standings.values()):
-            table = standings.table()
-            winner_by_letter[letter] = table[0].team
-            runner_up_by_letter[letter] = table[1].team
-            third_by_letter[letter] = table[2]
-
-        best_third_letters = sorted(
-            pool_letters,
-            key=lambda l: (
-                third_by_letter[l].table_points,
-                third_by_letter[l].points_diff,
-                third_by_letter[l].points_for,
-            ),
-            reverse=True,
-        )[:4]
-        # Official permutation table: given which 4 pools' third-placed
-        # teams qualified, this says which one plays the winner of Pools
-        # A/B/C/D - guarantees no Round-of-16 match is a same-pool rematch.
-        slot_to_source = THIRD_PLACE_PAIRINGS[frozenset(best_third_letters)]
-        third_opponent = {
-            slot: third_by_letter[source].team for slot, source in slot_to_source.items()
-        }
-
-        r16_pairs = [
-            (winner_by_letter["A"], third_opponent["A"]),
-            (winner_by_letter["B"], third_opponent["B"]),
-            (winner_by_letter["C"], third_opponent["C"]),
-            (winner_by_letter["D"], third_opponent["D"]),
-            (winner_by_letter["E"], runner_up_by_letter["D"]),
-            (winner_by_letter["F"], runner_up_by_letter["B"]),
-            (runner_up_by_letter["A"], runner_up_by_letter["E"]),
-            (runner_up_by_letter["C"], runner_up_by_letter["F"]),
-        ]
-        r16_fixtures = [
-            Fixture(home=home, away=away, round_no=1, stage="round-of-16")
-            for home, away in r16_pairs
-        ]
-
-        bracket: List[BracketRound] = []
-        self.current_bracket = bracket
-        champion: Optional[str] = None
-        fxs = r16_fixtures
-        while True:
-            self.current_stage = fxs[0].stage
-            round_results = []
-            for fx in fxs:
-                adv = host_nation if host_nation in (fx.home, fx.away) else None
-                # Knockout fixture - a genuine tie must never silently
-                # default to the home side (see `MatchEngine.decide_winner`).
-                result = self._play(
-                    fx.home, fx.away, seed=None if seed is None else seed + counter,
-                    home_advantage_for=adv, decide_winner=True,
-                )
-                counter += 1
-                round_results.append(result)
-                all_results.append(result)
-            round_winners = [r.winner.name for r in round_results]
-            bracket.append(BracketRound(stage=fxs[0].stage, fixtures=fxs, results=round_results))
-            if len(round_winners) == 1:
-                champion = round_winners[0]
-                break
-            # QF/SF/Final bracket order hasn't been published by World Rugby
-            # (only the Round of 16 pairing rule above is official), so this
-            # pairs consecutive winners in bracket order - a standard,
-            # unofficial progression.
-            fxs = next_knockout_round(round_winners)
-
-        return attach_tournament_awards(TournamentReport(
-            name=f"Rugby World Cup 2027 ({fixture_mode} pool order, real draw + official R16 pairing)",
-            pools=pool_standings, results=all_results, bracket=bracket, champion=champion,
-        ))
+        return world_cup_runner.run_world_cup_2027(self, fixture_mode=fixture_mode, seed=seed)
 
     # -- historical Rugby World Cups (1995-2023, professional era) ------
+    # see `world_cup_runner.run_historical_world_cup`'s own docstring.
     def run_historical_world_cup(self, year: int, seed: Optional[int] = None) -> TournamentReport:
-        """Replays a real past World Cup's real pool groupings (read
-        straight off that edition's Wikipedia squads page - see
-        `historical_rwc.get_rwc_year_data` - not hand-entered), with the
-        simple top-2-per-pool-advance format every edition before 2027
-        used (no third-place wildcards, unlike `run_world_cup_2027`)."""
-        from ..data.sources.historical_rwc import get_rwc_year_data
-        from .world_cup_2027 import HOST_NATION
-
-        self.is_world_cup = True
-        pools, _squads = get_rwc_year_data(year)
-        known = self.known_names()
-        missing = [name for pool in pools.values() for name in pool if name not in known]
-        if missing:
-            raise ValueError(
-                f"Missing a Team for: {', '.join(sorted(set(missing)))} - "
-                f"draft every {year} World Cup participant before running it."
-            )
-        # Real host nation for this edition (see `world_cup_2027.HOST_NATION`
-        # - only their own matches get home_advantage; every other match
-        # stays neutral. `.get` rather than `[...]` since a year this
-        # dataset doesn't otherwise cover would raise elsewhere first.
-        host_nation = HOST_NATION.get(year)
-        if year == 1999:
-            return self._run_1999_world_cup(pools, seed=seed, host_nation=host_nation)
-
-        return self._run_named_pools_and_knockout(
-            pools, name=f"{year} Rugby World Cup (real draw, historical squads)",
-            qualifiers_per_pool=2, seed=seed, host_nation=host_nation,
-        )
-
-    def _run_1999_world_cup(
-        self, named_pools: Dict[str, List[str]], seed: Optional[int] = None,
-        host_nation: Optional[str] = None,
-    ) -> TournamentReport:
-        """1999 is the one professional-era edition with a genuinely
-        different format: 5 pools of 4, pool **winners** go straight to the
-        quarter-finals (5 slots); the 5 pool **runners-up** plus the single
-        best third-placed team play a quarter-final play-off round (3
-        knockout matches) for the remaining 3 quarter-final slots. Every
-        other edition (1995, 2003-2023) is a plain top-2-per-pool, which
-        `_run_named_pools_and_knockout` already covers.
-
-        The real 1999 play-off pairings (England v Fiji, Scotland v Samoa,
-        Argentina v Ireland) came down to the actual pool letters each team
-        was drawn into, not a published general rule for an arbitrary
-        set of results - so this reproduces it as a letter-based pattern
-        (runner-up B v runner-up C, runner-up A v runner-up D, best third
-        v runner-up E) that happens to match the real bracket for the real
-        1999 draw. It's the only way to generalize a one-off event, not an
-        official formula - flagged here rather than presented as fact."""
-        pool_standings = {pool_name: Standings(teams) for pool_name, teams in named_pools.items()}
-        self.current_stage = "Pool stage"
-        self.current_pools = pool_standings
-        all_results: List[MatchResult] = []
-        counter = 0
-        for pool_name, teams in named_pools.items():
-            for fx in round_robin(teams):
-                adv = host_nation if host_nation in (fx.home, fx.away) else None
-                result = self._play(
-                    fx.home, fx.away, seed=None if seed is None else seed + counter,
-                    home_advantage_for=adv,
-                )
-                counter += 1
-                pool_standings[pool_name].add_result(result)
-                all_results.append(result)
-
-        letters = sorted(named_pools.keys())  # ["Pool A", ..., "Pool E"]
-        winners, runners_up, thirds = {}, {}, {}
-        for letter in letters:
-            table = pool_standings[letter].table()
-            winners[letter] = table[0].team
-            runners_up[letter] = table[1].team
-            thirds[letter] = table[2]
-
-        # Best third by table points/diff/for - but if that happens to be
-        # pool E's own third, pair it against E's runner-up would be a
-        # same-pool rematch (the two already played each other in the pool
-        # stage). Real 1999 never hit this (the best third, Argentina, was
-        # from pool D), so there's no real precedent for it - fall back to
-        # the next-best third rather than replay a pool match in the
-        # knockout stage.
-        thirds_by_rank = sorted(
-            letters,
-            key=lambda l: (thirds[l].table_points, thirds[l].points_diff, thirds[l].points_for),
-            reverse=True,
-        )
-        best_third_letter = next(l for l in thirds_by_rank if l != letters[4])
-
-        playoff_pairs = [
-            (runners_up[letters[1]], runners_up[letters[2]]),  # B v C
-            (runners_up[letters[0]], runners_up[letters[3]]),  # A v D
-            (thirds[best_third_letter].team, runners_up[letters[4]]),  # best 3rd v E
-        ]
-        playoff_fixtures = [
-            Fixture(home=home, away=away, round_no=1, stage="quarter-final play-off")
-            for home, away in playoff_pairs
-        ]
-        self.current_stage = "quarter-final play-off"
-        playoff_results = []
-        for fx in playoff_fixtures:
-            adv = host_nation if host_nation in (fx.home, fx.away) else None
-            # Knockout fixture - a genuine tie must never silently default
-            # to the home side (see `MatchEngine.decide_winner`).
-            result = self._play(
-                fx.home, fx.away, seed=None if seed is None else seed + counter,
-                home_advantage_for=adv, decide_winner=True,
-            )
-            counter += 1
-            playoff_results.append(result)
-            all_results.append(result)
-        playoff_winners = [r.winner.name for r in playoff_results]
-
-        bracket: List[BracketRound] = [
-            BracketRound(stage="quarter-final play-off", fixtures=playoff_fixtures, results=playoff_results),
-        ]
-        self.current_bracket = bracket
-        qf_teams = [winners[l] for l in letters] + playoff_winners
-        champion: Optional[str] = None
-        round_teams = qf_teams
-        first_round = True
-        while len(round_teams) >= 2:
-            fxs = knockout_bracket(round_teams) if first_round else next_knockout_round(round_teams)
-            first_round = False
-            self.current_stage = fxs[0].stage
-            round_results = []
-            for fx in fxs:
-                adv = host_nation if host_nation in (fx.home, fx.away) else None
-                # Knockout fixture - a genuine tie must never silently
-                # default to the home side (see `MatchEngine.decide_winner`).
-                result = self._play(
-                    fx.home, fx.away, seed=None if seed is None else seed + counter,
-                    home_advantage_for=adv, decide_winner=True,
-                )
-                counter += 1
-                round_results.append(result)
-                all_results.append(result)
-            round_winners = [r.winner.name for r in round_results]
-            bracket.append(BracketRound(stage=fxs[0].stage, fixtures=fxs, results=round_results))
-            if len(round_winners) == 1:
-                champion = round_winners[0]
-                break
-            round_teams = round_winners
-
-        return attach_tournament_awards(TournamentReport(
-            name="1999 Rugby World Cup (real draw, historical squads, "
-                 "5-pool + quarter-final play-off format)",
-            pools=pool_standings, results=all_results, bracket=bracket, champion=champion,
-        ))
+        return world_cup_runner.run_historical_world_cup(self, year, seed=seed)
 
     # -- historical Six Nations Championship (2009-2021) ----------------
+    # see `historical_replays.run_historical_six_nations`'s own docstring.
     def run_historical_six_nations(self, year: int, seed: Optional[int] = None) -> TournamentReport:
-        """Replays a historical Six Nations edition with that year's real
-        squads (see `historical_six_nations.get_six_nations_year_data`) -
-        plain round-robin + bonus-point table, same shape as `run_real`.
-        For 2000-2008, this now replays the REAL chronological fixture
-        order (`get_six_nations_year_fixtures` - parsed straight off the
-        season's own article, see `season_match_pages.py`); for 2009-2021
-        the real match-by-match order still isn't recoverable (the squads
-        page it reads has no fixture list), so those years fall back to a
-        synthetic generated order - the final table's shape (10 matches,
-        everyone plays everyone once) is real either way, only the PLAYED
-        ORDER differs by year range."""
-        from ..data.sources.historical_six_nations import get_six_nations_year_data, get_six_nations_year_fixtures
-
-        squads = get_six_nations_year_data(year)
-        known = self.known_names()
-        missing = [name for name in squads if name not in known]
-        if missing:
-            raise ValueError(
-                f"Missing a Team for: {', '.join(sorted(missing))} - "
-                f"draft every {year} Six Nations side before running it."
-            )
-        team_names = list(squads.keys())
-        standings = Standings(team_names)
-        self.current_stage = f"{year} Six Nations"
-        self.current_standings = standings
-        results: List[MatchResult] = []
-
-        real_fixtures = get_six_nations_year_fixtures(year)
-        if real_fixtures:
-            order_note = "real fixture order"
-            for i, (home, away, _hs, _as) in enumerate(real_fixtures):
-                result = self._play(home, away, seed=None if seed is None else seed + i)
-                standings.add_result(result)
-                results.append(result)
-        else:
-            order_note = "synthetic fixture order"
-            for i, fx in enumerate(round_robin(team_names)):
-                result = self._play(fx.home, fx.away, seed=None if seed is None else seed + i)
-                standings.add_result(result)
-                results.append(result)
-        return attach_tournament_awards(TournamentReport(
-            name=f"{year} Six Nations Championship (historical squads, {order_note})",
-            standings=standings, results=results,
-        ))
+        return historical_replays.run_historical_six_nations(self, year, seed=seed)
 
     # -- historical Rugby Championship / Tri Nations (1996-2025) --------
+    # see `historical_replays.run_historical_rugby_championship`'s own docstring.
     def run_historical_rugby_championship(self, year: int, seed: Optional[int] = None) -> TournamentReport:
-        """Replays a historical Tri Nations (1996-2011)/Rugby Championship
-        (2012+) edition with that year's real squads AND real chronological
-        fixture order - both parsed straight off the season's own article
-        (see `historical_rugby_championship.get_rugby_championship_year_data`/
-        `season_match_pages.py`), same shape as `run_historical_six_nations`."""
-        from ..data.sources.historical_rugby_championship import get_rugby_championship_year_data
-
-        squads, fixtures = get_rugby_championship_year_data(year)
-        known = self.known_names()
-        missing = [name for name in squads if name not in known]
-        if missing:
-            raise ValueError(
-                f"Missing a Team for: {', '.join(sorted(missing))} - "
-                f"draft every {year} Rugby Championship/Tri Nations side before running it."
-            )
-        team_names = list(squads.keys())
-        standings = Standings(team_names)
-        competition = "Tri Nations Series" if year < 2012 else "Rugby Championship"
-        self.current_stage = f"{year} {competition}"
-        self.current_standings = standings
-        results: List[MatchResult] = []
-        for i, (home, away, _hs, _as) in enumerate(fixtures):
-            result = self._play(home, away, seed=None if seed is None else seed + i)
-            standings.add_result(result)
-            results.append(result)
-        return attach_tournament_awards(TournamentReport(
-            name=f"{year} {competition} (historical squads, real fixture order)",
-            standings=standings, results=results,
-        ))
+        return historical_replays.run_historical_rugby_championship(self, year, seed=seed)

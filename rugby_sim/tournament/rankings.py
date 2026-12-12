@@ -92,11 +92,13 @@ WORLD_CUP_FACTOR = 2.0
 # whose actual drafted squad is stronger/weaker than its nation's overall
 # ranking suggests (an injury-hit XV, a development side, a golden
 # generation) now nudges the engine a little either way, not just the
-# nation's blanket snapshot. Ranking carries the larger share since it's
-# the more complete, whole-squad-history signal; squad quality is real but
-# narrower (just this one match's 15 starters).
-NATIONAL_RANKING_WEIGHT = 0.65
-NATIONAL_SQUAD_WEIGHT = 0.35
+# nation's blanket snapshot. Weights are grid-searched against every real,
+# scored national fixture from 2022-2026 (Monte Carlo win-rate accuracy,
+# see scripts/calibrate_ratings_full_history.py) - squad quality carries
+# the larger share there, since the hand-entered WR ranking snapshot is a
+# single current-day value with no per-season history to match against.
+NATIONAL_RANKING_WEIGHT = 0.30
+NATIONAL_SQUAD_WEIGHT = 0.70
 
 
 def blended_national_rating(ranking_points: float, squad_quality: float) -> float:
