@@ -290,13 +290,13 @@ function wireNegotiationButtons(container, players, {capRoomGetter, isInContract
           method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
         });
         if (result.accepted) {
-          setStatus(status, `Kabul edildi (${Math.round(offerSalary).toLocaleString()})`);
+          setStatus(status, `Accepted (${Math.round(offerSalary).toLocaleString()})`);
           onAccepted(player, offerSalary, result);
         } else if (result.counter_offer != null) {
-          setStatus(status, `Reddedildi - karşı teklif: ${Math.round(result.counter_offer).toLocaleString()}`);
+          setStatus(status, `Rejected - counter-offer: ${Math.round(result.counter_offer).toLocaleString()}`);
           input.value = Math.round(result.counter_offer);
         } else {
-          showError(status, result.reason || "Reddedildi");
+          showError(status, result.reason || "Rejected");
         }
       } catch (e) {
         showError(status, e.message || String(e));
@@ -321,8 +321,8 @@ function renderSeasonTransferWindowInfo(window_) {
     const rows = top.map(p => negotiationRowHtml(p, "fa")).join("");
     faHtml = collapsibleHtml(
       "season-free-agents", `Negotiate a free-agent signing (top ${top.length} by fit, cross-league)`,
-      `<p class="muted">Teklifin piyasa değerine göre kabul/ret/karşı teklif gelir - kabul edilirse oyuncu
-        kadro havuzunda zaten mevcut, aşağıdaki kadro ekranından seçebilirsin.</p>
+      `<p class="muted">The offer is accepted/rejected/countered based on market value - if accepted, the player
+        is already in the squad pool, selectable from the squad screen below.</p>
        <table class="stats"><tr><th>Name</th><th>Pos</th><th>Fit</th><th>Market</th><th>Offer</th><th></th></tr>${rows}</table>`,
       false,
     );
@@ -333,8 +333,8 @@ function renderSeasonTransferWindowInfo(window_) {
     const rows = window_.buyout_candidates.map(p => negotiationRowHtml(p, "bo")).join("");
     buyoutHtml = collapsibleHtml(
       "season-buyout-targets", `Negotiate a buy-out from another club (${window_.buyout_candidates.length} in-contract targets)`,
-      `<p class="muted">Bu oyuncular hâlâ kontratlı - kalan kontrat bedeli (buy-out) sabittir, pazarlık edilen
-        sadece yeni maaş teklifi. Kabul edilirse oyuncu kadro havuzuna eklenir.</p>
+      `<p class="muted">These players are still under contract - the remaining contract fee (buy-out) is fixed; only the
+        new salary offer is negotiated. If accepted, the player is added to the squad pool.</p>
        <table class="stats"><tr><th>Name</th><th>Pos</th><th>Fit</th><th>Market</th><th>Offer</th><th></th></tr>${rows}</table>`,
       false,
     );
@@ -731,6 +731,16 @@ function handleSeasonSessionState(state) {
   // Tournament mode's my_team fixtures.
   const mySide = seasonNation === state.home ? "home" : seasonNation === state.away ? "away" : null;
   setStatus(status, `Your match: ${state.home} v ${state.away} - play it out below.`);
+  const currentBlock = state.blocks && state.blocks[state.current_block_index];
+  // `block.key` is the right lookup key as-is for "real" (six_nations, ...)
+  // and "real_club" (premiership, ...) blocks, but for "historical_world_cup"
+  // blocks it's just the RWC year (e.g. "2023"), not a logo code - map that
+  // one case explicitly (same simplification Classic Matches' own
+  // `CLASSIC_GENERIC_LOGO_CODE_BY_TOURNAMENT` already uses: one generic
+  // World Cup emblem, not per-year).
+  const competitionKey = !currentBlock ? undefined
+    : currentBlock.kind === "historical_world_cup" ? "world_cup"
+    : currentBlock.key;
   renderLiveMatchState(state.live_match, (finishedState) => {
     // Same fix as Tournament mode's "Continue tournament" button - insert
     // at the top of the finished report, not after its (potentially long)
@@ -748,6 +758,6 @@ function handleSeasonSessionState(state) {
         showError(status, "Error: " + e.message);
       }
     };
-  }, "season-live-area", mySide, "season-live-area");
+  }, "season-live-area", mySide, "season-live-area", undefined, competitionKey);
 }
 

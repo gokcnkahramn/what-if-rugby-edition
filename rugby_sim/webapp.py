@@ -61,6 +61,17 @@ from . import api_single_match  # noqa: F401
 from . import api_tournament  # noqa: F401
 from . import api_season  # noqa: F401
 from . import api_draft  # noqa: F401
+from . import api_draft_cup  # noqa: F401
+
+# The full player catalog (every union/club/Legend/Dream Team edition) is
+# app-wide, not Draft-Cup-specific - see `master_catalog.py`'s own module
+# docstring. Warmed here, once, at server startup, so it's usually already
+# ready by the time any mode's first request wants it (currently just Draft
+# Cup, but any future "every player in our database" feature reuses the
+# exact same warm catalog instead of re-fetching anything).
+from .data.sources.master_catalog import warm_master_catalog_in_background
+
+warm_master_catalog_in_background()
 
 # Re-exported for `tests/test_season_mode.py`/anything else that reaches
 # into season-mode internals directly off `rugby_sim.webapp`.

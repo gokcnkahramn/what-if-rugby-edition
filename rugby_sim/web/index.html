@@ -46,7 +46,14 @@
         Six Nations, Rugby Championship) - draft one side's lineup from that match's real pool, play
         it live against the auto-drafted real opposition, and get graded against the real match's story.</span>
     </button>
-    <button class="card" id="mode-extras">
+    <button class="card" id="mode-draft-cup">
+      <span class="card-title">Draft Cup</span>
+      <span class="card-desc">Open a random 23-man squad, pick your crest, and face a randomly-drafted
+        opponent in a best-of-4 neutral-venue series - win all four to lift the Draft Cup.</span>
+    </button>
+  </div>
+  <div class="card-grid card-grid-extras">
+    <button class="card card-thin" id="mode-extras">
       <span class="card-title">Extras</span>
       <span class="card-desc">The pitch-animation test sandbox, and your Trophy Cabinet - every real
         competition you've won across Tournament mode, with the year and scoreline.</span>
@@ -148,11 +155,11 @@
       <button id="season-random-club-btn" type="button">Random</button>
     </div>
     <div class="row hidden" id="season-squad-mode-row">
-      <label class="muted"><input type="radio" name="season-squad-mode" id="season-squad-mode-draft" value="draft" checked> Havuzdan kendim seçeyim</label>
-      <label class="muted"><input type="radio" name="season-squad-mode" id="season-squad-mode-original" value="original"> Orijinal kadro ile oyna</label>
+      <label class="muted"><input type="radio" name="season-squad-mode" id="season-squad-mode-draft" value="draft" checked> Pick my own squad from the pool</label>
+      <label class="muted"><input type="radio" name="season-squad-mode" id="season-squad-mode-original" value="original"> Play with the original squad</label>
       <span id="season-ai-squad-mode-area">
-        <label class="muted"><input type="radio" name="season-ai-squad-mode" id="season-ai-squad-mode-real" value="real" checked> AI kulüpler: kendi oyuncuları</label>
-        <label class="muted"><input type="radio" name="season-ai-squad-mode" id="season-ai-squad-mode-random" value="random"> AI kulüpler: tamamen rastgele</label>
+        <label class="muted"><input type="radio" name="season-ai-squad-mode" id="season-ai-squad-mode-real" value="real" checked> AI clubs: their own players</label>
+        <label class="muted"><input type="radio" name="season-ai-squad-mode" id="season-ai-squad-mode-random" value="random"> AI clubs: fully random</label>
       </span>
     </div>
     <div class="row">
@@ -262,6 +269,19 @@
   <div id="draft-mc-report"></div>
 </div>
 
+<div class="screen hidden" id="screen-draft-cup">
+  <h2>Draft Cup</h2>
+  <div id="draft-cup-area"></div>
+</div>
+
+<div class="screen hidden" id="screen-draft-cup-series">
+  <h2>Draft Cup - the series</h2>
+  <div class="match-controls" id="draft-cup-series-status"></div>
+  <div id="draft-cup-series-outcome"></div>
+  <div id="draft-cup-series-live-area"></div>
+  <div id="draft-cup-series-report"></div>
+</div>
+
 <div class="screen hidden" id="screen-friendly">
   <div id="friendly-setup">
     <p class="muted">Pick who controls each side first - a Human side builds its own squad below; an AI side auto-drafts its own best XV from a pool you pick, and manages its own tactics/substitutions/penalty decisions with no further input from you.</p>
@@ -306,6 +326,7 @@
 <script src="app_live_match.js"></script>
 <script src="app_tournament.js"></script>
 <script src="app_draft.js"></script>
+<script src="app_draft_cup.js"></script>
 <script src="app_season.js"></script>
 <script src="app_classic_matches.js"></script>
 <script src="app_extras.js"></script>

@@ -102,6 +102,11 @@ COMPETITION_LOGO_PAGES: Dict[str, str] = {
 HAND_SOURCED_LOGO_CODES = {
     "autumn_nations_series",
     "rugby_europe_championship",
+    # World Rugby Hall of Fame emblem (Animation test's "Hall of Fame
+    # Legends" fixed-matchup team isn't a real union, same reasoning as the
+    # Dream Team's own World Rugby fallback) - user-supplied PNG, no
+    # Wikipedia page to fetch it from.
+    "hof",
     "international_test_matches",
 }
 

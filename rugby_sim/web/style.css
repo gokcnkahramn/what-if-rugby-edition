@@ -144,7 +144,7 @@ select, input[type=text], input[type=number] {
   font-size: 0.82rem;
 }
 .candidate:hover { background: var(--panel2); }
-.candidate .fit { color: var(--accent); font-weight: 600; }
+.candidate .fit, .slot .fit { color: var(--accent); font-weight: 600; }
 
 .match-controls {
   padding: 0 24px 24px;
@@ -155,6 +155,33 @@ select, input[type=text], input[type=number] {
 
 #report { padding: 0 24px 40px; }
 #scoreline { font-size: 1.4rem; margin: 10px 0; }
+
+/* TV-broadcast-style live scoreboard (crest + code either side of the
+   score, active-card indicators above each side, tries-so-far + clock
+   below, each team's real jersey color along the bottom) - one consistent
+   style reused everywhere a live match shows its score, not a copy of any
+   one specific broadcaster's own graphics. */
+.broadcast-scoreboard { margin: 10px 0; max-width: 420px; }
+.bsb-row { display: flex; align-items: center; justify-content: space-between; background: var(--panel2); border: 1px solid var(--border); border-radius: 8px 8px 0 0; padding: 8px 14px; }
+.bsb-side { display: flex; align-items: center; gap: 6px; min-width: 90px; }
+.bsb-row .bsb-side:last-child { justify-content: flex-end; }
+.bsb-code { font-weight: 700; letter-spacing: 0.5px; }
+.bsb-cards { display: flex; flex-direction: column; gap: 2px; min-width: 6px; }
+.bsb-card-row { display: flex; align-items: center; gap: 3px; }
+.bsb-card { display: block; width: 10px; height: 4px; border-radius: 1px; }
+.bsb-card-yellow { background: #f5d33c; }
+.bsb-card-red { background: #e5484d; }
+.bsb-card-time { font-size: 0.62rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bsb-center { text-align: center; min-width: 80px; }
+.bsb-score { font-size: 1.5rem; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.bsb-score .bsb-dash { margin: 0 8px; color: var(--muted); }
+.bsb-center-logo { height: 22px; width: 22px; object-fit: contain; opacity: 0.9; }
+.bsb-periods { display: flex; gap: 4px; justify-content: center; font-size: 0.68rem; color: var(--muted); margin-top: 2px; }
+.bsb-periods .active { color: var(--accent); font-weight: 700; }
+.bsb-tries-row { display: flex; align-items: center; justify-content: space-between; background: var(--panel); border-left: 1px solid var(--border); border-right: 1px solid var(--border); padding: 3px 14px; font-size: 0.75rem; color: var(--muted); }
+.bsb-clock { font-variant-numeric: tabular-nums; }
+.bsb-strip { display: flex; height: 5px; border-radius: 0 0 8px 8px; overflow: hidden; border: 1px solid var(--border); border-top: none; }
+.bsb-strip-half { flex: 1; }
 #events, .events { max-height: 400px; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 0.85rem; }
 #events div, .events div { padding: 2px 0; }
 
@@ -241,6 +268,7 @@ select, input[type=text], input[type=number] {
   font-size: 2.3px; text-anchor: middle; fill: var(--text);
   paint-order: stroke; stroke: var(--bg); stroke-width: 0.5px;
 }
+.team-of-tournament-marker .draft-cup-rating-label { fill: var(--accent); font-weight: 600; }
 .pitch-ball ellipse { fill: #ffffff; stroke: #0a0f0d; stroke-width: 0.35; }
 .pitch-ball-seam { stroke: #0a0f0d; stroke-width: 0.22; fill: none; }
 /* A simple, honest goal-post schematic at each try line (a top-down view
@@ -361,6 +389,16 @@ header, .breadcrumb, .screen {
   transition: border-color 0.15s, transform 0.1s;
 }
 .card:hover { border-color: var(--accent); transform: translateY(-1px); }
+/* Extras is pulled out of the main 2-rows-of-3 mode-select grid into its
+   own full-width row below (`card-grid-extras`) - same card width as the
+   grid above it (both are full-bleed grids in the same container), just a
+   visibly shorter/thinner card (`card-thin`) so it doesn't read as a 7th
+   equal-weight mode. */
+.card-grid-extras { grid-template-columns: 1fr; margin: 6px 0 16px; }
+.card.card-thin { padding: 8px 16px; }
+.card.card-thin .card-title { margin-bottom: 2px; }
+.draft-cup-crest-btn { background: var(--panel); border: 2px solid var(--border); border-radius: 8px; padding: 6px; cursor: pointer; }
+.draft-cup-crest-btn.selected { border-color: var(--accent); }
 /* Real competition/trophy logo, shown as a large, faint, blurred watermark
    filling the card - same "real photo, blurred+dimmed behind the content"
    convention the menu-screen stadium background already uses (see

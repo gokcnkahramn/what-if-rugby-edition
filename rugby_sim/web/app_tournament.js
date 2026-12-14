@@ -166,6 +166,12 @@ function renderTournamentEntryScreen(entry) {
     renderTournamentConfig("real_club");
     const leagueSel = document.getElementById("t-club-league");
     if (leagueSel) leagueSel.value = entry.clubLeague;
+    // Same fix as `renderSimpleRealCompetitionPicker`'s own auto-click: the
+    // hub click already decided the league, so don't also make the user
+    // click "Load this league's real fixtures" as a separate, redundant
+    // step - load it immediately at the season dropdown's own default.
+    const loadBtn = document.getElementById("t-club-load");
+    if (loadBtn) loadBtn.click();
     return;
   }
   if (entry.merge) {
@@ -182,6 +188,18 @@ function renderTournamentEntryScreen(entry) {
 function renderSimpleRealCompetitionPicker(entry) {
   renderTournamentConfig("real");
   scopeRealCardsToKey(entry.realKey);
+  // Auto-click the one remaining (already-decided) card, same as the merge
+  // picker does once ITS own season/edition choice is made - otherwise this
+  // flow stops one click short of it: the hub/entry click already picked
+  // the competition, so a lone card sitting there still waiting to be
+  // clicked (at whatever season the dropdown already defaults to) reads as
+  // "I already chose, why is it asking again?" (the same complaint the
+  // merge picker's own auto-click already fixed for World Cup/Six Nations/
+  // Rugby Championship - this makes every national tournament's entry flow
+  // behave the same way). Changing the season dropdown afterward still
+  // needs a re-click of this same card, same as it always has.
+  const btn = document.querySelector(`#t-real-cards [data-key="${entry.realKey}"]`);
+  if (btn) btn.click();
 }
 
 // After `renderTournamentConfig("real")` builds its own full "every real
@@ -1505,7 +1523,28 @@ function handleTournamentSessionState(state, status, myTeam) {
         showError(status, "Error: " + e.message);
       }
     };
-  }, "tournament-live-area", mySide, "tournament-live-area");
+  }, "tournament-live-area", mySide, "tournament-live-area", undefined,
+     currentTournamentLogoKey());
+}
+
+// Maps the currently-running tournament's own `window.__tournamentRunParams`
+// (set by `renderTournamentRunArea`) to the key the live scoreboard's center
+// logo should resolve - `.key`/`.league` hold the real lookup key only for
+// "real"/"real_club" entries; every other entry type is tagged only by
+// `.type`, so it needs its own explicit mapping to a `COMPETITION_LOGOS`
+// code (see `competitionCenterLogoSrc` in app_live_match.js). Returns
+// undefined for "custom" (no real competition logo exists) - the
+// scoreboard itself falls back to the World Rugby logo in that case.
+function currentTournamentLogoKey() {
+  const p = window.__tournamentRunParams;
+  if (!p) return undefined;
+  if (p.type === "real") return p.key;
+  if (p.type === "real_club") return p.league;
+  if (p.type === "world_cup_2027") return "world_cup_2027";
+  if (p.type === "historical_world_cup") return "world_cup";
+  if (p.type === "historical_six_nations") return "six_nations";
+  if (p.type === "historical_rugby_championship") return "rugby_championship";
+  return undefined;
 }
 
 function standingsTable(rows) {

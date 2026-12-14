@@ -36,6 +36,21 @@ player, run the match.
   chains every real tournament a union played in a given year back to
   back, carrying injuries/suspensions/condition/rankings across
   tournament boundaries.
+- **Draft Cup** - a FIFA-Ultimate-Team-"Draft"-style mode: draft your own
+  23-man squad one slot at a time (5 random, position-fitting real players
+  offered per slot - nation, club, Hall of Fame Legend, any World Rugby
+  Dream Team of the Year edition, any nation's squad from a past Rugby World
+  Cup/Six Nations/Rugby Championship, or a real-but-never-capped ("uncapped")
+  club player can all turn up - essentially every squad selectable anywhere
+  else in this project, with at least 3 of the 5 options always being a
+  genuine natural fit for that slot's position), pick a crest, then face
+  4 independently random-drafted AI opponents (each with its own distinct
+  crest) in a best-of-4 neutral-venue series. One loss or draw anywhere
+  ends the run; win all four and the (fictional, not a real trophy) Draft
+  Cup is added to your Trophy Cabinet. Every one of the 5 squads in a run
+  draws independently from the same full player catalog, so the same real
+  player can legitimately turn out on more than one squad - this is a
+  "what if" sandbox, not an exclusive fantasy draft.
 - **Club rugby** - every mode above also works with real club squads
   across 51 clubs in 4 leagues: **Premiership** (Bath, Bristol Bears,
   Exeter Chiefs, Gloucester, Harlequins, Leicester Tigers, Newcastle Red
@@ -141,7 +156,7 @@ one) - this section explains what each one actually does, in plain language.
 | `rugby_sim/engine/`                        | `MatchEngine` - the phase-by-phase match simulator                    |
 | `rugby_sim/data/`                          | Real player pools, Legends, the rugbydata/Wikipedia data pipeline       |
 | `rugby_sim/tournament/`                    | Real & synthetic tournament formats, standings, rankings, season        |
-| `rugby_sim/webapp.py` + `rugby_sim/api_*.py` + `rugby_sim/web/` | The Flask API (a thin entry point registering one Blueprint per mode - team builder, classic matches, single/live match, tournament, season, draft, plus `api_catalog.py` for read-only reference data) + clickable web UI (no rugby logic in JS, split into several `app_*.js` files loaded in order) |
+| `rugby_sim/webapp.py` + `rugby_sim/api_*.py` + `rugby_sim/web/` | The Flask API (a thin entry point registering one Blueprint per mode - team builder, classic matches, single/live match, tournament, season, draft, draft cup, plus `api_catalog.py` for read-only reference data) + clickable web UI (no rugby logic in JS, split into several `app_*.js` files loaded in order) |
 | `rugby_sim/interactive_cli.py`             | A terminal-only alternative to the web UI                               |
 
 ## Where fixtures and data come from
@@ -347,6 +362,17 @@ Test windows, force a refresh with `python scripts/refresh_cache.py --unions ENG
 it up. Historical sources (Classic Matches, historical World Cups/Six
 Nations/Rugby Championship, Legends, venues, team crests) are real,
 unchanging history and are deliberately never touched by this script.
+
+Draft Cup's full player catalog (every union + every club + every Legend +
+every Dream Team of the Year edition + every nation's squad from every past
+Rugby World Cup/Six Nations/Rugby Championship edition + every supported
+union's uncapped club players - i.e. every squad selectable anywhere else in
+this project) is its own separate
+disk cache (`rugby_sim/data/cache/master_player_catalog.json`, built once in
+the background at server startup - see `data/sources/master_catalog.py`).
+Delete that one file to force it to rebuild from the latest underlying data
+next time the server starts (takes a few minutes cold, same as any other
+first-time real pull).
 
 ## Playing from your phone
 

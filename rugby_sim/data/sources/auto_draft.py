@@ -10,6 +10,7 @@ of being copy-pasted into test scripts and ad-hoc checks.
 
 from __future__ import annotations
 
+import random
 from typing import Dict, List, Optional
 
 from ...models.player import Player
@@ -93,4 +94,49 @@ def auto_draft_team(
     condition: Optional[Dict[int, float]] = None,
 ) -> Team:
     lineup = auto_draft_lineup(pool, condition=condition)
+    return Team(name=name, short_code=short_code or name[:3].upper(), lineup=lineup)
+
+
+def random_draft_lineup(
+    pool: List[Player], bench_size: int = 8, rng: Optional[random.Random] = None,
+) -> Lineup:
+    """Same shape as `auto_draft_lineup` (one starting slot at a time, then
+    fill the bench from whoever's left, captain = best `leadership`) but
+    each slot is given a RANDOM remaining player instead of the best-fit
+    one - a FIFA-Ultimate-Team-"Draft"-style random squad instead of a
+    greedy one, for Draft Cup mode."""
+    rng = rng or random.Random()
+    lineup = Lineup()
+    remaining = list(pool)
+
+    for position in Position:
+        if not remaining:
+            break
+        pick = rng.choice(remaining)
+        lineup.set_starter(position, pick)
+        # Same twin-position-safe exclusion as `auto_draft_lineup` - see its
+        # own comment above for why this must exclude by name, not just
+        # object identity.
+        remaining = [p for p in remaining if p is not pick and p.name != pick.name]
+
+    if lineup.starters:
+        lineup.captain = max(
+            lineup.starters.values(), key=lambda slot: slot.player.attributes.leadership
+        ).player
+
+    rng.shuffle(remaining)
+    for player in remaining[:bench_size]:
+        try:
+            lineup.add_bench(player)
+        except ValueError:
+            break
+
+    return lineup
+
+
+def random_draft_team(
+    name: str, pool: List[Player], short_code: Optional[str] = None,
+    rng: Optional[random.Random] = None,
+) -> Team:
+    lineup = random_draft_lineup(pool, rng=rng)
     return Team(name=name, short_code=short_code or name[:3].upper(), lineup=lineup)

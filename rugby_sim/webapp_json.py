@@ -142,6 +142,7 @@ def _match_json(result: MatchResult) -> dict:
             for pos, slot in result.away.lineup.starters.items()
         ],
         "home_name": result.home.name, "away_name": result.away.name,
+        "home_short_code": result.home.short_code, "away_short_code": result.away.short_code,
         "tactical_identity": {
             result.home.name: team_tactical_identity(result.home.lineup),
             result.away.name: team_tactical_identity(result.away.lineup),
@@ -437,6 +438,26 @@ def _bench_json(engine, team) -> list:
     ]
 
 
+def _active_card_types(result, minute: int, team_name: str) -> list:
+    """Which of `team_name`'s cards are still "live" right now, for the
+    broadcast-style scoreboard's card indicators - a red stays shown for the
+    rest of the match once issued; a yellow drops off 10 real match-minutes
+    after it was shown (same sin-bin duration `_issue_card` itself uses),
+    never from a separate expiry clock - `card_details` already has every
+    card's real minute, so this is just filtering, not new state."""
+    if result is None:
+        return []
+    types = []
+    for d in result.card_details:
+        if d["team"] != team_name:
+            continue
+        if d["card_type"] == "red":
+            types.append("red")
+        elif minute - d["minute"] < 10:
+            types.append("yellow")
+    return types
+
+
 def _live_match_state_json(session_id: str, engine) -> dict:
     result = engine.result
     return {
@@ -460,12 +481,18 @@ def _live_match_state_json(session_id: str, engine) -> dict:
             for e in (result.events if result else [])
         ],
         "home": {
-            "name": engine.home.name, "lineup": _lineup_json(engine, engine.home),
+            "name": engine.home.name, "short_code": engine.home.short_code,
+            "lineup": _lineup_json(engine, engine.home),
             "bench": _bench_json(engine, engine.home),
         },
         "away": {
-            "name": engine.away.name, "lineup": _lineup_json(engine, engine.away),
+            "name": engine.away.name, "short_code": engine.away.short_code,
+            "lineup": _lineup_json(engine, engine.away),
             "bench": _bench_json(engine, engine.away),
+        },
+        "active_cards": {
+            "home": _active_card_types(result, engine.minute, engine.home.name),
+            "away": _active_card_types(result, engine.minute, engine.away.name),
         },
     }
 

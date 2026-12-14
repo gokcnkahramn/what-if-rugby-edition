@@ -275,6 +275,10 @@ async function boot() {
   } catch (e) {
     TROPHY_IMAGES = {}; // visual nicety, never blocks the app
   }
+  // Draft Cup is a fictional trophy (the squads themselves are random, not
+  // a real competition) - its artwork is a static file, not something
+  // `/api/trophy_images` researches/fetches like every other entry here.
+  TROPHY_IMAGES.draft_cup = "/logos/draft_cup.png";
   setupBackgroundPhoto(); // fire-and-forget, a visual nicety, never blocks boot
   updateClassicMatchCount(); // fire-and-forget, a label nicety, never blocks boot
 
@@ -285,6 +289,7 @@ async function boot() {
   document.getElementById("mode-draft").onclick = enterDraftMode;
   document.getElementById("mode-season").onclick = enterSeasonMode;
   document.getElementById("mode-classic-matches").onclick = enterClassicMatchesMode;
+  document.getElementById("mode-draft-cup").onclick = enterDraftCupMode;
   document.getElementById("mode-extras").onclick = enterExtrasMode;
 
   document.getElementById("run-match").onclick = async () => {

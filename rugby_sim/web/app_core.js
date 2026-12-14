@@ -123,8 +123,22 @@ function resolveTeamColors(homeName, awayName) {
 // name is "World Rugby Dream Team <year>", not a fixed constant.
 const DREAM_TEAM_DEFAULT_NAME = "World Rugby Dream Team";
 
+// The Hall of Fame Legends team (`_build_legends_vs_dreamteam_teams`,
+// Animation test's "Legends v Dream Team" fixture) isn't a real union
+// either - it shows the real World Rugby Hall of Fame emblem the user
+// supplied, fetched through the same `comp_<code>.png`/`COMPETITION_LOGOS`
+// pipeline every other hand-sourced competition logo (Autumn Nations
+// Series, Rugby Europe Championship) already uses, under the "hof" code
+// (see `HAND_SOURCED_LOGO_CODES` in competition_logos.py) - not a one-off
+// loose static file.
+const HALL_OF_FAME_TEAM_NAME = "Hall of Fame Legends";
+
 function logoImgHtml(codeOrName, size) {
   size = size || 20;
+  if (codeOrName === HALL_OF_FAME_TEAM_NAME) {
+    const src = COMPETITION_LOGOS.hof;
+    if (src) return `<img src="${src}" alt="" class="logo-img" style="width:${size}px;height:${size}px;object-fit:contain;vertical-align:middle;margin-right:4px">`;
+  }
   if (typeof codeOrName === "string" && (codeOrName === "World Rugby" || codeOrName.startsWith(DREAM_TEAM_DEFAULT_NAME))) {
     const src = COMPETITION_LOGOS.world_rugby;
     if (src) return `<img src="${src}" alt="" class="logo-img" style="width:${size}px;height:${size}px;object-fit:contain;vertical-align:middle;margin-right:4px">`;

@@ -36,6 +36,11 @@ const TROPHY_CATALOG = [
   {id: "super_rugby", name: "Super Rugby Pacific"},
   {id: "champions_cup", name: "European Champions Cup"},
   {id: "challenge_cup", name: "EPCR Challenge Cup"},
+  // Fictional - won by sweeping a Draft Cup series 4-0, not by replaying a
+  // real competition (see `app_draft_cup.js`). Its image is hardcoded in
+  // `app_navigation.js`'s `TROPHY_IMAGES` instead of coming from the
+  // `/api/trophy_images` lookup every other entry here uses.
+  {id: "draft_cup", name: "Draft Cup"},
 ];
 
 const TROPHY_STORAGE_KEY = "whatif_rugby_trophy_cabinet_v1";

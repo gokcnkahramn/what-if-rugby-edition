@@ -262,7 +262,8 @@ function renderClassicMatchDraft(startRes) {
       setStatus(status, "");
       renderLiveMatchState(state, (finishedState) => {
         completeClassicMatch(match.id, finishedState.session_id);
-      }, "classic-live-area", focusIsHome ? "home" : "away", "classic-live-area", false);
+      }, "classic-live-area", focusIsHome ? "home" : "away", "classic-live-area", false,
+         CLASSIC_GENERIC_LOGO_CODE_BY_TOURNAMENT[match.tournament]);
     } catch (e) {
       showError(status, "Error: " + e.message);
     }
@@ -986,8 +987,10 @@ function experimentalPaint(state, dotsGroup, colors) {
     cur.y += (tgt.y - cur.y) * factor;
   }
   if (!dotsGroup) return;
+  const offKeys = state.offKeys; // see `computeCardedOffKeys` - undefined on the experimental 3D screen, which doesn't track cards
   const playersHtml = state.dots.map(d => {
     const key = experimentalDotKey(d.isHome, d.position);
+    if (offKeys && offKeys.has(key)) return ""; // currently sin-binned/sent off - no replacement takes this spot
     const pos = state.current[key];
     if (!pos) return "";
     // A small, slow, per-player idle wobble (distinct phase/amplitude per
@@ -1014,12 +1017,20 @@ function renderExperimentalMatch(data) {
   stopExperimentalAnimation();
   const area = document.getElementById("experimental-3d-area");
   const colors = resolveTeamColors(data.home_name, data.away_name);
+  // Same broadcast-style scoreboard + crowd-cheer sfx every other live
+  // match screen already has (`renderLiveMatchState`/`pacedEventReveal`) -
+  // this screen never went through that shared code path (it's a
+  // standalone, instant-reveal, interval-ticked replay, built purely as a
+  // dot-animation sandbox - see this function's own history), so it had
+  // neither until now (user: "Ne skorbord var ne de ses var").
   area.innerHTML = `
-    <p><strong>${data.scoreline}</strong></p>
+    <div id="experimental-3d-sb-wrap"></div>
     <p class="muted" id="experimental-3d-event-text"></p>
     ${pitchSvgHtml("experimental-3d-pitch")}`;
   const dotsGroup = document.getElementById("experimental-3d-pitch-dots");
+  const sbWrapEl = document.getElementById("experimental-3d-sb-wrap");
 
+  const allEvents = (data.events || []).filter(e => e.zone && e.side);
   const state = {
     homeName: data.home_name, awayName: data.away_name,
     homeLineup: data.home_lineup, awayLineup: data.away_lineup,
@@ -1027,12 +1038,19 @@ function renderExperimentalMatch(data) {
       ...data.home_lineup.map(slot => ({isHome: true, position: slot.position, name: slot.name})),
       ...data.away_lineup.map(slot => ({isHome: false, position: slot.position, name: slot.name})),
     ],
-    events: (data.events || []).filter(e => e.zone && e.side),
+    events: allEvents,
     cursor: 0,
     current: {}, targets: {},
     eventTimer: null, rafId: null, sequenceTimers: [],
   };
   experimentalAnimState = state;
+
+  const paintScoreboard = (cursor) => {
+    const cfg = broadcastScoreboardCfgAtCursor(
+      allEvents, cursor, data.home_name, data.away_name, data.home_short_code, data.away_short_code,
+    );
+    sbWrapEl.innerHTML = broadcastScoreboardHtml(cfg, "experimental-3d-sb");
+  };
 
   if (state.events.length) {
     experimentalSnapToEvent(state, state.events[0]);
@@ -1041,6 +1059,7 @@ function renderExperimentalMatch(data) {
     }
     state.cursor = 1;
   }
+  paintScoreboard(state.cursor);
 
   state.eventTimer = setInterval(() => {
     if (state.cursor >= state.events.length) {
@@ -1048,7 +1067,9 @@ function renderExperimentalMatch(data) {
       return;
     }
     experimentalApplyEvent(state, state.events[state.cursor]);
+    if (shouldPlayCheer(state.events[state.cursor], data.home_advantage_for)) playCheerSound();
     state.cursor++;
+    paintScoreboard(state.cursor);
   }, EXPERIMENTAL_EVENT_INTERVAL_MS);
 
   const loop = () => {

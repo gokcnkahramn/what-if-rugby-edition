@@ -1,7 +1,7 @@
 // Split out of the original app.js - loaded via <script> tags in index.html, same shared global scope, same execution order.
 // ===================== Live (pausable) single match =====================
 
-async function startLiveMatch(homeTeamId, awayTeamId, seed, boxId, allowSubsFor, reportTargetId, tactics, decisionTeams) {
+async function startLiveMatch(homeTeamId, awayTeamId, seed, boxId, allowSubsFor, reportTargetId, tactics, decisionTeams, onFinished, competitionKey) {
   const state = await api("/api/match/live/start", {
     method: "POST", headers: {"Content-Type": "application/json"},
     body: JSON.stringify({
@@ -9,7 +9,7 @@ async function startLiveMatch(homeTeamId, awayTeamId, seed, boxId, allowSubsFor,
       pre_match: true, // see `renderPreMatchScreen` - every mode gets a real kickoff screen now
     }),
   });
-  renderLiveMatchState(state, undefined, boxId, allowSubsFor, reportTargetId);
+  renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTargetId, undefined, competitionKey);
 }
 
 // `allowSubsFor`: null/undefined = both sides can substitute (a single
@@ -47,6 +47,134 @@ function liveLineupTable(side, lineup, bench, allowSubs) {
   const benchText = sortedBench.map(p => `${p.name} (fit ${p.natural_fit.toFixed(1)}, condition ${p.condition.toFixed(0)})`).join(", ") || "(none left)";
   return `<table class="stats"><tr><th>Position</th><th>Player</th><th>Fit</th><th>Condition</th><th>Live rating</th><th></th></tr>${rows}</table>
     <p class="muted">Bench (by natural-position rating): ${benchText}</p>`;
+}
+
+// A TV-broadcast-style scoreboard (crest + short code either side of the
+// score, active yellow/red card indicators, tries-so-far, half/clock, each
+// team's real jersey color along the bottom) for the LIVE (in-progress, not
+// yet finished) match screen - the user's own reference point was a real
+// broadcast graphic, not any one specific channel's exact design (there's
+// no single global rugby broadcaster - checked live), so this is one
+// consistent style reused for every tournament/mode rather than trying to
+// replicate a particular network's look.
+// Resolves a `COMPETITION_LOGOS` crest for the scoreboard's own center logo
+// - the specific tournament's own crest when one is known
+// (`competitionLogoCodeForKey`, same lookup the Tournament-mode card grid
+// already uses), falling back to World Rugby's own logo for anything with
+// no specific tournament context (a plain friendly, Draft/Draft Cup, an
+// untagged Season-mode fixture, ...) - the center is never left empty.
+function competitionCenterLogoSrc(competitionKey) {
+  // `competitionLogoCodeForKey` covers the national-tournament card keys
+  // (six_nations, nations_championship, ...) via an explicit map; club
+  // league keys (premiership, top14, urc, ...) have no entry in that map
+  // because the key itself already IS a valid `COMPETITION_LOGOS` code
+  // (see `CLUB_COMPETITION_CODES` in competition_logos.py) - so fall back
+  // to using the raw key as the code before giving up to the World Rugby
+  // logo.
+  const code = competitionKey && (competitionLogoCodeForKey(competitionKey) || competitionKey);
+  return (code && COMPETITION_LOGOS[code]) || COMPETITION_LOGOS.world_rugby || null;
+}
+
+// `cfg`: {homeName, awayName, homeCode, awayCode, scoreHome, scoreAway,
+// minute, homeTries, awayTries, activeCardsHome, activeCardsAway,
+// competitionLogoSrc} - plain values, not the raw live-state object, so the
+// SAME function renders both the just-paused snapshot AND (via
+// `broadcastScoreboardCfgAtCursor` below) any earlier point the paced
+// reveal is currently animating through - otherwise the score/clock/tries
+// at the top jumped straight to their final/paused values while the
+// commentary feed below was still catching up to that same moment (user-
+// reported: "sonraki karar verme mekanizmasına direkt ışınlanıyor" - the
+// top looked teleported ahead of the reveal).
+// `idPrefix` must be unique per on-screen instance (same box can get
+// rebuilt repeatedly as the match progresses).
+function broadcastScoreboardHtml(cfg, idPrefix) {
+  const homeColor = teamColorFor(cfg.homeName, "#3c8df5");
+  const awayColor = teamColorFor(cfg.awayName, "#f5d33c");
+  const firstHalf = cfg.minute <= 40;
+  // `cards`: [{type: "yellow"|"red", remaining}] - `remaining` (real
+  // match-minutes until the player's back on, counting down from 10) is
+  // only meaningful for a yellow; a red has no return, so no countdown is
+  // shown for it.
+  const cardBarHtml = (cards) => (cards || []).map(c => `
+    <span class="bsb-card-row">
+      <span class="bsb-card bsb-card-${c.type}"></span>
+      ${c.type === "yellow" ? `<span class="bsb-card-time">${c.remaining}'</span>` : ""}
+    </span>`).join("");
+  // The competition/World Rugby crest sits BEHIND the score numbers (not
+  // beside them) - the score itself stretches to the row's edges
+  // (`justify-content: space-between`, see CSS) to make room for it,
+  // rather than the numbers and the crest competing for the same center
+  // column (the user's own request: "numaraları köşelere kaydırıp ortaya
+  // turnuva logosunu sığdıralım").
+  const centerLogoHtml = cfg.competitionLogoSrc
+    ? `<img src="${cfg.competitionLogoSrc}" alt="" class="bsb-center-logo">` : "";
+  return `
+    <div class="broadcast-scoreboard" id="${idPrefix}">
+      <div class="bsb-row">
+        <div class="bsb-side">
+          <div class="bsb-cards">${cardBarHtml(cfg.activeCardsHome)}</div>
+          ${logoImgHtml(cfg.homeName, 26)}
+          <span class="bsb-code">${cfg.homeCode}</span>
+        </div>
+        <div class="bsb-center">
+          <div class="bsb-score">
+            <span>${cfg.scoreHome}</span>
+            ${centerLogoHtml}
+            <span>${cfg.scoreAway}</span>
+          </div>
+          <div class="bsb-periods"><span class="${firstHalf ? "active" : ""}">1H</span><span class="${firstHalf ? "" : "active"}">2H</span></div>
+        </div>
+        <div class="bsb-side">
+          <span class="bsb-code">${cfg.awayCode}</span>
+          ${logoImgHtml(cfg.awayName, 26)}
+          <div class="bsb-cards">${cardBarHtml(cfg.activeCardsAway)}</div>
+        </div>
+      </div>
+      <div class="bsb-tries-row">
+        <span class="bsb-tries">${cfg.homeTries}T</span>
+        <span class="bsb-clock">${cfg.minute}'</span>
+        <span class="bsb-tries">${cfg.awayTries}T</span>
+      </div>
+      <div class="bsb-strip">
+        <div class="bsb-strip-half" style="background:${homeColor}"></div>
+        <div class="bsb-strip-half" style="background:${awayColor}"></div>
+      </div>
+    </div>`;
+}
+
+// Same config shape, but computed as of the paced reveal's current cursor
+// (`events.slice(0, cursor)`) rather than the final/paused state - so the
+// scoreboard's minute/score/tries/cards animate in step with the
+// commentary feed instead of jumping straight to the end.
+function broadcastScoreboardCfgAtCursor(events, cursor, homeName, awayName, homeCode, awayCode, competitionKey) {
+  const shown = events.slice(0, Math.min(cursor, events.length));
+  const score = scoreAtCursor(events, cursor);
+  const minute = shown.length ? shown[shown.length - 1].minute : 0;
+  const triesFor = (name) => shown.filter(e => e.team === name && e.text.includes("TRY!")).length;
+  // Mirrors the backend's `_active_card_types` (webapp_json.py) exactly - a
+  // red stays active for the rest of the match, a yellow for 10 real
+  // match-minutes from when it was shown - but derived from the events
+  // actually revealed so far (text always contains "yellow card"/"red
+  // card", same convention `_issue_card` always writes), not the final state.
+  const activeCardsFor = (name) => {
+    const cards = [];
+    for (const e of shown) {
+      if (e.team !== name) continue;
+      if (/red card/i.test(e.text)) cards.push({type: "red"});
+      else if (/yellow card/i.test(e.text)) {
+        const remaining = 10 - (minute - e.minute);
+        if (remaining > 0) cards.push({type: "yellow", remaining});
+      }
+    }
+    return cards;
+  };
+  return {
+    homeName, awayName, homeCode, awayCode,
+    scoreHome: score.home, scoreAway: score.away, minute,
+    homeTries: triesFor(homeName), awayTries: triesFor(awayName),
+    activeCardsHome: activeCardsFor(homeName), activeCardsAway: activeCardsFor(awayName),
+    competitionLogoSrc: competitionCenterLogoSrc(competitionKey),
+  };
 }
 
 // `renderLiveMatchState`/`renderReport` re-render the same box (same
@@ -213,7 +341,7 @@ function isPreKickoffState(state) {
   return !state.finished && state.minute === 0 && (!state.events || state.events.length === 0);
 }
 
-function renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview) {
+function renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey) {
   const boxKey = boxId || "live-match-area";
   const box = document.getElementById(boxKey);
   const showHome = allowSubsFor === undefined || allowSubsFor === null || allowSubsFor === "home";
@@ -263,7 +391,7 @@ function renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTarg
       const next = await api(`/api/match/live/${state.session_id}/continue`, {
         method: "POST", headers: {"Content-Type": "application/json"}, body: "{}",
       });
-      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
     } catch (e) {
       showError(status, "Error: " + e.message);
     }
@@ -292,16 +420,16 @@ function renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTarg
       if (!current.finished) {
         throw new Error("the match didn't reach full time within a reasonable number of steps - this is a real bug, not expected.");
       }
-      renderLiveMatchState(current, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+      renderLiveMatchState(current, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
     } catch (e) {
       showError(status, "Error: " + e.message);
     }
   };
 }
 
-function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview) {
+function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey) {
   if (isPreKickoffState(state)) {
-    renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+    renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
     return;
   }
   const boxKey = boxId || "live-match-area";
@@ -389,7 +517,7 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
   // the tab ROW itself is always immediately reachable now.
   box.innerHTML = `
     <h3>Live match - paused at ${state.minute}'</h3>
-    <div id="scoreline">${state.scoreline}</div>
+    <div id="${playbackId}-sb-wrap">${broadcastScoreboardHtml(broadcastScoreboardCfgAtCursor(state.events, startAt, state.home.name, state.away.name, state.home.short_code, state.away.short_code, competitionKey), `${playbackId}-sb`)}</div>
     ${playbackControlsHtml(playbackId, false)}
     ${tabGroupHtml(`${playbackId}-tabs`, [
       {id: "stats", label: "Live stats", bodyHtml: liveStatsTableHtml(state.stats, true)},
@@ -421,7 +549,7 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
     </div>`;
 
   const eventsEl = document.getElementById(`${playbackId}-events`);
-  const scorelineEl = document.getElementById("scoreline");
+  const sbWrapEl = document.getElementById(`${playbackId}-sb-wrap`);
   // The decision box only appears once the paced reveal has actually
   // caught up to the real moment that penalty was won (not immediately on
   // page load, ahead of the commentary text that explains it) - and the
@@ -441,15 +569,19 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
             method: "POST", headers: {"Content-Type": "application/json"},
             body: JSON.stringify({choice: btn.dataset.choice}),
           });
-          renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+          renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
         } catch (e) {
           showError(status, "Error: " + e.message);
         }
       };
     });
   };
-  const reveal = startPacedReveal(playbackId, eventsEl, state.events, startAt, undefined, showPendingPenalty, (h, a) => {
-    if (scorelineEl) scorelineEl.textContent = `${state.home.name} ${h} - ${a} ${state.away.name}`;
+  const reveal = startPacedReveal(playbackId, eventsEl, state.events, startAt, undefined, showPendingPenalty, (h, a, cursor) => {
+    if (!sbWrapEl) return;
+    const cfg = broadcastScoreboardCfgAtCursor(
+      state.events, cursor, state.home.name, state.away.name, state.home.short_code, state.away.short_code, competitionKey,
+    );
+    sbWrapEl.innerHTML = broadcastScoreboardHtml(cfg, `${playbackId}-sb`);
   }, state.home_advantage_for, {
     homeName: state.home.name, awayName: state.away.name,
     home: state.home.lineup, away: state.away.lineup,
@@ -472,7 +604,7 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
             favored_player: readFavoredPlayer(`${playbackId}-tac-${side}`),
           }),
         });
-        renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+        renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
       } catch (e) {
         showError(status, "Error: " + e.message);
       }
@@ -480,7 +612,7 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
   });
 
   wireSortToggle("live-bench-sort", () => liveBenchSortDir, (d) => { liveBenchSortDir = d; },
-    () => renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview));
+    () => renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey));
 
   box.querySelectorAll(".live-sub-btn").forEach(btn => {
     btn.onclick = () => renderLiveSubPicker(state, btn.dataset.side, btn.dataset.pos, boxId, onFinished, allowSubsFor, reportTargetId);
@@ -515,7 +647,7 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
       const next = await api(`/api/match/live/${state.session_id}/continue`, {
         method: "POST", headers: {"Content-Type": "application/json"}, body: "{}",
       });
-      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
     } catch (e) {
       showError(status, "Error: " + e.message);
     }
@@ -536,7 +668,7 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
       const next = await api(`/api/match/live/${state.session_id}/continue`, {
         method: "POST", headers: {"Content-Type": "application/json"}, body: "{}",
       });
-      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
     } catch (e) {
       showError(status, "Error: " + e.message);
     }
@@ -582,7 +714,7 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
       if (!current.finished) {
         throw new Error("the match didn't reach full time within a reasonable number of steps - this is a real bug, not expected.");
       }
-      renderLiveMatchState(current, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+      renderLiveMatchState(current, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
     } catch (e) {
       showError(status, "Error: " + e.message);
     }
@@ -636,7 +768,7 @@ async function renderLiveSubPicker(state, side, position, boxId, onFinished, all
           method: "POST", headers: {"Content-Type": "application/json"},
           body: JSON.stringify({team: side, position, bench_player_id: parseInt(btn.dataset.id, 10)}),
         });
-        renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+        renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
       } catch (e) {
         alert("Could not make that substitution: " + e.message);
       }
@@ -671,7 +803,7 @@ function handleSwapClick(state, side, position, boxId, onFinished, allowSubsFor,
         method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({team: side, position_a: positionA, position_b: positionB}),
       });
-      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview);
+      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
     } catch (e) {
       alert("Could not make that swap: " + e.message);
     }
@@ -1609,6 +1741,41 @@ function pitchSnapToEvent(state, e) {
   for (const key of Object.keys(state.targets)) state.current[key] = {x: state.targets[key].x, y: state.targets[key].y};
 }
 
+// A carded player is never replaced on the pitch (a red card leaves the
+// team on 14 for the rest of the match; a yellow leaves it on 14 for the
+// real 10-minute sin-bin - same duration `_issue_card`/`_active_card_types`
+// use server-side) - so the 2D pitch dots should actually show 14, not
+// keep drawing all 15 the whole match (user-reported: "kırmızı veya sarı
+// gören oyuncu 2d kısımda gözükmüyor" - raised as a question about whether
+// this was modeled; it wasn't, now it is). Matches a card event's text
+// (`"{name} ({team}) is shown a {red|yellow|second yellow} card."`, see
+// `_issue_card` in match_engine.py) back to a POSITION via the lineup's own
+// name->position map, since dots are keyed by position, not player identity.
+const CARD_EVENT_RE = /^(.*?) \([^)]*\) is shown a (.*) card\.$/;
+function computeCardedOffKeys(events, cursor, lineups) {
+  const off = new Set();
+  const shown = events.slice(0, Math.min(cursor, events.length));
+  if (!shown.length) return off;
+  const minute = shown[shown.length - 1].minute;
+  const nameToPosition = (lineup) => {
+    const m = {};
+    for (const slot of lineup) m[slot.name] = slot.position;
+    return m;
+  };
+  const homeByName = nameToPosition(lineups.home);
+  const awayByName = nameToPosition(lineups.away);
+  for (const e of shown) {
+    const m = CARD_EVENT_RE.exec(e.text || "");
+    if (!m) continue;
+    const isRed = /red/i.test(m[2]);
+    if (!isRed && minute - e.minute >= 10) continue; // yellow's sin-bin time has already elapsed
+    const isHome = e.team === lineups.homeName;
+    const position = (isHome ? homeByName : awayByName)[m[1]];
+    if (position) off.add(experimentalDotKey(isHome, position));
+  }
+  return off;
+}
+
 function updatePitchSvgRich(eventsEl, events, cursor, lineups) {
   if (!eventsEl || !eventsEl.id || !lineups) return;
   const dotsGroup = document.getElementById(`${eventsEl.id.replace(/-events$/, "-pitch")}-dots`);
@@ -1646,6 +1813,7 @@ function updatePitchSvgRich(eventsEl, events, cursor, lineups) {
     entry.rafId = requestAnimationFrame(loop);
   }
 
+  entry.state.offKeys = computeCardedOffKeys(events, cursor, lineups);
   if (cursor <= 0 || !events.length) { entry.state.targets = {}; entry.lastCursor = 0; return; }
   const e = events[Math.min(cursor, events.length) - 1];
   if (!e.zone || !e.side) return;
@@ -1701,7 +1869,7 @@ function pacedEventReveal(eventsEl, events, startAt, delayMs, onComplete, onScor
     eventsEl.scrollTop = eventsEl.scrollHeight;
     if (onScoreUpdate) {
       const s = scoreAtCursor(events, cursor);
-      onScoreUpdate(s.home, s.away);
+      onScoreUpdate(s.home, s.away, cursor);
     }
     updateZoneBar(eventsEl, events, cursor);
     updatePitchSvgRich(eventsEl, events, cursor, pitchLineups);
