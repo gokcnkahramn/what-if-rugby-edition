@@ -335,7 +335,7 @@ class Tournament:
             # knockout tie instead of silently mis-resolving it.
             result = self.pause_hook(
                 home_name, away_name, home_team, away_team, seed, initial_condition,
-                decide_winner=decide_winner,
+                decide_winner=decide_winner, home_advantage_for=home_advantage_for,
             )
         elif home_advantage_for == away_name:
             # The advantaged side is in the AWAY slot of this fixture (e.g.

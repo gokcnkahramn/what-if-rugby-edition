@@ -257,6 +257,18 @@ function renderClassicMatchDraft(startRes) {
           decide_winner: !!match.must_have_winner,
           weather: (weather && weather.real_conditions) || "dry",
           pre_match: true, // see `renderPreMatchScreen`
+          // `match.cheer_for` (see `_classic_match_cheer_for` in
+          // api_classic_matches.py) is already the real team NAME that
+          // should get the crowd-cheer sfx - a real Six Nations/Rugby
+          // Championship round's genuine home side, or a World Cup
+          // match's real host nation regardless of which catalog slot
+          // (home/away) it's in - or `null` for a genuinely neutral venue.
+          // `home_advantage` (the real in-match STAT boost, scoped to
+          // whichever team is in the HOME slot) only applies when the
+          // advantaged side happens to already be there - `homeTeamId`
+          // above always corresponds to `match.home_name`.
+          home_advantage: match.cheer_for === match.home_name,
+          cheer_for: match.cheer_for,
         }),
       });
       setStatus(status, "");

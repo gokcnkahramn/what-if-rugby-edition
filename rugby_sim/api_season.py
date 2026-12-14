@@ -308,12 +308,22 @@ def _run_season_session(session: SeasonSession, squad_player_ids: Dict[str, List
     my_team_tactics = {session.my_team: tactics} if session.my_team and tactics else None
     my_team_favored = {session.my_team: favored_player} if session.my_team and favored_player else None
 
-    def pause_hook(home_name, away_name, home_team, away_team, match_seed, initial_condition=None, decide_winner=False):
+    def pause_hook(home_name, away_name, home_team, away_team, match_seed, initial_condition=None, decide_winner=False,
+                   home_advantage_for=None):
         live_session_id = _start_live_match(
             home_team, away_team, match_seed, initial_condition, decide_winner=decide_winner,
             tactics=my_team_tactics, decision_teams=[session.my_team] if session.my_team else None,
             favored_players=my_team_favored,
             auto_advance_to_first_checkpoint=False,
+            # Same fix as Tournament mode's own pause_hook (api_tournament.py)
+            # - a human-played season fixture previously never got real
+            # fixture home advantage, so `shouldPlayCheer` treated it as a
+            # neutral venue and the away side's scores cheered too.
+            home_advantage=(home_advantage_for == home_name),
+            # Same cheer/stat-boost decoupling as Tournament mode's pause_hook
+            # - a World Cup host playing a season's own historical-World-Cup
+            # block away from "home" still only cheers for itself.
+            cheer_for=home_advantage_for,
         )
         session.live_session_id = live_session_id
         session.home_name, session.away_name = home_name, away_name

@@ -460,6 +460,18 @@ def _active_card_types(result, minute: int, team_name: str) -> list:
 
 def _live_match_state_json(session_id: str, engine) -> dict:
     result = engine.result
+    # `_cheer_for_override`, if set (see `_start_live_match`'s `cheer_for`
+    # param), takes priority over the engine's own `home_advantage_for` -
+    # a World Cup fixture needs its host nation to be the only side that
+    # cheers regardless of which home/away SLOT this particular fixture
+    # put them in, which `home_advantage_for` (always relative to
+    # `engine.home`) can't express by itself.
+    _unset = object()
+    cheer_override = getattr(engine, "_cheer_for_override", _unset)
+    home_advantage_for = (
+        cheer_override if cheer_override is not _unset
+        else (result.home_advantage_for if result else None)
+    )
     return {
         "session_id": session_id,
         "minute": engine.minute,
@@ -467,7 +479,7 @@ def _live_match_state_json(session_id: str, engine) -> dict:
         "score_home": result.score_home if result else 0,
         "score_away": result.score_away if result else 0,
         "scoreline": result.scoreline() if result else "",
-        "home_advantage_for": result.home_advantage_for if result else None,
+        "home_advantage_for": home_advantage_for,
         "shootout_winner": result.shootout_winner if result else None,
         "shootout_detail": result.shootout_detail if result else None,
         "stats": _team_stats_json(result) if result else {},

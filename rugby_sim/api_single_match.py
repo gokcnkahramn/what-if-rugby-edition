@@ -181,13 +181,20 @@ LIVE_MATCH_CHECKPOINTS = [20, 40, 60, 70]
 _LIVE_MATCHES: Dict[str, MatchEngine] = {}
 _next_live_match_id = 1
 
+# Sentinel distinguishing "no explicit cheer-eligibility override given" (use
+# the engine's own `home_advantage_for` - correct for every normal real-fixture
+# case) from an explicit override, including an explicit `None` (force
+# neutral) - see `_start_live_match`'s `cheer_for` param.
+_CHEER_FOR_UNSET = object()
+
 
 def _start_live_match(home: Team, away: Team, seed: Optional[int], initial_condition: Optional[Dict[int, float]] = None,
                        decide_winner: bool = False, weather: str = "dry",
                        tactics: Optional[Dict[str, Dict[str, str]]] = None,
                        decision_teams: Optional[list] = None,
                        favored_players: Optional[Dict[str, str]] = None,
-                       auto_advance_to_first_checkpoint: bool = True) -> str:
+                       auto_advance_to_first_checkpoint: bool = True,
+                       home_advantage: bool = False, cheer_for=_CHEER_FOR_UNSET) -> str:
     """Starts a pausable match (engine advanced to its first checkpoint) and
     registers it in `_LIVE_MATCHES`, returning its session id. Shared by the
     single-friendly `/api/match/live/start` endpoint and the interactive
@@ -206,13 +213,28 @@ def _start_live_match(home: Team, away: Team, seed: Optional[int], initial_condi
     flow, which passes the REAL historical weather for that match's real
     venue+date (see `data/sources/historical_weather.py` and
     `api_classic_matches_start` below) - the first real caller of this
-    param anywhere in the app (see `MATCH_ENGINE_MODEL.md` item 9)."""
+    param anywhere in the app (see `MATCH_ENGINE_MODEL.md` item 9).
+
+    `cheer_for`: decouples "who gets the crowd-cheer sfx" from `home_advantage`
+    (which only ever boosts `self.home`'s own in-match stats - see
+    `MatchEngine.__init__`'s docstring for why). Needed for a World Cup
+    fixture: the host nation should ALWAYS be the only side that cheers,
+    regardless of which slot (home/away) THIS particular fixture happens to
+    put them in - something a single home/away-relative boolean can't
+    express. Left at the `_CHEER_FOR_UNSET` sentinel (default) for every
+    ordinary caller, which falls back to the engine's own
+    `result.home_advantage_for` (see `_live_match_state_json`) - exactly the
+    pre-existing behavior. Pass an explicit team name (or `None`, to force a
+    neutral venue) to override that for this one match."""
     global _next_live_match_id
     engine = MatchEngine(
         home, away, seed=seed, initial_condition=initial_condition,
         decide_winner=decide_winner, weather=weather, tactics=tactics,
         decision_teams=decision_teams, favored_players=favored_players,
+        home_advantage=home_advantage,
     )
+    if cheer_for is not _CHEER_FOR_UNSET:
+        engine._cheer_for_override = cheer_for
     engine.start()
     # Pre-match screen (manager controls pass follow-up): a manager should
     # get to set tactics BEFORE a single minute is simulated, not only once
@@ -266,12 +288,26 @@ def api_match_live_start():
     # kickoff instead of jumping straight to the first checkpoint - see
     # `_start_live_match`'s own docstring/comment above.
     pre_match = bool(body.get("pre_match", False))
+    # `home_advantage` (optional, default False - every caller except
+    # Classic Matches leaves this unset): the Classic Matches flow passes
+    # True when its own `cheer_for` (below) names the team in the HOME
+    # slot - real stat boost, scoped to `self.home` same as everywhere
+    # else. `cheer_for` (optional, default: no override - falls back to
+    # whatever `home_advantage` implies): the real team NAME that should
+    # get the crowd-cheer sfx, regardless of home/away slot - needed for a
+    # Classic Match whose real World Cup host happens to be in the AWAY
+    # slot of this specific catalog entry (see `_classic_match_cheer_for`/
+    # `_start_live_match`'s own docstring). `None`/absent for a plain
+    # Friendly/Draft match (no real fixture at all).
+    home_advantage = bool(body.get("home_advantage", False))
+    cheer_for = body.get("cheer_for", _CHEER_FOR_UNSET)
 
     try:
         session_id = _start_live_match(
             home, away, seed, decide_winner=decide_winner, weather=weather, tactics=tactics,
             decision_teams=decision_teams, favored_players=favored_players,
-            auto_advance_to_first_checkpoint=not pre_match,
+            auto_advance_to_first_checkpoint=not pre_match, home_advantage=home_advantage,
+            cheer_for=cheer_for,
         )
     except ValueError as e:
         return jsonify({"error": str(e)}), 400

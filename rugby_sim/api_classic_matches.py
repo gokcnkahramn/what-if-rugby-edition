@@ -16,6 +16,7 @@ from .data.classic_matches import get_classic_match, group_by_tournament, resolv
 from .data.sources.auto_draft import auto_draft_team
 from .data.sources.historical_weather import classify_weather, fetch_historical_weather
 from .data.sources.venues import VENUES
+from .tournament.world_cup_2027 import HOST_NATION
 from .webapp_json import _match_json
 from .webapp_state import _player_json, _register, _register_team
 
@@ -67,6 +68,24 @@ def _classic_match_weather(match) -> dict:
     }
 
 
+def _classic_match_cheer_for(match):
+    """Which team name's score should trigger the crowd-cheer sfx for this
+    classic match - `None` means a genuinely neutral venue (both sides may
+    cheer). A real Six Nations/Rugby Championship round always has a real
+    home side (`match.home_name`). A Rugby World Cup match is neutral
+    UNLESS that edition's real host nation (`HOST_NATION` - well-known
+    rugby history, not a guess, same dict `run_historical_world_cup`
+    already uses) is one of the two actual finalists here - the host
+    cheers for itself regardless of which of the two catalog slots
+    (`home_name`/`away_name`) it happens to be listed in."""
+    if match.tournament == "rwc":
+        host = HOST_NATION.get(match.year)
+        return host if host in (match.home_name, match.away_name) else None
+    if match.tournament in ("six_nations", "rugby_championship"):
+        return match.home_name
+    return None
+
+
 def _classic_match_json(match, progress: dict) -> dict:
     entry = progress["completed"].get(match.id)
     return {
@@ -77,6 +96,7 @@ def _classic_match_json(match, progress: dict) -> dict:
         "blurb": match.blurb, "real_score": match.real_score,
         "focus_team": match.focus_team,
         "must_have_winner": match.must_have_winner,
+        "cheer_for": _classic_match_cheer_for(match),
         "base_objectives": [o.description for o in match.objectives if o.tier == "base"],
         "bonus_objectives": [o.description for o in match.objectives if o.tier == "bonus"],
         "best_stars": entry["stars"] if entry else 0,

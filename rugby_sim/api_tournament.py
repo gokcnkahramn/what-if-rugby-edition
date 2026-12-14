@@ -284,11 +284,39 @@ def _run_tournament_session(session: TournamentSession, kind: str, body: dict,
 
     holder: dict = {}
 
-    def pause_hook(home_name, away_name, home_team, away_team, seed, initial_condition=None, decide_winner=False):
+    def pause_hook(home_name, away_name, home_team, away_team, seed, initial_condition=None, decide_winner=False,
+                   home_advantage_for=None):
         live_session_id = _start_live_match(
             home_team, away_team, seed, initial_condition, decide_winner=decide_winner,
             tactics=tactics, decision_teams=[my_team] if my_team else None,
             favored_players=favored_players,
+            # Real fixture home advantage (e.g. a genuine Six Nations home
+            # game) was previously dropped entirely for any human-played,
+            # pausable fixture - `_play`'s own auto-simmed branch below has
+            # always had it, only this interactive path didn't. Without it,
+            # `result.home_advantage_for` stayed `None` for every such
+            # match, which the frontend's `shouldPlayCheer` reads as
+            # "neutral venue" - so the away side's scores wrongly played
+            # the crowd-cheer sfx too (user-reported: a Six Nations away
+            # team's try shouldn't cheer at all, only the true home side's).
+            # Known remaining gap: when the advantaged side sits in the
+            # AWAY slot of this specific fixture (e.g. a World Cup host
+            # drawn away in a pool match - see `Tournament._play`'s own
+            # swap branch for the auto-simmed case), this live engine has
+            # no way to give IT the real in-match STAT advantage without
+            # reassigning which Team object is "home" mid-session, which
+            # would desync `session.home_name`/`away_name` from the live
+            # engine's own labels - left without the stat boost in that
+            # case (no regression from before this fix, just not yet
+            # handling that rarer case either).
+            home_advantage=(home_advantage_for == home_name),
+            # The CHEER sfx, unlike the stat boost above, isn't scoped to
+            # "self.home" at all (see `_start_live_match`'s `cheer_for`
+            # docstring) - so it can (and should) always correctly follow
+            # `home_advantage_for` regardless of which slot the advantaged
+            # side is in. A World Cup host playing THIS fixture away still
+            # only cheers for itself, never the true away/visiting side.
+            cheer_for=home_advantage_for,
             # Every tournament/season fixture gets the same real kickoff
             # (minute 0, no auto-advance) a Friendly/Draft pre-match live
             # match now does - see `_start_live_match`'s own comment. The
