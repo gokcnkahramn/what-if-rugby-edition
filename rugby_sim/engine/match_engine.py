@@ -1107,6 +1107,16 @@ class MatchEngine:
     def bench_for(self, team: Team) -> List[Player]:
         return list(self._bench.get(team.name, []))
 
+    def subs_used(self, team: Team) -> int:
+        """How many of `team`'s `MAX_SUBSTITUTIONS` real replacements
+        (manual or automatic - both share the same counter, see
+        `apply_substitution`) have already been used this match - for
+        showing a real "X/8 used" count in the UI, and for the manual
+        substitution endpoint to report WHY a substitution was refused
+        (cap reached vs. that specific player genuinely isn't on the
+        bench) instead of one ambiguous combined error."""
+        return self._subs_used[team.name]
+
     def is_finished(self) -> bool:
         if not self._started:
             return False

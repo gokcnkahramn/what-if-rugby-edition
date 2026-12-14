@@ -238,6 +238,29 @@ select, input[type=text], input[type=number] {
   .pitch-svg { max-height: 50vh; }
 }
 .pitch-field { fill: #1d3a26; }
+
+/* Live-match team management's drag-and-drop pitch view
+   (`liveTeamPitchHtml`) - the pitch itself stays a plain `.pitch-svg`, with
+   a same-size absolutely-positioned HTML overlay on top for the 15
+   draggable position markers (plain HTML, not SVG internals, drags far
+   more reliably). The overlay matches the SVG's own `aspect-ratio: 3/2` /
+   `viewBox="0 0 150 100"` exactly, so each marker's `left`/`top` percentage
+   (x/150, y/100) lines up with no distortion to correct for. */
+.live-team-pitch { position: relative; width: 100%; aspect-ratio: 3 / 2; margin: 10px auto; }
+.live-team-pitch .pitch-svg { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; margin: 0; }
+.live-pitch-overlay { position: absolute; inset: 0; }
+.live-pitch-marker {
+  position: absolute; transform: translate(-50%, -50%);
+  background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
+  padding: 2px 5px; font-size: 11px; line-height: 1.25; text-align: center;
+  min-width: 64px; max-width: 92px; cursor: grab; user-select: none;
+}
+.live-pitch-marker-pos { font-weight: 600; font-size: 10px; }
+.live-bench-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.live-bench-chip {
+  border: 1px dashed var(--border); border-radius: 6px; padding: 4px 8px;
+  font-size: 12px; cursor: grab; user-select: none;
+}
 /* A real pitch has a visibly distinct in-goal area beyond each try line,
    before the dead-ball line - a slightly different shade reads as a real
    "endzone" at a glance, matching a real aerial pitch photo, instead of the
@@ -296,6 +319,12 @@ select, input[type=text], input[type=number] {
 
 table.stats { border-collapse: collapse; margin-top: 12px; width: 100%; }
 table.stats th, table.stats td { border: 1px solid var(--border); padding: 6px 8px; font-size: 0.82rem; text-align: left; }
+/* The live lineup table's "Substitute.../Swap positions..." column, now
+   shown at full table width (one side at a time - see the Home/Away tab
+   in `renderLiveMatchState`'s team-management panel) rather than squeezed
+   into half the screen, which used to wrap both buttons over each other
+   and the stats columns next to them. */
+.live-lineup-actions { display: flex; gap: 6px; flex-wrap: wrap; white-space: nowrap; }
 
 .muted { color: var(--muted); font-size: 0.8rem; }
 

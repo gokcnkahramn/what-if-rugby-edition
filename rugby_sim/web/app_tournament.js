@@ -1289,9 +1289,22 @@ function wireCollapsibles(box) {
 // without clashing. No tab is shown until one is clicked - same "closed
 // by default" convention the collapsibles it replaces already used, so
 // nothing bulky appears unasked for.
+// Which tab was last opened in each group, surviving a full re-render of
+// the SAME group (same `groupId` reused, e.g. a live match's own
+// "Team management" tab rebuilding itself after a drag-and-drop lineup
+// change or an "Apply tactics" click) - without this, every full
+// `box.innerHTML` rebuild threw the tab group back to its "closed by
+// default" starting state, which looked like being bounced back to the
+// main match screen mid-edit (user-reported: dragging a substitution
+// closed the whole Team management panel and dropped them back on Live
+// stats). A brand-new `groupId` this map has never seen still opens
+// closed, same as before - this only remembers a group's OWN prior choice.
+let activeTabByGroup = {};
+
 function tabGroupHtml(groupId, tabs) {
-  const buttons = tabs.map((t, i) => `<button class="tab-btn" data-tabgroup="${groupId}" data-tab="${t.id}">${t.label}</button>`).join("");
-  const bodies = tabs.map(t => `<div class="tab-body hidden" data-tabgroup="${groupId}" data-tab-body="${t.id}">${t.bodyHtml}</div>`).join("");
+  const activeId = activeTabByGroup[groupId];
+  const buttons = tabs.map(t => `<button class="tab-btn${t.id === activeId ? " active" : ""}" data-tabgroup="${groupId}" data-tab="${t.id}">${t.label}</button>`).join("");
+  const bodies = tabs.map(t => `<div class="tab-body${t.id === activeId ? "" : " hidden"}" data-tabgroup="${groupId}" data-tab-body="${t.id}">${t.bodyHtml}</div>`).join("");
   return `<div class="tab-row">${buttons}</div><div class="tab-content">${bodies}</div>`;
 }
 
@@ -1309,6 +1322,9 @@ function wireTabGroups(container) {
         if (!alreadyActive) {
           btn.classList.add("active");
           bodies.forEach(b => { if (b.dataset.tabBody === btn.dataset.tab) b.classList.remove("hidden"); });
+          activeTabByGroup[groupId] = btn.dataset.tab;
+        } else {
+          delete activeTabByGroup[groupId];
         }
       };
     });

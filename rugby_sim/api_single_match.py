@@ -20,7 +20,7 @@ from flask import Blueprint, jsonify, request
 from .data.dream_team import DREAM_TEAM_DEFAULT_NAME, available_dream_team_years, get_dream_team_pool
 from .data.legends import get_all_legends
 from .engine import MatchEngine
-from .engine.match_engine import PENALTY_CHOICES
+from .engine.match_engine import MAX_SUBSTITUTIONS, PENALTY_CHOICES
 from .models import Player, Position, Team
 from .tournament.monte_carlo import (
     DEFAULT_MONTE_CARLO_RUNS, MAX_MONTE_CARLO_RUNS, aggregate_monte_carlo, run_monte_carlo_matches,
@@ -441,9 +441,21 @@ def api_match_live_substitute(session_id: str):
     if bench_player is None:
         return jsonify({"error": "unknown bench_player_id"}), 400
 
+    # Precise failure reason, checked in the same order `apply_substitution`
+    # itself checks them - the old combined "(not on the bench, or 8-sub cap
+    # reached)" message left the user unable to tell which actually
+    # happened (user-reported confusion hitting this on their very first
+    # substitution attempt of a match, which turned out to be the cap - a
+    # real, already-used-up condition-based auto-substitution earlier in
+    # the match, not a bug).
+    if engine.subs_used(team) >= MAX_SUBSTITUTIONS:
+        return jsonify({"error": f"{team.name} has already used all {MAX_SUBSTITUTIONS} substitutions this match"}), 400
+    if bench_player not in engine.bench_for(team):
+        return jsonify({"error": f"{bench_player.name} is not currently on {team.name}'s bench"}), 400
+
     ok = engine.apply_substitution(team, position, bench_player=bench_player)
     if not ok:
-        return jsonify({"error": "could not make that substitution (not on the bench, or 8-sub cap reached)"}), 400
+        return jsonify({"error": "could not make that substitution"}), 400
     return jsonify(_live_match_state_json(session_id, engine))
 
 

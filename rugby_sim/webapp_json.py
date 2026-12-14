@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import List, Optional, Set
 
-from .engine.match_engine import MatchResult, team_tactical_identity, team_defensive_identity
+from .engine.match_engine import MAX_SUBSTITUTIONS, MatchResult, team_tactical_identity, team_defensive_identity
 from .tournament import Standings, TournamentReport
 from .webapp_state import _PLAYER_BY_ID, _player_json, _register_match
 
@@ -496,12 +496,15 @@ def _live_match_state_json(session_id: str, engine) -> dict:
             "name": engine.home.name, "short_code": engine.home.short_code,
             "lineup": _lineup_json(engine, engine.home),
             "bench": _bench_json(engine, engine.home),
+            "subs_used": engine.subs_used(engine.home),
         },
         "away": {
             "name": engine.away.name, "short_code": engine.away.short_code,
             "lineup": _lineup_json(engine, engine.away),
             "bench": _bench_json(engine, engine.away),
+            "subs_used": engine.subs_used(engine.away),
         },
+        "max_substitutions": MAX_SUBSTITUTIONS,
         "active_cards": {
             "home": _active_card_types(result, engine.minute, engine.home.name),
             "away": _active_card_types(result, engine.minute, engine.away.name),
