@@ -134,25 +134,18 @@ function liveTeamPitchHtml(side, state, subsAllowed, idPrefix) {
     ${pendingLine}`;
 }
 
+// The old per-row table (Position/Player/Fit/Condition/Live rating +
+// Substitute.../Swap positions... buttons) is gone - once the pitch view
+// above (`liveTeamPitchHtml`) shows the same 15 players with the same
+// drag-and-drop substitute/swap actions AND the bench already lists
+// position+fit+condition in its chips, the table underneath was just the
+// same information twice (user: "altta hala eski şey gözüküyor, bunun
+// sanki olmaması lazım"). Only the real, still-useful "X/8 used" count -
+// which the pitch view doesn't show - survives here.
 function liveLineupTable(side, lineup, bench, allowSubs, subsUsed, maxSubs) {
-  const rows = lineup.map(p => `
-    <tr><td>${p.position}</td><td>${p.name}</td><td>${p.natural_fit.toFixed(1)}</td><td>${p.condition.toFixed(0)}</td><td>${p.live_rating.toFixed(1)}</td>
-    <td class="live-lineup-actions">${allowSubs ? `<button class="live-sub-btn" data-side="${side}" data-pos="${p.position}">Substitute...</button>
-      <button class="live-swap-btn" data-side="${side}" data-pos="${p.position}">Swap positions...</button>` : ""}</td></tr>
-  `).join("");
-  const sortedBench = sortPlayersByRating(bench, liveBenchSortDir, "natural_fit");
-  const benchText = sortedBench.map(p => `${p.name} (fit ${p.natural_fit.toFixed(1)}, condition ${p.condition.toFixed(0)})`).join(", ") || "(none left)";
-  // Real, visible "X/8 used" count (new) - without it, hitting the real
-  // 8-substitution cap just looked like an unexplained error (user-reported
-  // confusion on their very first substitution attempt of a match that, it
-  // turned out, had already used the cap via earlier condition-based auto-
-  // substitutions) - now it's a fact on screen before you even try.
-  const subsLine = allowSubs
+  return allowSubs
     ? `<p class="muted">Substitutions used: ${subsUsed} / ${maxSubs}${subsUsed >= maxSubs ? " - cap reached, no more substitutions allowed" : ""}</p>`
     : "";
-  return `<table class="stats live-lineup-table"><tr><th>Position</th><th>Player</th><th>Fit</th><th>Condition</th><th>Live rating</th><th></th></tr>${rows}</table>
-    ${subsLine}
-    <p class="muted">Bench (by natural-position rating): ${benchText}</p>`;
 }
 
 // A TV-broadcast-style scoreboard (crest + short code either side of the
@@ -598,15 +591,7 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
       </div>` : aiControlledPanelHtml(name)}
     ${liveTeamPitchHtml(side, state, subsAllowed, `${playbackId}-${side}`)}
     ${liveLineupTable(side, lineup, bench, subsAllowed, subsUsed, maxSubs)}`;
-  // `live-bench-sort`/`live-sub-picker` are shared, single elements (ONE
-  // `liveBenchSortDir` applies to whichever side's bench is currently
-  // shown) - they sit ABOVE the Home/Away tabs, not duplicated inside each
-  // tab body (which would mean two elements sharing the same id, and
-  // whichever tab isn't active would hide a picker opened against the
-  // other tab's table).
   const teamManagementHtml = `
-    <div class="row">${sortToggleHtml("live-bench-sort")}</div>
-    <div id="live-sub-picker"></div>
     ${tabGroupHtml(`${playbackId}-team-mgmt`, [
       {
         id: "home", label: `${state.home.name} (Home)`,
@@ -722,15 +707,6 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
     };
   });
 
-  wireSortToggle("live-bench-sort", () => liveBenchSortDir, (d) => { liveBenchSortDir = d; },
-    () => renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey));
-
-  box.querySelectorAll(".live-sub-btn").forEach(btn => {
-    btn.onclick = () => renderLiveSubPicker(state, btn.dataset.side, btn.dataset.pos, boxId, onFinished, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
-  });
-  box.querySelectorAll(".live-swap-btn").forEach(btn => {
-    btn.onclick = () => handleSwapClick(state, btn.dataset.side, btn.dataset.pos, boxId, onFinished, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
-  });
   const rerenderThis = () => renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
   wireLiveTeamPitchDnD(box, state, rerenderThis);
   box.querySelectorAll(".live-save-team-btn").forEach(btn => {
@@ -923,101 +899,6 @@ async function saveLivePendingTeam(state, side, boxId, onFinished, allowSubsFor,
     showError(status, "Could not save all changes: " + e.message);
     renderLiveMatchState(current, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
   }
-}
-
-// Like draft mode's depth chart / `/api/rank`, the bench picker shows each
-// candidate's OWN natural position plus their fit rating AT THE SPECIFIC
-// POSITION being substituted into (never the same number) - computed
-// server-side via `/api/rank` (`Player.rating_at`), not duplicated in JS.
-async function renderLiveSubPicker(state, side, position, boxId, onFinished, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey) {
-  const picker = document.getElementById("live-sub-picker");
-  const bench = state[side].bench;
-  if (!bench.length) {
-    picker.innerHTML = `<p class="muted">No bench players left for ${state[side].name}.</p>`;
-    return;
-  }
-  picker.innerHTML = `<p class="muted">Loading fit ratings...</p>`;
-  let ranked;
-  try {
-    ranked = await api("/api/rank", {
-      method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({player_ids: bench.map(p => p.id), position}),
-    });
-  } catch (e) {
-    picker.innerHTML = `<p class="muted">Could not load fit ratings: ${e.message}</p>`;
-    return;
-  }
-  const sorted = liveBenchSortDir === "desc"
-    ? [...ranked].sort((a, b) => b.fit - a.fit)
-    : [...ranked].sort((a, b) => a.fit - b.fit);
-  // `/api/rank` only returns fit (it's a pure position-fit lookup, reused
-  // from draft mode) - condition is live in-match stamina the bench list
-  // already carries (`_bench_json`), so it's merged in here by id rather
-  // than duplicated into `/api/rank` itself.
-  const conditionById = new Map(bench.map(p => [p.id, p.condition]));
-  // A proper one-row-per-candidate table (new), not a wrapped row of
-  // long-text pill buttons - at realistic widths those wrapped onto
-  // several messy lines and ran together, exactly the user's own
-  // screenshot ("taşmış, oyuncu seçimi yapamıyoruz" - hard to even tell
-  // where one candidate's button ended and the next began).
-  const rows = sorted.map(p => `
-    <tr><td>${p.name}</td><td>${p.natural_position}</td><td>${p.fit.toFixed(1)}</td><td>${(conditionById.get(p.id) ?? 100).toFixed(0)}</td>
-    <td><button class="live-sub-pick" data-id="${p.id}">Bring on</button></td></tr>`).join("");
-  picker.innerHTML = `
-    <div class="row">
-      <span class="muted">Bring on for ${state[side].name} at ${position}:</span>
-      ${sortToggleHtml("live-sub-picker-sort")}
-    </div>
-    <table class="stats"><tr><th>Name</th><th>Natural position</th><th>Fit at ${position}</th><th>Condition</th><th></th></tr>${rows}</table>`;
-  wireSortToggle("live-sub-picker-sort", () => liveBenchSortDir, (d) => { liveBenchSortDir = d; },
-    () => renderLiveSubPicker(state, side, position, boxId, onFinished, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey));
-  picker.querySelectorAll(".live-sub-pick").forEach(btn => {
-    btn.onclick = async () => {
-      try {
-        const next = await api(`/api/match/live/${state.session_id}/substitute`, {
-          method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({team: side, position, bench_player_id: parseInt(btn.dataset.id, 10)}),
-        });
-        renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
-      } catch (e) {
-        alert("Could not make that substitution: " + e.message);
-      }
-    };
-  });
-}
-
-// First click on a "Swap positions..." button remembers that on-field
-// player; a second click (same side, different position) performs the
-// actual swap via `/api/match/live/<id>/swap`. Clicking the SAME position
-// again cancels the pending swap, and picking a position on the OTHER side
-// restarts the pending swap on that side instead (a swap is always within
-// one team, same as the real rugby mechanic this models).
-function handleSwapClick(state, side, position, boxId, onFinished, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey) {
-  const picker = document.getElementById("live-sub-picker");
-  if (!pendingSwap || pendingSwap.side !== side) {
-    pendingSwap = {side, position};
-    picker.innerHTML = `<p class="muted">Swap ${position} with which other on-field position for ${state[side].name}? Click "Swap positions..." on the other player.</p>`;
-    return;
-  }
-  if (pendingSwap.position === position) {
-    pendingSwap = null;
-    picker.innerHTML = "";
-    return;
-  }
-  const positionA = pendingSwap.position;
-  const positionB = position;
-  pendingSwap = null;
-  (async () => {
-    try {
-      const next = await api(`/api/match/live/${state.session_id}/swap`, {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({team: side, position_a: positionA, position_b: positionB}),
-      });
-      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
-    } catch (e) {
-      alert("Could not make that swap: " + e.message);
-    }
-  })();
 }
 
 // A self-contained HTML file (inlined CSS, no external requests) of
