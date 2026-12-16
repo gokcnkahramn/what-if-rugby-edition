@@ -738,6 +738,22 @@ class PlayerMatchStats:
         return self.tries * 5 + self.conversions * 2 + self.penalty_goals * 3 + self.drop_goals * 3
 
     @property
+    def rating10(self) -> float:
+        """A FIFA/Sofascore-style live match rating (1-10, one decimal once
+        rounded for display) built ENTIRELY from `performance_score` above -
+        i.e. entirely from what this player has actually done (or failed to
+        do) in THIS match so far. Deliberately never touches the player's
+        underlying ability/`rating_at(position)` - a bench-quality player
+        having a great match-day shift rates exactly as high as a star
+        having the same shift, and a star having a quiet/error-strewn game
+        rates exactly as low as anyone else would. 6.0 is the neutral
+        baseline (an anonymous, uneventful game so far - nothing good or
+        bad has happened for this player yet), moved up or down purely by
+        real recorded contributions (tries, carries, tackles, turnovers,
+        missed tackles, ...)."""
+        return max(0.0, min(10.0, 6.0 + self.performance_score * 0.12))
+
+    @property
     def pom_score(self) -> float:
         """Heuristic Player-of-the-Match score - points scored, weighted
         heavily in favour of tries over the boot (routine kicking shouldn't
@@ -1044,6 +1060,14 @@ class MatchEngine:
         started, or this match predates stamina tracking for them)."""
         return self._stamina.get(id(player), 100.0)
 
+    def form_level_for(self, player: Player) -> int:
+        """This player's rolled per-match form level (see `PLAYER_FORM_LEVELS`
+        above: -2..2, bell-weighted, 0 = an ordinary day) - the same number
+        `_form_adjusted` already folds into every rating this engine uses,
+        exposed publicly so the UI can show it directly (a FIFA-style "how
+        is this player trending today" up/down arrow), not re-derive it."""
+        return self._form_level(player)
+
     def _stamina_factor(self, player: Player) -> float:
         condition = self.condition_for(player)
         span = STAMINA_MAX_FACTOR - STAMINA_MIN_FACTOR
@@ -1068,6 +1092,17 @@ class MatchEngine:
         personally worse" - folding it in here would misattribute a
         teammate's absence onto this player's own individual number."""
         return self._form_adjusted(player, player.rating_at(position)) * self._stamina_factor(player)
+
+    def match_rating_for(self, team: Team, player: Player) -> float:
+        """This player's FIFA/Sofascore-style LIVE MATCH rating (1-10, see
+        `PlayerMatchStats.rating10`) - deliberately built ENTIRELY from what
+        they've actually done (or failed to do) in THIS match so far, never
+        from their underlying ability/`live_rating_for`. 6.0 (the same
+        neutral baseline `rating10` itself starts from) if they haven't
+        recorded a single stat yet - no notable moment either way so far,
+        not "unrated"."""
+        ps = self._player_stats.get((team.name, id(player)))
+        return ps.rating10 if ps is not None else 6.0
 
     def _matchup_pressure_factor(self, team: Team, opponent: Team) -> float:
         """Team-level decay multiplier from how much defensive pressure
@@ -1287,17 +1322,35 @@ class MatchEngine:
             # its own (`not tied` -> True) - no stage change needed here.
             return
 
-    def advance_to(self, minute: int) -> MatchResult:
+    def advance_to(self, minute: int, stop_on_incident_for: Optional[set] = None) -> MatchResult:
         """Plays drives until at least `minute` has elapsed, or the match
         is already over - the building block for a pausable match: reach
         a checkpoint, optionally call `apply_substitution` (or make an
         injury/tactical change happen naturally), then call this again for
         the next checkpoint. `run()` is the backward-compatible one-shot
-        version of this same machinery."""
+        version of this same machinery.
+
+        `stop_on_incident_for` (optional): a set of team names - if given,
+        advancing stops the MOMENT a red card or injury happens to one of
+        those teams' players, even before `minute` is reached. Checked
+        after each individual drive - the engine's own natural resolution
+        granularity (1-4 real minutes), not some new, coarser polling
+        interval invented just for this - so a human-controlled side's red
+        card/injury interrupts play right away instead of silently playing
+        on until the next fixed checkpoint."""
         if not self._started:
             self.start()
         while self._minute < minute and not self.is_finished() and self._pending_penalty is None:
+            injuries_before = len(self.result.injury_details) if self.result else 0
+            cards_before = len(self.result.card_details) if self.result else 0
             self._advance_one_drive()
+            if stop_on_incident_for and self.result is not None:
+                new_injuries = self.result.injury_details[injuries_before:]
+                new_cards = self.result.card_details[cards_before:]
+                if any(d["team"] in stop_on_incident_for for d in new_injuries):
+                    break
+                if any(d["team"] in stop_on_incident_for and d["card_type"] == "red" for d in new_cards):
+                    break
         return self.result
 
     def run_interactive(self, checkpoint_minutes: List[int], on_checkpoint) -> MatchResult:
@@ -1315,14 +1368,31 @@ class MatchEngine:
             on_checkpoint(self, self._minute)
         return self.finish()
 
-    def finish(self) -> MatchResult:
+    def finish(self, stop_on_incident_for: Optional[set] = None) -> MatchResult:
         """Plays out any remaining time and finalizes the `MatchResult`
         (territory %, player stats, Player of the Match). Safe to call
-        more than once - finalizing only happens the first time."""
+        more than once - finalizing only happens the first time.
+
+        `stop_on_incident_for` (optional): same as `advance_to` - stops
+        (WITHOUT finalizing, same as a pending-penalty pause) the moment a
+        red card/injury hits one of these teams, even mid-match. The only
+        caller using this is the live web UI's final checkpoint-to-end
+        stretch, so a human side's late red card/injury still interrupts
+        play instead of silently finishing the match out from under them."""
         if not self._started:
             self.start()
         while not self.is_finished() and self._pending_penalty is None:
+            injuries_before = len(self.result.injury_details) if self.result else 0
+            cards_before = len(self.result.card_details) if self.result else 0
             self._advance_one_drive()
+            if stop_on_incident_for and self.result is not None and not self.is_finished():
+                new_injuries = self.result.injury_details[injuries_before:]
+                new_cards = self.result.card_details[cards_before:]
+                incident = any(d["team"] in stop_on_incident_for for d in new_injuries) or any(
+                    d["team"] in stop_on_incident_for and d["card_type"] == "red" for d in new_cards
+                )
+                if incident:
+                    return self.result
 
         if self._pending_penalty is not None:
             # A decision-team penalty is awaiting the manager's choice -
@@ -1391,16 +1461,25 @@ class MatchEngine:
         best = max(self._player_stats.values(), key=lambda ps: ps.pom_score)
         return best.player if best.pom_score > 0 else None
 
-    def apply_substitution(self, team: Team, position: Position, bench_player: Optional[Player] = None) -> bool:
+    def apply_substitution(self, team: Team, position: Position, bench_player: Optional[Player] = None,
+                            count_as_substitution: bool = True) -> bool:
         """Manually bring a bench player on at `position` - the interactive
         "pause the match, make a substitution" control. `bench_player`
         picks exactly who comes on (must actually be on this team's bench
         right now); omit it to fall back to the best-fitting bench player
         for that slot, same as the old auto-only behavior. Returns False if
         the team has no bench player left, has used all 8 replacements, or
-        `bench_player` isn't actually on the bench."""
+        `bench_player` isn't actually on the bench.
+
+        `count_as_substitution` (default True): set False for a genuine
+        PRE-MATCH lineup edit (kickoff hasn't happened yet - see the web
+        UI's pre-match team-management screen) - the mechanics are
+        identical (swap one bench player in for one starter), but it's real
+        team SELECTION, not a real in-match replacement, so it shouldn't
+        cost one of the real 8-per-match substitutions, or be capped by
+        that same limit."""
         bench = self._bench.get(team.name)
-        if not bench or self._subs_used[team.name] >= MAX_SUBSTITUTIONS:
+        if not bench or (count_as_substitution and self._subs_used[team.name] >= MAX_SUBSTITUTIONS):
             return False
         if bench_player is not None:
             if bench_player not in bench:
@@ -1410,10 +1489,14 @@ class MatchEngine:
             replacement = max(bench, key=lambda p: p.rating_at(position))
         outgoing = self._active[team.name].get(position)
         bench.remove(replacement)
-        self._subs_used[team.name] += 1
+        if count_as_substitution:
+            self._subs_used[team.name] += 1
         self._active[team.name][position] = SquadSlot(position=position, player=replacement)
         self._stamina[id(replacement)] = self._initial_condition.get(id(replacement), 100.0)
-        if self.result is not None:
+        # A pre-match lineup edit isn't a real in-match event (no commentary
+        # feed exists yet at minute 0) - only log/count it as a
+        # "substitution" when it actually is one.
+        if count_as_substitution and self.result is not None:
             self.result.stats[team.name].substitutions += 1
             self.result.events.append(self._event(
                 self._minute, team,

@@ -31,12 +31,13 @@ let pendingSwap = null;
 // the engine's own live in-match stamina (0-100, see
 // `MatchEngine.condition_for`) and ticks down as the match goes on. Both are
 // shown side by side here so it's clear which is which.
-// `live_rating` (new) is a third, distinct number: the player's own static
-// `natural_fit` run through the engine's real current fatigue/form state
-// (see `MatchEngine.live_rating_for`) - "how are they actually playing right
-// now", not their condition % and not their season-long baseline. Bench
-// players don't get one (see `_bench_json`'s docstring in webapp.py), so the
-// bench text below stays fit/condition only.
+// `live_rating` is a third, distinct number: a FIFA/Sofascore-style
+// PERFORMANCE rating built entirely from what this player has actually done
+// in the match so far (tries, carries, tackles, turnovers, ... - see
+// `MatchEngine.match_rating_for`/`PlayerMatchStats.rating10`) - deliberately
+// NEVER their underlying ability/fit. Bench players don't get one (see
+// `_bench_json`'s docstring in webapp.py), so the bench text below stays
+// fit/condition only.
 // Staged ("pending") lineup changes made by dragging on the pitch view
 // below (or, once wired, the old Substitute.../Swap positions... buttons) -
 // nothing here ever calls the API. A "Save team" button later replays the
@@ -100,32 +101,120 @@ function previewLineupFor(state, side) {
 // existing click-based Substitute.../Swap positions... buttons (rendered
 // separately by `liveLineupTable` right below this) are kept as a fallback,
 // per the user's "en kolay o şekilde olur".
+// Condition thresholds purely for the pitch marker's own color - no new
+// numbers, just flagging the SAME `condition` value the lineup/bench
+// already show once it's low enough to be worth a glance before deciding
+// whether to substitute that player.
+function conditionWarningClass(cond) {
+  if (cond === undefined) return "";
+  if (cond < 40) return " cond-critical";
+  if (cond < 60) return " cond-low";
+  return "";
+}
+
+// FIFA-style live match-performance rating: the SAME `live_rating` the
+// engine already computes - built ENTIRELY from what this player has
+// actually done in the match so far (tries, carries, tackles, turnovers,
+// ... - see `MatchEngine.match_rating_for`/`PlayerMatchStats.rating10`),
+// NEVER from their underlying ability/fit (user: "yeteneğinin hiçbir önemi
+// olmaması lazım, tamamen maçta yapabildiği şeylere bağlı") - just re-scaled
+// from its native 1-100 wire value to the familiar 1-10/one-decimal shown
+// here, not a new, separately invented number. `natural_fit`/`condition`
+// stay 1-100 everywhere, unchanged - only this one derived in-match
+// performance score gets the 1-10 treatment and Sofascore-style coloring.
+function matchRating10(liveRating) {
+  return Math.max(0, Math.min(10, liveRating / 10));
+}
+function sofascoreRatingColor(r) {
+  if (r >= 9.0) return "#1a5fb4"; // 9-10: dark blue - an exceptional performance
+  if (r >= 8.0) return "#5bb8f5"; // 8-9: light blue - a very good performance
+  if (r >= 7.0) return "#8bc34a";
+  if (r >= 6.0) return "#e0a030";
+  return "#e0503a";
+}
+function ratingBadgeHtml(liveRating) {
+  if (liveRating === undefined || liveRating === null) return `<div class="live-pitch-marker-rating" style="background:${"var(--border)"}">-</div>`;
+  const r = matchRating10(liveRating);
+  return `<div class="live-pitch-marker-rating" style="background:${sofascoreRatingColor(r)}">${r.toFixed(1)}</div>`;
+}
+
+// FIFA-style "player form" arrow - the per-match form level the engine
+// rolls once per player at kickoff (`PLAYER_FORM_LEVELS = (-2,-1,0,1,2)`,
+// a bell curve, see `MatchEngine.form_level_for`/`_form_adjusted`) is
+// already folded into every rating this engine computes - this just shows
+// that SAME rolled number directly as an up/down arrow, instead of leaving
+// it invisible inside the live rating. 0 shows no arrow at all (an
+// ordinary day isn't a notable trend either way).
+function formArrowHtml(formLevel) {
+  if (formLevel === undefined || formLevel === null || formLevel === 0) return "";
+  const up = formLevel > 0;
+  const double = Math.abs(formLevel) >= 2;
+  const cls = up ? "form-up" : "form-down";
+  const arrow = up ? "▲" : "▼";
+  return `<div class="live-pitch-marker-form ${cls}">${double ? arrow + arrow : arrow}</div>`;
+}
+
 function liveTeamPitchHtml(side, state, subsAllowed, idPrefix) {
   const {lineup, bench} = previewLineupFor(state, side);
   const pending = pendingActionsFor(state, side);
+  const serverIdByPosition = new Map(state[side].lineup.map(p => [p.position, p.id]));
+  const cardByName = new Map((state.active_card_players?.[side] || []).map(c => [c.player, c]));
+  // Before kickoff (no events played yet), `live_rating` would show a
+  // FIFA-style "performance" badge despite nothing having happened yet
+  // (user-reported confusion: "maçtan önce yüksek vermiş bayağı") - stays
+  // hidden until the match actually kicks off. `form_level`, by contrast,
+  // is a real, already-decided fact at this point (today's per-match form
+  // is rolled once at `start()`, before the pre-match screen is even
+  // shown) - the user explicitly wants to see it pre-match too ("maçtan
+  // önce oyuncunun o an maçtaki formunun ne olacağını da görebilelim"), so
+  // it's shown regardless of kickoff, same subsAllowed-only gate as always.
+  const hasKickedOff = !isPreKickoffState(state);
   const markers = lineup.map(p => {
     const pos = TEAM_SHEET_FORMATION[p.position] || {x: 50, y: 50};
     const left = (pos.x / 150 * 100).toFixed(2);
     const top = (pos.y / 100 * 100).toFixed(2);
     const cond = p.condition === undefined ? "-" : p.condition.toFixed(0);
-    return `<div class="live-pitch-marker" style="left:${left}%; top:${top}%" draggable="${!!subsAllowed}"
+    // "Pending" (new) - this position's occupant differs from the server's
+    // last-confirmed lineup, i.e. it's part of an unsaved change (either
+    // end of a swap, or a fresh substitute) - a visible cue of exactly
+    // what "Save team" would actually change, not just a text count above.
+    const isPending = serverIdByPosition.get(p.position) !== p.id;
+    const card = cardByName.get(p.name);
+    const cardClass = card ? ` carded-${card.card_type}` : "";
+    const cardBadge = card
+      ? `<div class="live-pitch-marker-card">${card.card_type === "red" ? "RED" : `YC back ${card.remaining}'`}</div>`
+      : "";
+    // AI-controlled opponents (!subsAllowed): the user explicitly doesn't
+    // want to see the opposition's fit/energy numbers - only this match's
+    // own live performance rating is shown for them, same as a real
+    // broadcast only ever shows a rival's in-match rating, never their
+    // training-ground fitness data.
+    const statLine = subsAllowed
+      ? `<div class="live-pitch-marker-stat muted">fit ${p.natural_fit.toFixed(1)} &middot; cond ${cond}</div>`
+      : "";
+    return `<div class="live-pitch-marker${isPending ? " pending" : ""}${cardClass}${conditionWarningClass(subsAllowed ? p.condition : undefined)}"
+        style="left:${left}%; top:${top}%" draggable="${!!subsAllowed}"
         data-side="${side}" data-kind="onfield" data-position="${p.position}" data-id="${p.id}">
+      ${hasKickedOff ? ratingBadgeHtml(p.live_rating) : ""}
+      ${subsAllowed ? formArrowHtml(p.form_level) : ""}
+      ${cardBadge}
       <div class="live-pitch-marker-pos">${p.position}</div>
       <div class="live-pitch-marker-name">${p.name}</div>
-      <div class="live-pitch-marker-stat muted">fit ${p.natural_fit.toFixed(1)} &middot; cond ${cond}</div>
+      ${statLine}
     </div>`;
   }).join("");
   const benchChips = bench.map(p => `
     <div class="live-bench-chip" draggable="${!!subsAllowed}" data-side="${side}" data-kind="bench" data-id="${p.id}">
-      ${p.name} <span class="muted">(${p.natural_position}, fit ${p.natural_fit.toFixed(1)}, condition ${p.condition.toFixed(0)})</span>
+      ${subsAllowed ? formArrowHtml(p.form_level) : ""}${p.name}${subsAllowed ? ` <span class="muted">(${p.natural_position}, fit ${p.natural_fit.toFixed(1)}, condition ${p.condition.toFixed(0)})</span>` : ` <span class="muted">(${p.natural_position})</span>`}
     </div>`).join("") || `<span class="muted">(no bench players left)</span>`;
   const pendingLine = pending.length
     ? `<p class="muted">${pending.length} unsaved change${pending.length > 1 ? "s" : ""} -
         <button class="live-save-team-btn" data-side="${side}">Save team</button>
+        <button class="live-undo-team-btn" data-side="${side}">Undo last change</button>
         <button class="live-discard-team-btn" data-side="${side}">Discard changes</button></p>`
     : "";
   return `
-    <div class="live-team-pitch">
+    <div class="live-team-pitch" data-side="${side}">
       <svg class="pitch-svg" viewBox="0 0 150 100">${pitchFrameSvg()}</svg>
       <div class="live-pitch-overlay" id="${idPrefix}-overlay">${markers}</div>
     </div>
@@ -445,19 +534,49 @@ function renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTarg
   const box = document.getElementById(boxKey);
   const showHome = allowSubsFor === undefined || allowSubsFor === null || allowSubsFor === "home";
   const showAway = allowSubsFor === undefined || allowSubsFor === null || allowSubsFor === "away";
+  const rerenderThis = () => renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
+  // Pre-match team management (new) - the SAME pitch/drag-and-drop/bench
+  // view the live mid-match screen uses (`liveTeamPitchHtml`), reused as-is
+  // here since the pre-kickoff `state` already has the exact same
+  // home/away lineup+bench shape. Any edit made here still goes through
+  // "Save team" against the real `/substitute`/`/swap` endpoints, but
+  // tagged as NOT a real substitution (see `count_as_substitution` in
+  // `saveLivePendingTeam`) - kickoff team selection, not one of the real 8
+  // in-match replacements.
+  const oneSidePreMatchHtml = (side, name, lineup) => `
+    <h4>${logoImgHtml(name, 32)}${name}</h4>
+    ${tacticsPickerHtml(`prematch-${side}`, name)}
+    ${favoredPlayerPickerHtml(`prematch-${side}`, lineup)}
+    ${liveTeamPitchHtml(side, state, true, `prematch-${side}`)}`;
   box.innerHTML = `
     <h3>${state.home.name} v ${state.away.name}</h3>
-    <p class="muted">Set tactics for the side(s) you control, then kick off - or simulate the
-      whole match instantly without watching it live.</p>
+    <p class="muted">Set tactics and, if you want, edit your starting lineup for the side(s) you
+      control (drag a bench player onto a position, or swap two on-field players), then kick off -
+      or simulate the whole match instantly without watching it live.</p>
     <div class="row" style="align-items:flex-start; flex-wrap:wrap; gap:14px;">
-      ${showHome ? `<div>${tacticsPickerHtml("prematch-home", state.home.name)}${favoredPlayerPickerHtml("prematch-home", state.home.lineup)}</div>` : ""}
-      ${showAway ? `<div>${tacticsPickerHtml("prematch-away", state.away.name)}${favoredPlayerPickerHtml("prematch-away", state.away.lineup)}</div>` : ""}
+      ${showHome ? `<div style="flex:1; min-width:280px;">${oneSidePreMatchHtml("home", state.home.name, state.home.lineup)}</div>` : ""}
+      ${showAway ? `<div style="flex:1; min-width:280px;">${oneSidePreMatchHtml("away", state.away.name, state.away.lineup)}</div>` : ""}
     </div>
     <div class="row">
       <button id="prematch-start">Start match</button>
       <button id="prematch-simulate">Simulate match</button>
       <span class="muted" id="prematch-status"></span>
     </div>`;
+  wireLiveTeamPitchDnD(box, state, rerenderThis);
+  box.querySelectorAll(".live-save-team-btn").forEach(btn => {
+    btn.onclick = () => saveLivePendingTeam(state, btn.dataset.side, boxId, onFinished, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
+  });
+  box.querySelectorAll(".live-discard-team-btn").forEach(btn => {
+    btn.onclick = () => { clearPendingActions(state, btn.dataset.side); rerenderThis(); };
+  });
+  box.querySelectorAll(".live-undo-team-btn").forEach(btn => {
+    btn.onclick = () => { pendingActionsFor(state, btn.dataset.side).pop(); rerenderThis(); };
+  });
+  const blockIfPendingChanges = (status) => {
+    if (!hasAnyPendingActions(state)) return false;
+    showError(status, "You have unsaved lineup changes - Save team or Discard changes first.");
+    return true;
+  };
 
   async function applyPreMatchTactics() {
     if (showHome) {
@@ -484,6 +603,7 @@ function renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTarg
 
   document.getElementById("prematch-start").onclick = async () => {
     const status = document.getElementById("prematch-status");
+    if (blockIfPendingChanges(status)) return;
     setStatus(status, "kicking off...");
     try {
       await applyPreMatchTactics();
@@ -498,6 +618,7 @@ function renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTarg
 
   document.getElementById("prematch-simulate").onclick = async () => {
     const status = document.getElementById("prematch-status");
+    if (blockIfPendingChanges(status)) return;
     setStatus(status, "simulating the whole match...");
     try {
       await applyPreMatchTactics();
@@ -611,8 +732,18 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
   // kalıyor ve insanın pek kullanası gelmiyor"). Only Monte Carlo
   // preview's own expanded body is allowed to run long/scroll on its own -
   // the tab ROW itself is always immediately reachable now.
+  // A red card/injury to a side the user actually controls just hard-
+  // stopped play early (see `stop_on_incident_for`/`stopped_for_incident`)
+  // - a one-off banner naming exactly what happened, since there's no
+  // persistent "injured player" to put a permanent icon on (the engine
+  // already auto-subs an injury in immediately, same drive - only a red
+  // card leaves the team actually short-handed).
+  const incidentBanner = state.stopped_for_incident
+    ? `<p class="live-incident-banner">⚠ ${(state.events[state.events.length - 1] || {}).text || "An incident just stopped play."}</p>`
+    : "";
   box.innerHTML = `
     <h3>Live match - paused at ${state.minute}'</h3>
+    ${incidentBanner}
     <div id="${playbackId}-sb-wrap">${broadcastScoreboardHtml(broadcastScoreboardCfgAtCursor(state.events, startAt, state.home.name, state.away.name, state.home.short_code, state.away.short_code, competitionKey), `${playbackId}-sb`)}</div>
     ${playbackControlsHtml(playbackId, false)}
     ${tabGroupHtml(`${playbackId}-tabs`, [
@@ -685,6 +816,32 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
   wirePlaybackControls(playbackId, reveal);
   liveRevealProgress[boxKey].shown = state.events.length;
   wireTabGroups(box);
+  // User-reported: opening Team management mid-reveal didn't actually stop
+  // the scoreboard/commentary from continuing to animate underneath it -
+  // confusing when the whole point of switching there is to react to what
+  // just happened. The outer Live stats/Team management/Monte Carlo tabs
+  // already toggle `.active` via `wireTabGroups` above; this just also
+  // pauses the paced reveal (`reveal.stop()`) the moment "Team management"
+  // becomes the active tab, and resumes it (`reveal.resume()`) the moment
+  // any OTHER tab (or closing team management back to nothing) becomes
+  // active - `addEventListener` here runs AFTER `wireTabGroups`'s own
+  // `onclick` has already updated `.active`, so checking it mid-handler is
+  // reliable.
+  box.querySelectorAll(`.tab-btn[data-tabgroup="${playbackId}-tabs"]`).forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.tab === "teammgmt" && btn.classList.contains("active")) {
+        reveal.stop();
+      } else if (!reveal.isDone()) {
+        reveal.resume();
+      }
+    });
+  });
+  // Team management can already be the active tab on THIS render (tab
+  // choice is remembered across re-renders - see `activeTabByGroup` in
+  // app_tournament.js - and the red-card/injury incident jump forces it
+  // open too), not just reached by a click just now - pause immediately in
+  // that case rather than waiting for the next click.
+  if (activeTabByGroup[`${playbackId}-tabs`] === "teammgmt") reveal.stop();
 
   box.querySelectorAll(".live-apply-tactics-btn").forEach(btn => {
     btn.onclick = async () => {
@@ -715,6 +872,13 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
   box.querySelectorAll(".live-discard-team-btn").forEach(btn => {
     btn.onclick = () => { clearPendingActions(state, btn.dataset.side); rerenderThis(); };
   });
+  box.querySelectorAll(".live-undo-team-btn").forEach(btn => {
+    btn.onclick = () => {
+      const queue = pendingActionsFor(state, btn.dataset.side);
+      queue.pop();
+      rerenderThis();
+    };
+  });
   const mcPreviewBtn = document.getElementById("live-mc-preview");
   if (mcPreviewBtn) {
     mcPreviewBtn.onclick = async () => {
@@ -744,6 +908,32 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
     showError(status, "You have unsaved lineup changes - Save team or Discard changes first.");
     return true;
   };
+  // Which real team name(s) the human actually controls - sent as
+  // `stop_on_incident_for` on every advance-the-match call, so the server
+  // (see `MatchEngine.advance_to`'s new param) interrupts play the instant
+  // ONE OF THESE sides' players gets a red card/injury, instead of playing
+  // on to the next fixed checkpoint. An AI-controlled side's own red
+  // cards/injuries never pause anything - same as a real manager, you only
+  // react to YOUR OWN team's bad news mid-match.
+  const humanControlledTeamNames = () => {
+    const names = [];
+    if (homeSubsAllowed) names.push(state.home.name);
+    if (awaySubsAllowed) names.push(state.away.name);
+    return names;
+  };
+  // If the server reports it stopped early for exactly this reason (not a
+  // normal checkpoint, not a pending-penalty pause), jump the tab UI
+  // straight to Team management - and to the affected side's own sub-tab -
+  // on the very next render, instead of leaving the user looking at
+  // whichever tab happened to be open (user: "direkt oyun dursun ve taktik
+  // ekranına geçelim").
+  const jumpToTeamManagementIfIncident = (next) => {
+    if (!next.stopped_for_incident) return;
+    const lastEvent = next.events[next.events.length - 1];
+    const side = lastEvent ? (lastEvent.team === next.home.name ? "home" : lastEvent.team === next.away.name ? "away" : null) : null;
+    activeTabByGroup[`${playbackId}-tabs`] = "teammgmt";
+    if (side) activeTabByGroup[`${playbackId}-team-mgmt`] = side;
+  };
   const continueBtn = document.getElementById("live-continue");
   continueBtn.onclick = async () => {
     const status = document.getElementById("live-status");
@@ -751,8 +941,10 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
     setStatus(status, "resuming...");
     try {
       const next = await api(`/api/match/live/${state.session_id}/continue`, {
-        method: "POST", headers: {"Content-Type": "application/json"}, body: "{}",
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({stop_on_incident_for: humanControlledTeamNames()}),
       });
+      jumpToTeamManagementIfIncident(next);
       renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
     } catch (e) {
       showError(status, "Error: " + e.message);
@@ -766,15 +958,18 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
   // lands on 40' and stops (offering the chance to sub, whether or not you
   // take it); from 41' it lands on 60' and stops - always exactly the next
   // checkpoint, never skipping past one looking for something "more
-  // interesting" to happen first.
+  // interesting" to happen first (except a human-side red card/injury,
+  // which can still interrupt it earlier - see `stop_on_incident_for`).
   document.getElementById("live-auto-to-sub").onclick = async () => {
     const status = document.getElementById("live-status");
     if (blockIfPendingChanges(status)) return;
     setStatus(status, "advancing to the next substitution point...");
     try {
       const next = await api(`/api/match/live/${state.session_id}/continue`, {
-        method: "POST", headers: {"Content-Type": "application/json"}, body: "{}",
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({stop_on_incident_for: humanControlledTeamNames()}),
       });
+      jumpToTeamManagementIfIncident(next);
       renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
     } catch (e) {
       showError(status, "Error: " + e.message);
@@ -805,7 +1000,7 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
     let current = state;
     let guard = 0;
     try {
-      while (!current.finished && guard < 2000) {
+      while (!current.finished && !current.stopped_for_incident && guard < 2000) {
         guard += 1;
         setStatus(status, "skipping to the end of the match...");
         if (current.pending_penalty) {
@@ -815,13 +1010,19 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
           });
         } else {
           current = await api(`/api/match/live/${current.session_id}/continue`, {
-            method: "POST", headers: {"Content-Type": "application/json"}, body: "{}",
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({stop_on_incident_for: humanControlledTeamNames()}),
           });
         }
       }
-      if (!current.finished) {
+      // A human-side red card/injury interrupted the skip (new) - stop
+      // here and show the team-management screen, exactly like "Resume
+      // play"/"Skip to next substitution point" do, instead of silently
+      // skipping straight past it to the end of the match.
+      if (!current.finished && !current.stopped_for_incident) {
         throw new Error("the match didn't reach full time within a reasonable number of steps - this is a real bug, not expected.");
       }
+      jumpToTeamManagementIfIncident(current);
       renderLiveMatchState(current, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
     } catch (e) {
       showError(status, "Error: " + e.message);
@@ -831,34 +1032,75 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
 
 // Drag-and-drop wiring for `liveTeamPitchHtml`'s overlay markers/bench
 // chips - HTML5 native drag-and-drop on plain `<div>`s (not SVG internals,
-// which have inconsistent native-drag support across browsers). Dropping a
-// bench chip onto an on-field marker queues a pending substitute; dropping
-// one on-field marker onto another queues a pending swap. Both are PREVIEW
-// ONLY (see `previewLineupFor`) - `rerenderThis` just redraws the same
-// still-paused state with the updated pending queue, no API call.
+// which have inconsistent native-drag support across browsers) for mouse/
+// trackpad, PLUS a parallel touch-event fallback (new - HTML5 DnD doesn't
+// fire at all on touch devices) sharing the exact same drop logic, so a
+// phone/tablet user gets the same drag-to-substitute/drag-to-swap, not just
+// the kept click-based buttons. Dropping a bench chip onto an on-field
+// marker queues a pending substitute; dropping one on-field marker onto
+// another queues a pending swap. Both are PREVIEW ONLY (see
+// `previewLineupFor`) - `rerenderThis` just redraws the same still-paused
+// state with the updated pending queue, no API call.
 function wireLiveTeamPitchDnD(box, state, rerenderThis) {
   let dragged = null;
+  const pitchWraps = box.querySelectorAll(".live-team-pitch");
+  const clearDragVisuals = () => {
+    pitchWraps.forEach(wrap => wrap.classList.remove("drag-invalid-target"));
+    box.querySelectorAll(".live-pitch-marker.drag-over").forEach(m => m.classList.remove("drag-over"));
+  };
+  const beginDrag = (el) => {
+    dragged = {kind: el.dataset.kind, side: el.dataset.side, id: el.dataset.id, position: el.dataset.position};
+    // Dim/mark the OTHER side's pitch as an invalid drop target for the
+    // whole drag, not just per-marker - a drag always stays within one
+    // team, same as the real rugby substitution/swap mechanic.
+    pitchWraps.forEach(wrap => wrap.classList.toggle("drag-invalid-target", wrap.dataset.side !== dragged.side));
+  };
+  const dropOnto = (targetEl) => {
+    const ok = dragged && targetEl && targetEl.classList.contains("live-pitch-marker") && targetEl.dataset.side === dragged.side;
+    if (ok) {
+      const side = targetEl.dataset.side;
+      if (dragged.kind === "bench") {
+        addPendingAction(state, side, {type: "substitute", position: targetEl.dataset.position, benchPlayerId: dragged.id});
+      } else if (dragged.kind === "onfield" && dragged.position !== targetEl.dataset.position) {
+        addPendingAction(state, side, {type: "swap", positionA: dragged.position, positionB: targetEl.dataset.position});
+      }
+    }
+    dragged = null;
+    clearDragVisuals();
+    if (ok) rerenderThis();
+  };
+
   box.querySelectorAll(".live-pitch-marker[draggable='true'], .live-bench-chip[draggable='true']").forEach(el => {
     el.ondragstart = (ev) => {
-      dragged = {kind: el.dataset.kind, side: el.dataset.side, id: el.dataset.id, position: el.dataset.position};
+      beginDrag(el);
       ev.dataTransfer.effectAllowed = "move";
       ev.dataTransfer.setData("text/plain", el.dataset.id);
+    };
+    el.ondragend = () => { dragged = null; clearDragVisuals(); };
+    // Touch fallback - no native HTML5 drag events on touch devices.
+    // `touchmove`'s `preventDefault()` stops the page itself from
+    // scrolling while actively dragging a marker/chip.
+    el.ontouchstart = () => beginDrag(el);
+    el.ontouchmove = (ev) => {
+      if (!dragged) return;
+      ev.preventDefault();
+      const touch = ev.touches[0];
+      const under = document.elementFromPoint(touch.clientX, touch.clientY)?.closest(".live-pitch-marker");
+      box.querySelectorAll(".live-pitch-marker.drag-over").forEach(m => { if (m !== under) m.classList.remove("drag-over"); });
+      if (under && dragged.side === under.dataset.side) under.classList.add("drag-over");
+    };
+    el.ontouchend = (ev) => {
+      if (!dragged) return;
+      const touch = ev.changedTouches[0];
+      const under = document.elementFromPoint(touch.clientX, touch.clientY)?.closest(".live-pitch-marker");
+      dropOnto(under);
     };
   });
   box.querySelectorAll(".live-pitch-marker").forEach(el => {
     el.ondragover = (ev) => { if (dragged && dragged.side === el.dataset.side) ev.preventDefault(); };
-    el.ondrop = (ev) => {
-      ev.preventDefault();
-      if (!dragged || dragged.side !== el.dataset.side) return;
-      const side = el.dataset.side;
-      if (dragged.kind === "bench") {
-        addPendingAction(state, side, {type: "substitute", position: el.dataset.position, benchPlayerId: dragged.id});
-      } else if (dragged.kind === "onfield" && dragged.position !== el.dataset.position) {
-        addPendingAction(state, side, {type: "swap", positionA: dragged.position, positionB: el.dataset.position});
-      }
-      dragged = null;
-      rerenderThis();
-    };
+    el.ondragenter = () => { if (dragged && dragged.side === el.dataset.side) el.classList.add("drag-over"); };
+    el.ondragleave = () => el.classList.remove("drag-over");
+    el.ondrop = (ev) => { ev.preventDefault(); dropOnto(el); };
   });
 }
 
@@ -881,7 +1123,14 @@ async function saveLivePendingTeam(state, side, boxId, onFinished, allowSubsFor,
       if (action.type === "substitute") {
         current = await api(`/api/match/live/${current.session_id}/substitute`, {
           method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({team: side, position: action.position, bench_player_id: action.benchPlayerId}),
+          // A pre-kickoff edit (see `renderPreMatchScreen`) is real team
+          // SELECTION, not an in-match replacement - it shouldn't cost one
+          // of the real 8 substitutions (see `apply_substitution`'s own
+          // `count_as_substitution` docstring).
+          body: JSON.stringify({
+            team: side, position: action.position, bench_player_id: action.benchPlayerId,
+            count_as_substitution: !isPreKickoffState(current),
+          }),
         });
       } else {
         current = await api(`/api/match/live/${current.session_id}/swap`, {
@@ -1660,12 +1909,18 @@ function ballDotMarkup(ball, extraClass) {
 // player's marker is their OWN real team's crest (the user's own request:
 // use team logos as the point marker), not a generic colored dot - since a
 // different slot can come from a different real team entirely.
+// Spacing here (new) is deliberately much wider than a real packed scrum
+// diagram - this is an interactive card layout (each position is a whole
+// readable name+rating+stat box, not a tiny dot), so adjacent positions
+// need enough room apart that their boxes don't overlap on a typically-
+// sized panel (user-reported: Loosehead/Lock(4)/Hooker boxes were stacked
+// almost on top of each other at only 4-8 units apart).
 const TEAM_SHEET_FORMATION = {
-  "Loosehead Prop": {x: 18, y: 38}, "Hooker": {x: 18, y: 50}, "Tighthead Prop": {x: 18, y: 62},
-  "Lock (4)": {x: 28, y: 42}, "Lock (5)": {x: 28, y: 58},
-  "Blindside Flanker": {x: 36, y: 30}, "Openside Flanker": {x: 36, y: 70}, "Number 8": {x: 40, y: 50},
-  "Scrum-half": {x: 54, y: 50}, "Fly-half": {x: 66, y: 50},
-  "Left Wing": {x: 90, y: 12}, "Inside Centre": {x: 76, y: 38}, "Outside Centre": {x: 82, y: 62}, "Right Wing": {x: 90, y: 88},
+  "Loosehead Prop": {x: 13, y: 18}, "Hooker": {x: 7, y: 50}, "Tighthead Prop": {x: 13, y: 82},
+  "Lock (4)": {x: 26, y: 32}, "Lock (5)": {x: 26, y: 68},
+  "Blindside Flanker": {x: 38, y: 14}, "Openside Flanker": {x: 38, y: 86}, "Number 8": {x: 34, y: 50},
+  "Scrum-half": {x: 54, y: 50}, "Fly-half": {x: 75, y: 50},
+  "Left Wing": {x: 94, y: 7}, "Inside Centre": {x: 78, y: 28}, "Outside Centre": {x: 85, y: 72}, "Right Wing": {x: 94, y: 93},
   "Fullback": {x: 100, y: 50},
 };
 
@@ -2007,6 +2262,7 @@ function pacedEventReveal(eventsEl, events, startAt, delayMs, onComplete, onScor
     },
     setDelay(ms) { delay = ms; if (timer) start(); },
     isDone() { return cursor >= events.length; },
+    resume() { if (!completed) start(); },
     stop,
   };
 }

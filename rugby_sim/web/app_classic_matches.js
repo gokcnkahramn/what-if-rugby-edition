@@ -95,17 +95,27 @@ async function enterClassicMatchesMode() {
 const CLASSIC_GENERIC_LOGO_CODE_BY_TOURNAMENT = {
   rwc: "world_cup", six_nations: "six_nations", rugby_championship: "rugby_championship",
 };
+// The `COMPETITION_LOGOS` code for THIS match's own real edition/year where
+// we have one (e.g. "rwc_2003" for the real 2003 Rugby World Cup emblem),
+// falling back to the competition's generic current logo code - shared by
+// the Classic Matches card list (`classicLogoSrc`) AND the live-match
+// scoreboard's own center crest (kickoff passes this straight through as
+// `competitionKey`) so the two always show the exact same edition's logo,
+// not the list showing 1995's emblem while the live scoreboard showed
+// whichever World Cup is "current" (user-reported mismatch).
+function classicLogoCode(match) {
+  const yearCode = match.tournament === "rwc" ? `rwc_${match.year}` : null;
+  const genericCode = CLASSIC_GENERIC_LOGO_CODE_BY_TOURNAMENT[match.tournament] || null;
+  return (yearCode && COMPETITION_LOGOS[yearCode] && yearCode) || genericCode || null;
+}
 // A big showcase image for a Classic Matches card (same visual size the
 // Trophy Cabinet uses), but the LOGO for that match's own real edition/year
 // where we have one (e.g. the real 2003 Rugby World Cup emblem), falling
 // back to the competition's generic current logo - never a trophy photo,
 // that's Trophy Cabinet-only per the user.
 function classicLogoSrc(match) {
-  const yearCode = match.tournament === "rwc" ? `rwc_${match.year}` : null;
-  const genericCode = CLASSIC_GENERIC_LOGO_CODE_BY_TOURNAMENT[match.tournament] || null;
-  return (yearCode && COMPETITION_LOGOS[yearCode])
-    || (genericCode && COMPETITION_LOGOS[genericCode])
-    || null;
+  const code = classicLogoCode(match);
+  return (code && COMPETITION_LOGOS[code]) || null;
 }
 
 function classicMatchRowHtml(match, starCap) {
@@ -275,7 +285,7 @@ function renderClassicMatchDraft(startRes) {
       renderLiveMatchState(state, (finishedState) => {
         completeClassicMatch(match.id, finishedState.session_id);
       }, "classic-live-area", focusIsHome ? "home" : "away", "classic-live-area", false,
-         CLASSIC_GENERIC_LOGO_CODE_BY_TOURNAMENT[match.tournament]);
+         classicLogoCode(match));
     } catch (e) {
       showError(status, "Error: " + e.message);
     }

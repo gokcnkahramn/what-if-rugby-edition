@@ -318,22 +318,45 @@ def api_match_live_start():
 @bp.post("/api/match/live/<session_id>/continue")
 def api_match_live_continue(session_id: str):
     """Advances to the next checkpoint (or finishes the match, finalizing
-    stats/Player of the Match, once checkpoints are exhausted)."""
+    stats/Player of the Match, once checkpoints are exhausted).
+
+    `stop_on_incident_for` (optional body field, list of team names): the
+    web UI passes whichever side(s) the human actually controls here - if
+    one of THEIR players gets a red card or injury before the next fixed
+    checkpoint, this stops right there instead of playing on, and the
+    frontend jumps straight to the team-management/tactics screen (see
+    `liveTeamPitchHtml`/`renderLiveMatchState`). Omitted/empty for any
+    caller that doesn't care (every non-web caller, and an AI-vs-AI
+    friendly) - identical to the old always-play-to-the-next-checkpoint
+    behavior."""
     engine = _LIVE_MATCHES.get(session_id)
     if engine is None:
         return jsonify({"error": f"unknown live match session {session_id}"}), 404
     if engine.is_finished():
         return jsonify(_live_match_state_json(session_id, engine))
 
+    body = request.get_json(silent=True) or {}
+    stop_on_incident_for = set(body.get("stop_on_incident_for") or [])
+
     remaining = [m for m in LIVE_MATCH_CHECKPOINTS if m > engine.minute]
-    if remaining:
-        engine.advance_to(remaining[0])
+    target_checkpoint = remaining[0] if remaining else None
+    if target_checkpoint is not None:
+        engine.advance_to(target_checkpoint, stop_on_incident_for=stop_on_incident_for or None)
     else:
-        engine.finish()
+        engine.finish(stop_on_incident_for=stop_on_incident_for or None)
 
     state = _live_match_state_json(session_id, engine)
     if engine.is_finished():
         state["result"] = _match_json(engine.result)
+    # True when this call stopped EARLY because of a red card/injury to one
+    # of `stop_on_incident_for`'s teams, rather than reaching the checkpoint
+    # it was actually asked for (or finishing) - the frontend uses this to
+    # jump straight to the team-management/tactics screen instead of just
+    # quietly landing on an odd-looking minute.
+    state["stopped_for_incident"] = bool(
+        stop_on_incident_for and not engine.is_finished() and engine._pending_penalty is None
+        and (target_checkpoint is None or engine.minute < target_checkpoint)
+    )
     return jsonify(state)
 
 
@@ -427,7 +450,13 @@ def api_match_live_decide_penalty(session_id: str):
 def api_match_live_substitute(session_id: str):
     """Manually brings on a specific bench player at a position - the
     "pause, make a substitution" control. `team` is `"home"` or `"away"`;
-    `bench_player_id` picks exactly who comes on."""
+    `bench_player_id` picks exactly who comes on.
+
+    `count_as_substitution` (optional body field, default True): the
+    pre-match team-management screen sends `false` here (kickoff hasn't
+    happened yet - this is team SELECTION, not a real replacement) so it
+    doesn't cost one of the real 8-per-match substitutions or get capped by
+    that limit - see `MatchEngine.apply_substitution`'s own docstring."""
     engine = _LIVE_MATCHES.get(session_id)
     if engine is None:
         return jsonify({"error": f"unknown live match session {session_id}"}), 404
@@ -440,6 +469,7 @@ def api_match_live_substitute(session_id: str):
     bench_player = _PLAYER_BY_ID.get(body.get("bench_player_id"))
     if bench_player is None:
         return jsonify({"error": "unknown bench_player_id"}), 400
+    count_as_substitution = bool(body.get("count_as_substitution", True))
 
     # Precise failure reason, checked in the same order `apply_substitution`
     # itself checks them - the old combined "(not on the bench, or 8-sub cap
@@ -448,12 +478,12 @@ def api_match_live_substitute(session_id: str):
     # substitution attempt of a match, which turned out to be the cap - a
     # real, already-used-up condition-based auto-substitution earlier in
     # the match, not a bug).
-    if engine.subs_used(team) >= MAX_SUBSTITUTIONS:
+    if count_as_substitution and engine.subs_used(team) >= MAX_SUBSTITUTIONS:
         return jsonify({"error": f"{team.name} has already used all {MAX_SUBSTITUTIONS} substitutions this match"}), 400
     if bench_player not in engine.bench_for(team):
         return jsonify({"error": f"{bench_player.name} is not currently on {team.name}'s bench"}), 400
 
-    ok = engine.apply_substitution(team, position, bench_player=bench_player)
+    ok = engine.apply_substitution(team, position, bench_player=bench_player, count_as_substitution=count_as_substitution)
     if not ok:
         return jsonify({"error": "could not make that substitution"}), 400
     return jsonify(_live_match_state_json(session_id, engine))

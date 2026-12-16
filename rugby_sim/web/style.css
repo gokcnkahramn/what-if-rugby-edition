@@ -239,6 +239,13 @@ select, input[type=text], input[type=number] {
 }
 .pitch-field { fill: #1d3a26; }
 
+/* One-off banner (new) shown when a human-controlled side's own red card/
+   injury just hard-stopped play early - see `stopped_for_incident`. */
+.live-incident-banner {
+  background: rgba(214, 69, 69, 0.18); border: 1px solid #d64545; border-radius: 8px;
+  padding: 8px 12px; font-weight: 600; margin: 8px 0;
+}
+
 /* Live-match team management's drag-and-drop pitch view
    (`liveTeamPitchHtml`) - the pitch itself stays a plain `.pitch-svg`, with
    a same-size absolutely-positioned HTML overlay on top for the 15
@@ -250,16 +257,74 @@ select, input[type=text], input[type=number] {
 .live-team-pitch .pitch-svg { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; margin: 0; }
 .live-pitch-overlay { position: absolute; inset: 0; }
 .live-pitch-marker {
-  position: absolute; transform: translate(-50%, -50%);
+  position: absolute; transform: translate(-50%, -50%); z-index: 1;
   background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
   padding: 2px 5px; font-size: 11px; line-height: 1.25; text-align: center;
-  min-width: 64px; max-width: 92px; cursor: grab; user-select: none;
+  min-width: 72px; max-width: 100px; cursor: grab; user-select: none;
 }
-.live-pitch-marker-pos { font-weight: 600; font-size: 10px; }
+.live-pitch-marker:hover { z-index: 2; }
+.live-pitch-marker-pos { font-weight: 600; font-size: 10.5px; }
+/* FIFA/Sofascore-style live match-rating badge (new) - a small colored pill
+   pinned to the marker's top-right corner, 1-10/one-decimal, independent
+   of the fit/condition numbers (which stay 1-100 and are hidden entirely
+   for an AI-controlled side - see `liveTeamPitchHtml`). */
+.live-pitch-marker-rating {
+  position: absolute; top: -8px; right: -8px; min-width: 20px; height: 16px;
+  border-radius: 8px; color: #10201a; font-size: 10px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; padding: 0 3px;
+}
+/* FIFA-style per-match form arrow (new) - pinned to the OPPOSITE corner
+   from the rating badge so the two never overlap. Green up = trending
+   better than their own normal day, red down = trending worse (see
+   `PLAYER_FORM_LEVELS`/`formArrowHtml`) - a double arrow for +-2. */
+.live-pitch-marker-form {
+  position: absolute; top: -8px; left: -6px; font-size: 10px; font-weight: 700; line-height: 1;
+}
+.live-pitch-marker-form.form-up { color: #2ecc71; }
+.live-pitch-marker-form.form-down { color: #e0503a; }
+.live-bench-chip .live-pitch-marker-form { position: static; display: inline-block; margin-right: 3px; }
+/* Drag feedback (new): the marker directly under the dragged item gets a
+   highlighted outline; the whole OTHER team's pitch is dimmed for the
+   duration of the drag, since a swap/substitute only ever happens within
+   one team - makes "where can I actually drop this" visible mid-drag,
+   not just after a bad drop silently did nothing. */
+.live-pitch-marker.drag-over { outline: 2px dashed #4caf7d; outline-offset: 1px; }
+.live-team-pitch.drag-invalid-target { opacity: 0.45; }
+/* An unsaved pending change (new) - this marker's occupant differs from
+   the server's last-confirmed lineup (either end of a queued swap, or a
+   queued substitute) - a dashed amber border, distinct from the drag-over
+   highlight above. */
+.live-pitch-marker.pending { border: 2px dashed #e0a030; }
+/* A carded player (new) - red card stays marked for the rest of the match;
+   a yellow shows its own real sin-bin countdown (same 10-minute window
+   `_active_card_players` already computes server-side, not re-derived
+   here). */
+.live-pitch-marker.carded-red { border-color: #d64545; background: rgba(214, 69, 69, 0.18); }
+.live-pitch-marker.carded-yellow { border-color: #e0c030; background: rgba(224, 192, 48, 0.18); }
+.live-pitch-marker-card { font-weight: 700; font-size: 9px; letter-spacing: 0.02em; }
+.carded-red .live-pitch-marker-card { color: #ff8080; }
+.carded-yellow .live-pitch-marker-card { color: #f0d060; }
+/* Low/critical condition (new) - purely a color cue on the SAME condition
+   number already shown, not a new stat - a quick "this player is tiring,
+   maybe substitute them" signal while scanning the pitch. */
+.live-pitch-marker.cond-low .live-pitch-marker-stat { color: #e0a030; }
+.live-pitch-marker.cond-critical .live-pitch-marker-stat { color: #e05030; font-weight: 600; }
 .live-bench-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .live-bench-chip {
   border: 1px dashed var(--border); border-radius: 6px; padding: 4px 8px;
   font-size: 12px; cursor: grab; user-select: none;
+}
+/* A full-width 3:2 pitch on a narrow phone is short in absolute pixels (a
+   360px-wide screen gives a ~240px-tall pitch) - at the desktop marker size
+   above, 15 three-line labels packed that tight overlapped each other
+   (several positions sit close together in `TEAM_SHEET_FORMATION`, e.g.
+   the front row/locks on the left). Markers shrink and drop their own
+   fit/condition line here - still tappable/draggable, name+position only,
+   same numbers are one tap away in the bench chips below. */
+@media (max-width: 480px) {
+  .live-pitch-marker { min-width: 44px; max-width: 60px; font-size: 9px; padding: 1px 3px; }
+  .live-pitch-marker-stat { display: none; }
+  .live-pitch-marker-card { font-size: 7px; }
 }
 /* A real pitch has a visibly distinct in-goal area beyond each try line,
    before the dead-ball line - a slightly different shade reads as a real

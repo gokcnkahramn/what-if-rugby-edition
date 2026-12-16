@@ -415,17 +415,21 @@ def _lineup_json(engine, team) -> list:
     # match condition are two different numbers, never folded into one on
     # the wire, even though the engine itself multiplies them together
     # internally when computing a team's rating (see `_stamina_factor`).
-    # `live_rating` (new) is the one real, combined "how are they doing
-    # right now" number (`MatchEngine.live_rating_for` - the player's own
-    # static rating run through the exact same form/stamina composition
-    # every in-match probability already uses) - shown for on-field
-    # starters only; a bench player hasn't been tracked in-match the same
-    # way (no real per-match form/stamina to report while unused - see
-    # `_bench_json` below), so it's omitted there rather than shown as a
-    # misleadingly-identical static number.
+    # `live_rating` is the live-match PERFORMANCE number shown on the
+    # pitch's FIFA/Sofascore-style rating badge (`MatchEngine.match_rating_for`
+    # -> `PlayerMatchStats.rating10`, scaled x10 here to stay on the same
+    # 1-100 wire convention every other per-player number uses - the
+    # frontend's own badge divides back down to 1-10 for display). Built
+    # ENTIRELY from what this player has actually done in the match so far
+    # (tries, carries, tackles, turnovers, ...) - deliberately NEVER their
+    # underlying ability/`rating_at(position)` (user: "yeteneğinin hiçbir
+    # önemi olmaması lazım, tamamen maçta yapabildiği şeylere bağlı") -
+    # shown for on-field starters only; a bench player hasn't had a chance
+    # to do anything yet, so it's omitted there (see `_bench_json` below).
     return [
         {"position": pos.value, "condition": round(engine.condition_for(slot.player), 1),
-         "live_rating": round(engine.live_rating_for(slot.player, pos), 1),
+         "live_rating": round(engine.match_rating_for(team, slot.player) * 10, 1),
+         "form_level": engine.form_level_for(slot.player),
          **_player_json(slot.player)}
         for pos, slot in engine.active_lineup(team).items()
     ]
@@ -433,7 +437,7 @@ def _lineup_json(engine, team) -> list:
 
 def _bench_json(engine, team) -> list:
     return [
-        {"condition": round(engine.condition_for(p), 1), **_player_json(p)}
+        {"condition": round(engine.condition_for(p), 1), "form_level": engine.form_level_for(p), **_player_json(p)}
         for p in engine.bench_for(team)
     ]
 
@@ -456,6 +460,27 @@ def _active_card_types(result, minute: int, team_name: str) -> list:
         elif minute - d["minute"] < 10:
             types.append("yellow")
     return types
+
+
+def _active_card_players(result, minute: int, team_name: str) -> list:
+    """Same "still live right now" filter as `_active_card_types`, but
+    per-player (name + card type + minutes left for a yellow, `None` for a
+    red - it never expires) - for the live-match team-management pitch view
+    to mark a carded player's own marker, instead of only a team-wide count
+    on the scoreboard."""
+    if result is None:
+        return []
+    players = []
+    for d in result.card_details:
+        if d["team"] != team_name:
+            continue
+        if d["card_type"] == "red":
+            players.append({"player": d["player"], "card_type": "red", "remaining": None})
+        else:
+            left = 10 - (minute - d["minute"])
+            if left > 0:
+                players.append({"player": d["player"], "card_type": "yellow", "remaining": left})
+    return players
 
 
 def _live_match_state_json(session_id: str, engine) -> dict:
@@ -508,6 +533,10 @@ def _live_match_state_json(session_id: str, engine) -> dict:
         "active_cards": {
             "home": _active_card_types(result, engine.minute, engine.home.name),
             "away": _active_card_types(result, engine.minute, engine.away.name),
+        },
+        "active_card_players": {
+            "home": _active_card_players(result, engine.minute, engine.home.name),
+            "away": _active_card_players(result, engine.minute, engine.away.name),
         },
     }
 
