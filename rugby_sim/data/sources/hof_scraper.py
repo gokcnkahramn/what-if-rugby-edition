@@ -220,7 +220,7 @@ def build_hof_legend(title: str) -> Optional[Player]:
         name=display_name,
         nation=nation,
         natural_position=position,
-        attributes=_archetype_attributes(position),
+        attributes=_archetype_attributes(position, seed_key=display_name),
         era=era,
         notes=(
             f"World Rugby Hall of Fame inductee (position/nation/era parsed "

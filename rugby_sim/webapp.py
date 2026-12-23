@@ -62,6 +62,7 @@ from . import api_tournament  # noqa: F401
 from . import api_season  # noqa: F401
 from . import api_draft  # noqa: F401
 from . import api_draft_cup  # noqa: F401
+from . import api_spatial_demo  # noqa: F401
 
 # The full player catalog (every union/club/Legend/Dream Team edition) is
 # app-wide, not Draft-Cup-specific - see `master_catalog.py`'s own module
@@ -109,7 +110,10 @@ def main():
     port = int(os.environ.get("WEBAPP_PORT", "5000"))
     _free_port_if_busy(port)
     _load_season_checkpoints()
-    print(f"What If Rugby Edition - web UI starting on http://127.0.0.1:{port}")
+    url = f"http://127.0.0.1:{port}"
+    print(f"What If Rugby Edition - web UI starting on {url}")
+    if os.environ.get("WEBAPP_OPEN_BROWSER", "1") != "0":
+        _open_browser_when_ready(url)
     try:
         app.run(debug=False, port=port, threaded=True)
     except OSError as e:
@@ -118,6 +122,39 @@ def main():
             f"Something else is using it and couldn't be stopped automatically - "
             f"close it manually, or set WEBAPP_PORT to a free port."
         )
+
+
+def _open_browser_when_ready(url: str, timeout_s: float = 10.0) -> None:
+    """Opens the user's default browser once the server actually accepts
+    connections, instead of firing immediately (which would often race
+    Flask's own startup and land on a connection-refused page) or blocking
+    `main()` itself. Runs in a background thread; `app.run()` right after
+    this call is what actually starts accepting connections. Best-effort -
+    a failure here (e.g. no display, no default browser configured) should
+    never stop the server itself from starting, so every exception is
+    swallowed."""
+    import socket
+    import threading
+    import time
+    import webbrowser
+
+    host, _, port_str = url.rpartition(":")
+    port = int(port_str)
+
+    def _wait_and_open():
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.25):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+
+    threading.Thread(target=_wait_and_open, daemon=True).start()
 
 
 def _parse_listening_pids(netstat_output: str, port: int) -> set:

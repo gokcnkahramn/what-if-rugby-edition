@@ -6,7 +6,12 @@ rating so that custom and historical players can be scouted consistently.
 
 from __future__ import annotations
 
+import hashlib
+import random
 from dataclasses import dataclass, fields
+
+_BARE_DEFAULT = {"versatility": 40}
+_DEFAULT_VALUE = 50
 
 
 @dataclass
@@ -64,3 +69,53 @@ class Attributes:
         known = {f.name for f in fields(cls)}
         filtered = {k: v for k, v in data.items() if k in known}
         return cls(**filtered).clamp()
+
+    def fill_missing_from_overall(
+        self, overall: int, seed_key: str, damping: float = 1.0
+    ) -> "Attributes":
+        """Any field still sitting at this dataclass's bare, never-set
+        default (50, or 40 for `versatility`) is backfilled from a known
+        `overall` rating instead of silently staying a flat, artificial
+        default - a data source that only populates some fields (a hand-
+        curated Hall-of-Fame entry, a single-scalar EA rating, a generic
+        position archetype) should not leave the rest at a value that was
+        never actually sourced or decided, especially for consumers (like
+        the spatial engine) that read individual fields directly rather
+        than an aggregated rating.
+
+        `damping` (1.0 = old behaviour, fill straight at `overall`; 0.0 =
+        no backfill at all, stays at the bare default) blends the fill
+        target toward the bare default instead of `overall` itself:
+        `target = bare_default + damping * (overall - bare_default)`. This
+        exists because filling EVERY unset field at the full `overall`
+        value - even when `overall` itself is a sensibly-diluted,
+        position-weighted rating rather than a cherry-picked strength -
+        still makes a player uniformly that strong across 10+ fields that
+        were never actually scouted, which empirically overcorrects (see
+        `legends.py`'s `_backfill_from_known_rating` docstring: an
+        undamped full-`overall` fill flipped the Legends-vs-Dream-Team
+        spatial blowout to the opposite extreme, ~92-173). A damped fill
+        keeps a real player's believable unevenness - most unscouted
+        fields realistically sit closer to average than to a star's peak
+        rating - while still closing most of the flat-50 gap that
+        confuses consumers reading individual fields in isolation. The
+        per-field jitter range scales down with `damping` too (so a small
+        damping doesn't get swamped by a fixed +/-7 noise term), and
+        remains deterministic per (seed_key, field name) via a hashed
+        local RNG - never Python's global random state - so the SAME
+        player/field always derives the SAME value given the same inputs
+        (this project's determinism convention). This is an ESTIMATE, not
+        sourced data - callers should keep their own provenance notes
+        honest about it.
+        """
+        data = self.as_dict()
+        jitter_span = max(1, round(7 * damping))
+        for name, value in data.items():
+            bare = _BARE_DEFAULT.get(name, _DEFAULT_VALUE)
+            if value != bare:
+                continue  # already has a real, sourced (or deliberately set) value
+            digest = hashlib.sha256(f"{seed_key}:{name}".encode("utf-8")).hexdigest()
+            jitter = random.Random(int(digest[:16], 16)).randint(-jitter_span, jitter_span)
+            target = bare + damping * (overall - bare)
+            data[name] = round(target) + jitter
+        return Attributes.from_dict(data)

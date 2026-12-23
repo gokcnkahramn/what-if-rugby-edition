@@ -67,6 +67,13 @@ function renderFriendlySidePanel(side) {
 }
 
 function resetFriendlyScreen() {
+  // A spatial-engine match started from this screen (Phase 1 of the global
+  // engine switch) polls in the background exactly like the Extras demo
+  // screen's own live-controlled match - stop it on every (re-)entry here,
+  // same as `enterSpatialDemoMode` already does for its own screen, so
+  // leaving mid-match and coming back never leaves a stale poll running
+  // against a now-hidden container.
+  if (typeof stopSpatialControlledMatch === "function") stopSpatialControlledMatch();
   document.getElementById("friendly-home-control").value = "human";
   document.getElementById("friendly-away-control").value = "human";
   renderFriendlySidePanel("home");
@@ -82,6 +89,7 @@ async function enterFriendlyMode() {
   navTo("screen-friendly", "Friendly match", () => {
     showScreen("screen-friendly");
     resetFriendlyScreen();
+    renderActiveEngineNote();
   });
   randomizeBackground();
   if (friendlyInitialized) return;
@@ -249,6 +257,7 @@ function readFavoredPlayer(prefix) {
 }
 
 async function boot() {
+  renderEngineSwitch();
   POSITIONS = await api("/api/positions");
   UNIONS = await api("/api/unions");
   try {
@@ -290,7 +299,8 @@ async function boot() {
   document.getElementById("mode-season").onclick = enterSeasonMode;
   document.getElementById("mode-classic-matches").onclick = enterClassicMatchesMode;
   document.getElementById("mode-draft-cup").onclick = enterDraftCupMode;
-  document.getElementById("mode-extras").onclick = enterExtrasMode;
+  // Extras card removed from the main menu grid - reachable only via the
+  // header's top-right Extras shortcut now (see app_engine_choice.js).
 
   document.getElementById("run-match").onclick = async () => {
     const seedRaw = document.getElementById("seed").value;
@@ -319,10 +329,22 @@ async function boot() {
     setStatus(status, "simulating...");
     try {
       document.getElementById("report").innerHTML = "";
-      await startLiveMatch(
-        homeBuilder.teamId, awayBuilder.teamId, seed, "live-match-area", allowSubsFor, undefined, undefined,
-        decisionTeams,
-      );
+      // Phase 1 of the global engine switch (index.html's header toggle,
+      // app_engine_choice.js): Friendly match is the first (and so far only)
+      // mode wired to the "Spatial Motor" choice. Every other mode still
+      // always uses the old engine regardless of this setting until each is
+      // integrated in a later round.
+      if (getSelectedEngine() === "spatial") {
+        const manualControl = [];
+        if (!homeIsAi) manualControl.push("home");
+        if (!awayIsAi) manualControl.push("away");
+        await startFriendlySpatialMatch(homeBuilder.teamId, awayBuilder.teamId, seed, manualControl);
+      } else {
+        await startLiveMatch(
+          homeBuilder.teamId, awayBuilder.teamId, seed, "live-match-area", allowSubsFor, undefined, undefined,
+          decisionTeams,
+        );
+      }
       setStatus(status, "");
     } catch (e) {
       showError(status, "Error: " + e.message);

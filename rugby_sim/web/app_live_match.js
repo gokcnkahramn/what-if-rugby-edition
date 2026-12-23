@@ -12,6 +12,56 @@ async function startLiveMatch(homeTeamId, awayTeamId, seed, boxId, allowSubsFor,
   renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTargetId, undefined, competitionKey);
 }
 
+// Phase 1 of the global engine switch (index.html's header toggle,
+// app_engine_choice.js): when "Spatial Motor" is selected, Friendly match's
+// "Run match" button calls this instead of `startLiveMatch` above. Builds a
+// real `/api/spatial_demo/start` session for the SAME two registered teams
+// Friendly match already built (`homeBuilder.teamId`/`awayBuilder.teamId`),
+// and renders it via the generalized live-controlled-match controller
+// (`startSpatialControlledSession`/`renderSpatialControlledMatch`,
+// app_spatial_demo.js) - the same one the Extras "Live-controlled match"
+// demo uses, mounted into Friendly match's own `live-match-area` instead of
+// the demo screen's `spatial-match-area`.
+//
+// Known Phase 1 limitations (both engines stay, this is the first mode to
+// validate the switch mechanism - not full parity yet):
+// - No pre-match tactics picker for this flow yet (home plays a balanced
+//   stance; "Apply tactics change" mid-match is a harmless no-op with
+//   nothing to read tactics from) - the old engine's Friendly match still
+//   has its full tactics UI, unaffected.
+// - The manager-controls panel (pause/resume/substitute/swap/apply tactics)
+//   only ever manages the "home" side, same limitation the Extras demo
+//   screen already has - if the away side is the human-controlled one, its
+//   own penalties still correctly pause for a real decision (it's included
+//   in `manual_control`), but there's no sub/swap UI for it yet.
+// - No full box-score report at full time, only the final score (see
+//   `renderFriendlySpatialFinishedReport` below) - the spatial engine's
+//   `_team_stats_json`-equivalent isn't wired into this flow yet.
+function startFriendlySpatialMatch(homeTeamId, awayTeamId, seed, manualControl) {
+  document.getElementById("report").innerHTML = "";
+  return startSpatialControlledSession({
+    seed: (seed === null || seed === undefined) ? Math.floor(Math.random() * 100000) : seed,
+    home_team_id: homeTeamId,
+    away_team_id: awayTeamId,
+    manual_control: manualControl,
+  }, {
+    mountId: "live-match-area",
+    idPrefix: "spatial-controlled-friendly",
+    onFinished: renderFriendlySpatialFinishedReport,
+  });
+}
+
+function renderFriendlySpatialFinishedReport(data) {
+  const s = data.state;
+  document.getElementById("live-match-area").innerHTML = "";
+  document.getElementById("report").innerHTML = `
+    <h3>Full time</h3>
+    <p>${s.home_name} <strong>${s.score_home} - ${s.score_away}</strong> ${s.away_name}</p>
+    <p class="muted">Spatial-engine Friendly matches don't have a full box-score report yet (Phase 1 of
+      the global engine switch) - only the final score is shown here. Switch to "Eski Motor" above for
+      the full stats report the old engine already gives.</p>`;
+}
+
 // `allowSubsFor`: null/undefined = both sides can substitute (a single
 // friendly, where the user built both teams themselves); "home"/"away"
 // restricts the "Substitute..." control to just that side (an interactive
@@ -1869,12 +1919,19 @@ function readableTextColor(hex) {
 // `-away`) for a custom/mixed-pool/Legends team that has no single real
 // jersey to look up - 2-letter position label, text color auto-picked for
 // readability against whatever the actual fill color turns out to be.
+// `p.highlightColor` is optional - an extra colored ring drawn around the
+// dot (e.g. gold for a try-celebrating agent, orange for one mid-walk-off/
+// walk-on during a substitution). Omitted by every caller that doesn't pass
+// it, so existing callers render byte-identical to before this was added.
 function playerDotMarkup(p, colors) {
   const color = p.isHome ? colors?.home : colors?.away;
   const fillStyle = color ? ` style="fill:${color}"` : "";
   const fallbackClass = color ? "" : (p.isHome ? " pitch-dot-home" : " pitch-dot-away");
+  const highlightRing = p.highlightColor
+    ? `<circle r="2.8" fill="none" stroke="${p.highlightColor}" stroke-width="0.6"/>` : "";
   return `
     <g class="pitch-dot${fallbackClass}" transform="translate(${p.x},${p.y})">
+      ${highlightRing}
       <circle r="2.2"${fillStyle}/>
       <text y="0.8" style="fill:${readableTextColor(color)}">${POSITION_ABBREV[p.position] || ""}</text>
     </g>`;

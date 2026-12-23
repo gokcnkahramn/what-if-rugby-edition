@@ -11,8 +11,13 @@
 <body>
 <div class="bg-attribution" id="bg-attribution"></div>
 <header>
-  <h1>What If Rugby Edition</h1>
-  <p>Click-driven squad builder. Pick a pool, click a position, click a player - no typing required.</p>
+  <div class="header-top-row">
+    <div>
+      <h1>What If Rugby Edition</h1>
+      <p>Click-driven squad builder. Pick a pool, click a position, click a player - no typing required.</p>
+    </div>
+    <div class="row" id="engine-switch" style="margin:0"></div>
+  </div>
 </header>
 
 <div class="breadcrumb" id="breadcrumb"></div>
@@ -52,20 +57,14 @@
         opponent in a best-of-4 neutral-venue series - win all four to lift the Draft Cup.</span>
     </button>
   </div>
-  <div class="card-grid card-grid-extras">
-    <button class="card card-thin" id="mode-extras">
-      <span class="card-title">Extras</span>
-      <span class="card-desc">The pitch-animation test sandbox, and your Trophy Cabinet - every real
-        competition you've won across Tournament mode, with the year and scoreline.</span>
-    </button>
-  </div>
 </div>
 
 <div class="screen hidden" id="screen-extras">
   <h2>Extras</h2>
+  <p class="muted" id="extras-engine-status"></p>
   <div class="card-grid" id="extras-cards">
     <button class="card" id="extras-animation-test">
-      <span class="card-title">Animation test</span>
+      <span class="card-title">Old Engine Demo</span>
       <span class="card-desc">Experimental - a new continuously-moving pitch visualization, tried out
         on a fixed Hall of Fame Legends vs. 2026 World Rugby Dream Team match. No team-building, just
         click in and watch. A sandbox only - doesn't touch the regular pitch view any other mode uses.</span>
@@ -75,7 +74,43 @@
       <span class="card-desc">Every real Tournament-mode competition you've played as "my team" -
         lift it for real and its crest lights up here, with the year and the scoreline that won it.</span>
     </button>
+    <button class="card" id="extras-spatial-demo">
+      <span class="card-title">Spatial Engine Demo</span>
+      <span class="card-desc">Experimental - a from-scratch 30-player spatial simulation (individual
+        AI, steering, passing, tackling, rucks, scrums, lineouts, mauls, kicking, scoring, cards,
+        substitutions), tried out on the same fixed Hall of Fame Legends vs. 2026 World Rugby Dream
+        Team matchup as the Old Engine Demo above. No team-building, just click in and watch. A
+        sandbox only - doesn't touch any real match mode.</span>
+    </button>
   </div>
+</div>
+
+<div class="screen hidden" id="screen-spatial-demo">
+  <h2>Spatial Engine Demo</h2>
+  <p class="muted">Experimental new from-scratch match engine sandbox - 30 individually-simulated
+    players with their own steering/passing/tackling AI, instead of the classic engine's
+    drive-based abstraction. A fixed test matchup (Hall of Fame Legends vs. the 2026 World Rugby
+    Dream Team), no team-building needed. Runs the full 80-minute match server-side first (takes
+    up to about a minute), then plays back just the notable moments one at a time - same
+    jersey-colors/scoreboard/commentary presentation as the "Old Engine Demo" screen, except each
+    moment is a short real clip of what the spatial engine's own agents actually did, not a
+    synthesized formation. This is a separate test screen - it does not affect the pitch view any
+    other mode uses.</p>
+  <div class="row"><button id="spatial-demo-start-btn" type="button">Start test match</button></div>
+  <div id="spatial-demo-area"></div>
+
+  <h3 class="muted" style="margin-top:28px; border-top:1px solid var(--border); padding-top:14px;">Live-controlled match</h3>
+  <p class="muted">The same fixed Legends vs. Dream Team matchup, run on the spatial engine - but as
+    a real pausable match: set tactics (before kickoff or mid-match), pause/resume, make manual
+    substitutions and position swaps, and resolve your own penalty decisions, against an
+    AI-controlled opponent playing its own randomized gameplan. This is a separate run from the
+    test match above, not the same match mirrored. Nothing here is saved to your match history.</p>
+  <div class="teams" id="spatial-tactics-row">
+    <div id="spatial-tactics-home"></div>
+    <div id="spatial-tactics-away"></div>
+  </div>
+  <div class="row"><button id="spatial-match-start-btn" type="button">Start live-controlled match</button></div>
+  <div id="spatial-match-area"></div>
 </div>
 
 <div class="screen hidden" id="screen-trophy-cabinet">
@@ -90,7 +125,7 @@
 </div>
 
 <div class="screen hidden" id="screen-experimental-3d">
-  <h2>Animation test</h2>
+  <h2>Old Engine Demo</h2>
   <p class="muted">Experimental new pitch-visualization sandbox - players glide continuously between
     positions instead of snapping, and set-piece/penalty shapes are more realistic. A fixed test
     matchup (Hall of Fame Legends vs. the 2026 World Rugby Dream Team), no team-building needed.
@@ -283,6 +318,7 @@
 </div>
 
 <div class="screen hidden" id="screen-friendly">
+  <p class="muted" id="friendly-engine-status"></p>
   <div id="friendly-setup">
     <p class="muted">Pick who controls each side first - a Human side builds its own squad below; an AI side auto-drafts its own best XV from a pool you pick, and manages its own tactics/substitutions/penalty decisions with no further input from you.</p>
     <div class="match-controls" id="friendly-side-control-row">
@@ -322,11 +358,14 @@
 </div>
 
 <script src="app_core.js"></script>
+<script src="app_engine_choice.js"></script>
 <script src="app_navigation.js"></script>
 <script src="app_live_match.js"></script>
 <script src="app_tournament.js"></script>
 <script src="app_draft.js"></script>
 <script src="app_draft_cup.js"></script>
+<script src="app_spatial_live.js"></script>
+<script src="app_spatial_demo.js"></script>
 <script src="app_season.js"></script>
 <script src="app_classic_matches.js"></script>
 <script src="app_extras.js"></script>

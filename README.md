@@ -22,6 +22,32 @@ python -m rugby_sim.webapp
 Open `http://127.0.0.1:5000` - pick a pool, click a position, click a
 player, run the match.
 
+On Windows, you can skip the manual venv/pip steps above by double-clicking
+`run_rugby_sim.bat` instead - it checks for Python on PATH, installs/updates
+`requirements.txt` (fast no-op once already installed), and opens your
+browser automatically. No venv is created since this is a single-user local
+tool with no multi-project dependency conflict to guard against.
+
+You can also build a standalone EXE with no Python installed on the end
+user's machine at all, via [PyInstaller](https://pyinstaller.org/):
+
+```
+pip install pyinstaller
+pyinstaller rugby_sim.spec
+```
+
+This produces `dist/RugbyEdition/RugbyEdition.exe` plus an `_internal`
+folder (a "onedir" build, chosen for faster startup than a single-file
+"onefile" build) - distribute the whole `RugbyEdition` folder together, the
+EXE won't run with `_internal` missing. Double-clicking the EXE starts the
+server and opens the browser automatically, same as the `.bat` launcher.
+
+**Known limitation**: the built EXE fails to start
+(`Failed to load Python DLL ...`) if its folder path contains non-ASCII
+characters - a PyInstaller Windows-bootloader limitation, not a bug in this
+app. Extract/install it to a plain-ASCII path (e.g. `C:\RugbyEdition\`, not
+a path nested under a Windows username with accented letters).
+
 ## What you can do
 
 - **Friendly match / Draft mode / Tournament mode / Season mode** - build
@@ -80,7 +106,7 @@ player, run the match.
   mode, Custom Tournament, and mixable into Season mode's own squad-draft
   pool - never auto-assigned into a real competing union's slot in
   Tournament/Season mode, since Legends aren't a real union with its own
-  schedule/ranking. There's also a dedicated **"Animation test"** screen (a
+  schedule/ranking. There's also a dedicated **"Old Engine Demo"** screen (a
   permanent sandbox, not a regular game mode) with a fixed Hall of Fame
   Legends vs. 2026 World Rugby Dream Team matchup, used to try out this
   project's richer dot-animation pitch visualization without needing to
@@ -115,9 +141,11 @@ player, run the match.
   full interactive Season played that year.
 
 See the module docstrings (`rugby_sim/engine/MATCH_ENGINE_MODEL.md`,
-`rugby_sim/data/sources/ATTRIBUTE_MAPPING.md`, and the code itself) for the
-full, honest details on any feature above - they're written to be the real
-documentation, not just comments.
+`rugby_sim/engine/spatial/SPATIAL_ENGINE_MODEL.md` for the experimental
+continuous-simulation spatial engine behind the Old Engine Demo/Spatial
+Engine Demo screens, `rugby_sim/data/sources/ATTRIBUTE_MAPPING.md`, and the
+code itself) for the full, honest details on any feature above - they're
+written to be the real documentation, not just comments.
 
 ## How to play: a quick tutorial on every in-match choice
 
@@ -150,14 +178,14 @@ one) - this section explains what each one actually does, in plain language.
 
 ## Project layout
 
-| Path                                         | What's there                                                            |
-| -------------------------------------------- | ----------------------------------------------------------------------- |
-| `rugby_sim/models/`                        | `Player`, `Position`, `Team`/`Lineup` - the squad-building core |
-| `rugby_sim/engine/`                        | `MatchEngine` - the phase-by-phase match simulator                    |
-| `rugby_sim/data/`                          | Real player pools, Legends, the rugbydata/Wikipedia data pipeline       |
-| `rugby_sim/tournament/`                    | Real & synthetic tournament formats, standings, rankings, season        |
+| Path                                                                  | What's there                                                                                                                                                                                                                                                                                                          |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rugby_sim/models/`                                                 | `Player`, `Position`, `Team`/`Lineup` - the squad-building core                                                                                                                                                                                                                                               |
+| `rugby_sim/engine/`                                                 | `MatchEngine` - the phase-by-phase match simulator                                                                                                                                                                                                                                                                  |
+| `rugby_sim/data/`                                                   | Real player pools, Legends, the rugbydata/Wikipedia data pipeline                                                                                                                                                                                                                                                     |
+| `rugby_sim/tournament/`                                             | Real & synthetic tournament formats, standings, rankings, season                                                                                                                                                                                                                                                      |
 | `rugby_sim/webapp.py` + `rugby_sim/api_*.py` + `rugby_sim/web/` | The Flask API (a thin entry point registering one Blueprint per mode - team builder, classic matches, single/live match, tournament, season, draft, draft cup, plus `api_catalog.py` for read-only reference data) + clickable web UI (no rugby logic in JS, split into several `app_*.js` files loaded in order) |
-| `rugby_sim/interactive_cli.py`             | A terminal-only alternative to the web UI                               |
+| `rugby_sim/interactive_cli.py`                                      | A terminal-only alternative to the web UI                                                                                                                                                                                                                                                                             |
 
 ## Where fixtures and data come from
 
@@ -323,6 +351,99 @@ real rugby has upsets on purpose. The combined signal is a real, measured
 why both are kept. `TEAM_LEGACY_MAX_BONUS` (+/-0.12) still bounds how far
 either blend can move any single match's probabilities.
 
+### Spatial engine (feasibility check)
+
+**`scripts/calibrate_spatial_ratings.py`** runs the same Monte Carlo
+win-rate metric and the same real 2024 Six Nations fixtures as
+`calibrate_ratings.py` above, but through the Spatial Engine instead of the
+Old Engine. A full 80-minute spatial match costs real wall-clock time to
+simulate (measured: ~53s/match), so the old engine's 15-fixture x 21-seed
+sample is infeasible here (4+ hours); this ran a much smaller 5 fixtures x
+2 seeds (10 matches, ~9 minutes) as a first feasibility check only:
+
+```mermaid
+xychart-beta
+    title "Monte Carlo win-rate accuracy (higher = better, sample size differs a lot - see below)"
+    x-axis ["Old Engine (152 fixtures x 21 seeds)", "Spatial Engine (5 fixtures x 2 seeds)"]
+    y-axis "Accuracy %" 0 --> 100
+    bar [55.5, 70.0]
+```
+
+Encouraging, but the Spatial sample is far too small to draw a real
+conclusion from yet - raise `FIXTURES_TO_RUN`/`RUNS_PER_FIXTURE` in that
+script for a less noisy number if you have the wall-clock budget for it.
+
+## Two match engines, and how they compare
+
+This project now ships two complete match engines and is moving toward
+letting every mode pick either one:
+
+- **Old Engine** (`rugby_sim/engine/match_engine.py`) - the original
+  drive-by-drive simulator every mode has always used. No positional
+  modeling, but calibrated (see below) and fast.
+- **Spatial Engine** (`rugby_sim/engine/spatial/`) - a from-scratch,
+  30-agent continuous simulation: real steering/passing/tackling AI, real
+  rucks/scrums/lineouts/mauls/kicking/cards/substitutions playing out tick
+  by tick on an actual pitch, not an abstraction. See
+  `rugby_sim/engine/spatial/SPATIAL_ENGINE_MODEL.md` for the full mechanic-
+  by-mechanic writeup.
+
+A global **Old Engine / Spatial Engine** switch sits top-right on the main
+menu, with an **Extras** shortcut next to it (the engine-specific sandboxes
+and your Trophy Cabinet). So far only **Friendly match** actually plays
+through the Spatial Engine when selected; every other mode (and all
+AI-vs-AI background simulation - tournament/season fixture auto-sim, Monte
+Carlo previews) still always uses the Old Engine regardless of the switch,
+pending further integration work.
+
+**Head-to-head benchmark** (6 seeds x 5 matchup types, measured directly, no
+UI layer): on score-margin consistency the two engines are close overall
+(~18.4 vs ~20.3 std-dev, Spatial slightly lower). The real difference is
+**blowout frequency** (|margin| > 30, a non-competitive result) - close for
+data-rich matchups, but concentrated in **data-poor matchups** (e.g. Hall of
+Fame Legends, who are missing several real per-player attributes that modern
+squads have):
+
+```mermaid
+xychart-beta
+    title "Blowout-margin (>30pt) matches, out of 30 sampled, by engine"
+    x-axis ["Old Engine", "Spatial Engine"]
+    y-axis "% of matches" 0 --> 100
+    bar [20, 47]
+```
+
+The Old Engine's rating formula dilutes a data gap across many weighted
+fields; Spatial's AI reads a few of those fields in isolation, so a missing
+value hits it harder. This was narrowed (not eliminated, since the real data
+gap is genuine) with a damped attribute backfill for Legends - see
+`rugby_sim/data/legends.py`'s
+`fill_missing_from_overall(..., damping=0.15)` - which brought the fixed
+Legends-vs-2026-Dream-Team matchup from blowouts as wide as 0-64 down to a
+realistic worst case of 0-33, while the Legends side still (honestly) loses
+every sampled seed.
+
+## Recent rules-compliance pass (both engines)
+
+A systematic pass through World Rugby's law book was made against both
+engines' actual code (not assumed), tracked rule-by-rule. Spatial-engine
+highlights: scrum fouls (previously unmodeled entirely), lineout
+throw-straightness fouls and a 5m-from-try-line check, a maul "held up ->
+turnover" rule distinct from its advantage roll, a ruck hands-in-ruck foul,
+a tackle-height/technique dimension on top of the existing discipline roll,
+per-kick-style distance/landing/recovery differentiation, fullback-only
+kick-chase coverage and winger hold-width, an uncontested-scrum fallback
+when a side can't field a front row, and a real event-driven **advantage
+law** (play continues after a foul unless the offending side regains the
+ball or the advantaged side kicks to touch for a lineout, which doesn't
+count as advantage gained). The same advantage law was also added to the
+**Old Engine**, reusing probabilities it already computes per phase rather
+than adding any new positional state. A few investigated gaps were
+deliberately left open rather than force-fixed after real attempts
+overcorrected or needed state neither engine tracks (maul/scrum/lineout
+offside lines, truck-and-trailer, lineout numbers-choice) - all documented
+for a future round. Every change was verified with multi-seed before/after
+measurement against already-accepted realism ranges, not guessed.
+
 ## Developing / verifying changes
 
 Run the whole suite with `python -m pytest -q tests/` (see the test badge
@@ -352,6 +473,12 @@ it yet, see their own failures for specifics). Notable modules:
   Read `rugby_sim/engine/MATCH_ENGINE_MODEL.md` first - the honest,
   per-outcome breakdown of what drives each probability and what isn't
   modeled at all.
+- **Touching the experimental spatial engine** (`rugby_sim/engine/spatial/`,
+  the independent 30-agent continuous simulation behind the Old Engine Demo
+  screen's dot-animation mode and the Spatial Engine Demo)? Read
+  `rugby_sim/engine/spatial/SPATIAL_ENGINE_MODEL.md` first - same honest,
+  per-mechanic convention, plus its own documented known residuals (tackle/
+  ruck volume above real rates, unmodeled scrum fouls, etc.).
 
 ## Keeping real data fresh
 

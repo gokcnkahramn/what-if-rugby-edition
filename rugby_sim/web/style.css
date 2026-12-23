@@ -58,6 +58,7 @@ header {
 
 header h1 { margin: 0; font-size: 1.3rem; }
 header p { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+.header-top-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
 
 .teams {
   display: grid;

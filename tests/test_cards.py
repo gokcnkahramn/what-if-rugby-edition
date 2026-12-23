@@ -157,8 +157,17 @@ def test_card_report_json_shape_and_live_matches_remaining():
     # per-phase roll's outcome boundaries. Re-picked again, 3 -> 6, after
     # the wing-break try (Phase 9) re-shuffled it again. Re-picked again,
     # 6 -> 7, after the kicking/defensive-organization/referee passes
-    # (Phases 11-13) re-shuffled it once more.
-    engine.rng = _random.Random(7)
+    # (Phases 11-13) re-shuffled it once more. Re-picked again, 7 -> 2,
+    # after the recent calibration pass's yellow-card base-rate tuning
+    # (0.015 -> 0.045, a deliberate realism fix, see `match_engine.py`'s
+    # `p_card`) raised how often the per-drive card roll fires downstream.
+    # Re-picked again, 2 -> 0, after the recent rules-compliance pass's
+    # advantage-law window extension (`ADVANTAGE_WINDOW_PHASES`, see
+    # `match_engine.py`) added up
+    # to two extra `rng.random()` calls on any phase that concedes a
+    # defensive penalty, the same class of downstream RNG shift as every
+    # other re-pick in this history.
+    engine.rng = _random.Random(0)
     engine.finish()
     availability.record_match(result)
 
@@ -190,7 +199,14 @@ def test_card_report_json_without_availability_has_no_matches_remaining_field():
     # try" branch (match-engine-depth Phase 6) re-shuffled the same
     # cumulative per-phase roll's outcome boundaries. Re-picked again,
     # 2 -> 3, after the openside flanker's individual jackal-threat bonus
-    # (Phase 8) re-shuffled it again.
+    # (Phase 8) re-shuffled it again. Re-picked again, 3 -> 2, after
+    # the recent calibration pass's yellow-card base-rate tuning (0.015 ->
+    # 0.045, a deliberate realism fix, see `match_engine.py`'s `p_card`)
+    # raised how often the per-drive card roll fires downstream. Re-picked
+    # again, 2 -> 3, after the recent rules-compliance pass's advantage-law
+    # window extension added up to two extra `rng.random()` calls on any
+    # phase that concedes
+    # a defensive penalty, same class of downstream RNG shift.
     engine.rng = _random.Random(3)
     engine.finish()
 

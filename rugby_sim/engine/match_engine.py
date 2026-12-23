@@ -253,6 +253,27 @@ TRY_EDGE_MAX = 0.45
 DRIVE_ORIGIN_SCRUM_PROB = 0.35
 DRIVE_ORIGIN_LINEOUT_PROB = 0.40
 
+# Advantage law, added in the recent rules-compliance pass: extended from a
+# single same-phase try-only check to a short compressed "window" of chances
+# (this engine resolves a drive as a handful of whole phases, not individual ticks like
+# the spatial engine, so a real multi-tick window isn't representable here -
+# this is the closest faithful analogue at this engine's own granularity).
+# Each window phase first checks whether the attack would score (advantage
+# realized outright), then whether the defense regains the ball (advantage
+# voided, the original penalty is applied for real, matching the spatial
+# engine's "the instant the offending side gets the ball back, advantage is
+# over"). If the window runs out with the attack neither scoring nor losing
+# the ball, the attack has genuinely KEPT the ball through the advantage
+# period - per the real law (and the user's own framing, 2026-12-23: "topu
+# rakip kaptığı an avantaj bitiyor... elinde tutarsa gerçekleşmiş olur"),
+# that alone is enough to realize advantage, so the penalty is waived and
+# play simply continues. Does not model the spatial engine's separate
+# "kick to touch doesn't count as advantage" exception - this window is a
+# compressed probabilistic abstraction, not a sequence of real, distinct
+# phases with their own kick-or-carry decision, so there's no real "kicked
+# to touch" event inside it to except.
+ADVANTAGE_WINDOW_PHASES = 2
+
 # -- Knockout tiebreak (decide_winner=True only - see MatchEngine.__init__) -
 # Real World Rugby knockout procedure when a tie, draws aren't allowed:
 # extra time (2x10 = 20 min, played in FULL regardless of scoring during it
@@ -2023,11 +2044,19 @@ class MatchEngine:
         # separately invented formula per outcome.
         edge += self._team_legacy_edge(attacking) - self._team_legacy_edge(defending)
 
+        # Penalty-concession rate, tuned in a recent calibration pass:
+        # empirically measured (30-seed sample, ENGLAND_SAMPLE v
+        # ENGLAND_SAMPLE) at ~6.3 penalty goals/match before this change,
+        # against a real top-flight benchmark of roughly 3-4/match combined -
+        # these two base constants were scaled down by ~0.55x (one coherent
+        # "penalty-concession rate" tuning pass, not two independent
+        # experiments) to bring the per-phase concession rate, and therefore
+        # the resulting penalty-goal count, down toward that real range.
         discipline_edge = (70 - discipline_def) / 100
-        p_pen_conceded_by_def = self._clamp(0.14 + discipline_edge * 0.12, 0.03, 0.35)
+        p_pen_conceded_by_def = self._clamp(0.08 + discipline_edge * 0.065, 0.02, 0.22)
 
         discipline_edge_atk = (70 - discipline_atk) / 100
-        p_pen_conceded_by_atk = self._clamp(0.08 + discipline_edge_atk * 0.10, 0.02, 0.30)
+        p_pen_conceded_by_atk = self._clamp(0.045 + discipline_edge_atk * 0.055, 0.012, 0.16)
 
         # A blitz-leaning defence rushes up fast and risks mistiming it -
         # a real, modest extra card risk (see `_defensive_style`'s own
@@ -2035,7 +2064,15 @@ class MatchEngine:
         # own risk/reward shows up in the individual break probabilities
         # instead, not in cards).
         defensive_style_card = self._defensive_style(defending)
-        p_card = 0.015 * self._clamp(1.4 - discipline_def / 70, 0.3, 2.0) * (1 + max(0.0, defensive_style_card) * 0.3)
+        # Yellow-card rate, tuned in the same calibration pass: empirically
+        # measured (30-seed sample) at ~0.30 yellow cards/match before this
+        # change, against a real top-flight benchmark of roughly 1-1.5/match
+        # combined - base constant raised 0.015 -> 0.045 (3x, one
+        # single-constant change) as a deliberately partial first step rather
+        # than jumping straight to the full 5-8x gap in one move, consistent
+        # with this project's own hard-learned calibration discipline (change
+        # one constant, measure, confirm direction before going further).
+        p_card = 0.045 * self._clamp(1.4 - discipline_def / 70, 0.3, 2.0) * (1 + max(0.0, defensive_style_card) * 0.3)
 
         # Card check: once per DRIVE, not per phase (a cynical/foul-based
         # card is a whole-possession event, not something re-rolled on
@@ -2443,21 +2480,39 @@ class MatchEngine:
             # free byproduct of the existing cumulative-roll menu).
             slice_position = (roll - (cumulative - p_pen_conceded_by_def)) / p_pen_conceded_by_def
             via = "offside" if slice_position < 0.5 else "not_releasing"
-            # Referee system, part 2: advantage. The referee doesn't blow
-            # immediately - if the attack was ALREADY in a position to
-            # score anyway (this phase's own zone-gated `p_try`, rolled
-            # fresh), advantage is played and the try stands instead of
-            # the penalty - a real, named rugby concept, not just
-            # commentary flavor: it genuinely changes which outcome this
-            # phase resolves to.
-            if self.rng.random() < p_try:
+            # Referee system, part 2: advantage, added in the recent
+            # rules-compliance pass. The referee doesn't blow immediately -
+            # play on for a short window;
+            # a try during it realizes advantage outright, the defense
+            # regaining the ball voids it (penalty stands), and simply
+            # keeping the ball for the whole window also realizes it (no
+            # penalty) - see `ADVANTAGE_WINDOW_PHASES`'s own comment for why
+            # this is a compressed per-drive check rather than a real
+            # multi-phase loop.
+            realized_via_try = False
+            regained_by_defense = False
+            for _ in range(ADVANTAGE_WINDOW_PHASES):
+                if self.rng.random() < p_try:
+                    realized_via_try = True
+                    break
+                if self.rng.random() < (p_breakdown_turnover + p_pen_conceded_by_atk):
+                    regained_by_defense = True
+                    break
+            if realized_via_try:
                 self._score_try(
                     attacking, minute, result,
                     individual_flavor="plays advantage and goes over - no need to bring it back for the penalty.",
                 )
                 return "try"
-            self._score_penalty_chance(attacking, defending, minute, result, via=via)
-            return "penalty"
+            if regained_by_defense:
+                self._score_penalty_chance(attacking, defending, minute, result, via=via)
+                return "penalty"
+            result.events.append(self._event(
+                minute, attacking,
+                f"{attacking.name} play advantage and keep the ball - no penalty needed.",
+                result,
+            ))
+            return "continue"
         if take(p_breakdown_turnover):
             result.stats[defending.name].turnovers_won += 1
             result.stats[attacking.name].turnovers_conceded += 1
@@ -2777,6 +2832,18 @@ class MatchEngine:
 
         roll = self.rng.random()
         if roll < p_scrum_penalty:
+            # Pre-existing bug, found via a seed-sensitivity check while
+            # verifying the advantage-law change above (the real
+            # `scrums_won`-across-both-teams == `scrums_contested`-across-
+            # both-teams invariant `tests/test_match_stats_system.py`
+            # checks had never actually been exercised on this branch
+            # before - it only increments `scrums_contested` above and then
+            # returned without crediting `scrums_won` to anyone). The
+            # defending side infringed at a scrum the attacking side itself
+            # won the put-in for, so the attacking side gets the
+            # `scrums_won` credit here, same convention as every other
+            # "attacking side keeps/wins this scrum" case in this method.
+            result.stats[attacking.name].scrums_won += 1
             self._score_penalty_chance(attacking, defending, minute, result, via="scrum")
             return "penalty"
         if roll < p_scrum_penalty + p_scrum_turnover:

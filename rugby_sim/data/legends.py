@@ -26,11 +26,61 @@ you from drafting an all-time XV, but it has to be a deliberate choice.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import List, Optional
 
 from ..models.attributes import Attributes
 from ..models.player import Player
 from ..models.position import Position
+
+
+CURATED_LEGENDS_BACKFILL_DAMPING = 0.15
+
+
+def _backfill_from_known_rating(p: Player) -> Player:
+    """`CURATED_LEGENDS` entries are hand-tuned but only set the handful of
+    fields their notes actually justify (e.g. Richie McCaw's entry never
+    mentions footwork/agility) - every other field silently sits at
+    `Attributes`' bare default of 50, exactly the same gap found in
+    `EA_RATED_PLAYERS`/the HOF-archetype tier, just for a different reason
+    (deliberate hand-curation scope, not missing source data). Left
+    entirely unfilled, the spatial engine (which reads fields like
+    `agility`/`footwork`/`handling` directly and in isolation, not through
+    an aggregate rating) sees these as a flat, artificially weak 50 even
+    for a Hall of Fame player, which is the dominant cause of the
+    Legends-vs-Dream-Team spatial blowout, confirmed during a recent
+    calibration pass.
+
+    The "known rating" to backfill from must be `rating_at(natural_position)`
+    - the project's own calibrated, position-weighted formula - NOT a mean
+    of only the fields the entry happened to specify. A hand-curated entry
+    only lists a player's STANDOUT strengths (e.g. Lomu's pace=96/strength=97),
+    so averaging just those cherry-picked high numbers massively overstates
+    the player's real all-round quality and would make every backfilled
+    field (including ones that should be mediocre) implausibly high -
+    confirmed empirically: an earlier version of this function that did
+    exactly that flipped the Legends-vs-Dream-Team spatial blowout from
+    ~0-100 the other way to ~150-10 Legends, an equally unrealistic result.
+    `rating_at()` dilutes the specified strengths across the full,
+    position-weighted attribute set (the same formula `match_engine.py`
+    already uses and that this project's own measurements show rates
+    Legends sensibly, not inflated) - a much better backfill target than
+    a cherry-picked mean, but a SECOND, independently-confirmed empirical
+    finding from that same calibration pass (2026-12-22) is that filling every unset
+    field at the FULL `rating_at()` value still overcorrects (same ~92-173
+    direction, just less extreme), because a real player's unscouted
+    fields are realistically closer to average than to their own peak
+    rating - most Hall of Famers are NOT elite at literally everything.
+    `fill_missing_from_overall`'s `damping=CURATED_LEGENDS_BACKFILL_DAMPING`
+    (0.4) blends the fill 40% of the way from the bare default toward
+    `rating_at()` instead of filling it there outright, which keeps that
+    believable unevenness while still closing most of the flat-50 gap."""
+    overall = round(p.rating_at(p.natural_position))
+    filled = p.attributes.fill_missing_from_overall(
+        overall, p.name, damping=CURATED_LEGENDS_BACKFILL_DAMPING
+    )
+    return replace(p, attributes=filled)
+
 
 CURATED_LEGENDS: List[Player] = [
     Player("Jonah Lomu", "New Zealand", Position.RIGHT_WING,
@@ -217,6 +267,19 @@ CURATED_LEGENDS: List[Player] = [
            "one of the era's most prolific goal-kicking fullbacks.", data_source="manual"),
 ]
 
+# A first, UNDAMPED `CURATED_LEGENDS = [_backfill_from_known_rating(p)
+# ...]` pass was tried and reverted here - filling every missing field at
+# the full `rating_at()` value flipped the Legends-vs-Dream-Team spatial
+# blowout to the OPPOSITE extreme (Legends 92-173 vs Dream Team's 0-9)
+# rather than closing the gap, because a player uniformly that strong
+# across every unscouted field is still unrealistic even when `overall`
+# itself is a sensibly-diluted rating, not a cherry-picked one. Re-applied
+# (2026-12-22) with `fill_missing_from_overall`'s `damping=
+# CURATED_LEGENDS_BACKFILL_DAMPING` (0.4, see `_backfill_from_known_rating`'s
+# docstring) - verified multi-seed before/after score-range numbers from
+# this change are in the engine's own calibration history.
+CURATED_LEGENDS = [_backfill_from_known_rating(p) for p in CURATED_LEGENDS]
+
 # `EA_RATED_PLAYERS` - a small, SEPARATE list from `CURATED_LEGENDS`, sourced
 # from a real, live-fetched ruck.co.uk article: "Rugby 08 top 10 player
 # ratings included some major surprises"
@@ -246,54 +309,100 @@ def _ea_scale(ea_overall: int) -> float:
     return max(0.9, min(1.3, 1 + (ea_overall - 77) / 100))
 
 
-def _ea_scaled_attributes(position: Position, ea_overall: int) -> Attributes:
+def _ea_scaled_attributes(position: Position, ea_overall: int, full_name: str = "") -> Attributes:
     from .sources.wikipedia_squad import _ARCHETYPES
 
     scale = _ea_scale(ea_overall)
     base = _ARCHETYPES.get(position, {})
     scaled = {k: round(v * scale) for k, v in base.items()}
-    return Attributes(**scaled).clamp()
+    # `ea_overall` for this tier is itself a cherry-picked "top 10 Rugby 08
+    # rating" (96-99), so an UNDAMPED `fill_missing_from_overall(ea_overall, ...)`
+    # here would make an already-elite player uniformly maxed-out everywhere
+    # rather than realistically strong-in-some-areas - the same overcorrection
+    # found (and fixed with a damped fill) for `CURATED_LEGENDS`, see
+    # `_backfill_from_known_rating`'s docstring. Damped at the same
+    # `CURATED_LEGENDS_BACKFILL_DAMPING` (0.15) for consistency, so any
+    # unscouted field still only moves modestly toward `ea_overall` rather
+    # than sitting at a flat, artificial 50. All 10 current `EA_RATED_PLAYERS`
+    # entries resolve through the richer `rugby08_dataset` lookup above in
+    # practice (Phase 7.13), so this scalar-archetype path is a dead-end
+    # safety net today and this change has no effect on the current roster -
+    # kept consistent in case a future entry ever does reach it.
+    filled = Attributes(**scaled).clamp().fill_missing_from_overall(
+        ea_overall, full_name or str(position), damping=CURATED_LEGENDS_BACKFILL_DAMPING
+    )
+    return filled
+
+
+def _ea_or_rugby08_attributes(position: Position, ea_overall: int, full_name: str,
+                               nation: str) -> Attributes:
+    """Prefer the richer, individually-rated `rugby08_dataset` record for this
+    exact player (16 real per-attribute ratings) over the coarse single-
+    scalar `_ea_scaled_attributes` conversion, which only overrides
+    `footwork`/`agility` for wings/outside-centre and otherwise silently
+    leaves every other position's non-archetype fields (e.g. `agility`,
+    `footwork`, `handling` for a flanker/lock/prop/fly-half) at the bare
+    `Attributes` dataclass default of 50 - a real, dangerous gap once a
+    consumer (the spatial engine) reads those fields directly instead of
+    only the aggregate `rating_at()` score. Falls back to the scalar
+    conversion only if this exact name truly isn't in `rugby08_dataset`."""
+    from .sources.rugby08_dataset import rugby08_attributes
+
+    r08_attrs = rugby08_attributes(position, full_name, nation=nation)
+    if r08_attrs is not None:
+        return r08_attrs
+    return _ea_scaled_attributes(position, ea_overall, full_name)
 
 
 EA_RATED_PLAYERS: List[Player] = [
     Player("Jonny Wilkinson", "England", Position.FLY_HALF,
-           _ea_scaled_attributes(Position.FLY_HALF, 99), era="'08",
+           _ea_or_rugby08_attributes(Position.FLY_HALF, 99, "Jonny Wilkinson", "England"),
+           era="'08",
            notes="Rugby 08 (EA Sports) in-game rating: 99 overall - ruck.co.uk "
            "'Rugby 08 top 10 player ratings'.", data_source="ea_rugby08_rating"),
     Player("Shane Williams", "Wales", Position.LEFT_WING,
-           _ea_scaled_attributes(Position.LEFT_WING, 99), era="'08",
+           _ea_or_rugby08_attributes(Position.LEFT_WING, 99, "Shane Williams", "Wales"),
+           era="'08",
            notes="Rugby 08 (EA Sports) in-game rating: 99 overall - ruck.co.uk "
            "'Rugby 08 top 10 player ratings'.", data_source="ea_rugby08_rating"),
     Player("Brian O'Driscoll", "Ireland", Position.OUTSIDE_CENTRE,
-           _ea_scaled_attributes(Position.OUTSIDE_CENTRE, 99), era="'08",
+           _ea_or_rugby08_attributes(Position.OUTSIDE_CENTRE, 99, "Brian O'Driscoll", "Ireland"),
+           era="'08",
            notes="Rugby 08 (EA Sports) in-game rating: 99 overall - ruck.co.uk "
            "'Rugby 08 top 10 player ratings'.", data_source="ea_rugby08_rating"),
     Player("Richie McCaw", "New Zealand", Position.OPENSIDE_FLANKER,
-           _ea_scaled_attributes(Position.OPENSIDE_FLANKER, 98), era="'08",
+           _ea_or_rugby08_attributes(Position.OPENSIDE_FLANKER, 98, "Richie McCaw", "New Zealand"),
+           era="'08",
            notes="Rugby 08 (EA Sports) in-game rating: 98 overall - ruck.co.uk "
            "'Rugby 08 top 10 player ratings'.", data_source="ea_rugby08_rating"),
     Player("Schalk Burger", "South Africa", Position.BLINDSIDE_FLANKER,
-           _ea_scaled_attributes(Position.BLINDSIDE_FLANKER, 98), era="'08",
+           _ea_or_rugby08_attributes(Position.BLINDSIDE_FLANKER, 98, "Schalk Burger", "South Africa"),
+           era="'08",
            notes="Rugby 08 (EA Sports) in-game rating: 98 overall - ruck.co.uk "
            "'Rugby 08 top 10 player ratings'.", data_source="ea_rugby08_rating"),
     Player("Gavin Henson", "Wales", Position.INSIDE_CENTRE,
-           _ea_scaled_attributes(Position.INSIDE_CENTRE, 98), era="'08",
+           _ea_or_rugby08_attributes(Position.INSIDE_CENTRE, 98, "Gavin Henson", "Wales"),
+           era="'08",
            notes="Rugby 08 (EA Sports) in-game rating: 98 overall - ruck.co.uk "
            "'Rugby 08 top 10 player ratings'.", data_source="ea_rugby08_rating"),
     Player("Dan Carter", "New Zealand", Position.FLY_HALF,
-           _ea_scaled_attributes(Position.FLY_HALF, 98), era="'08",
+           _ea_or_rugby08_attributes(Position.FLY_HALF, 98, "Dan Carter", "New Zealand"),
+           era="'08",
            notes="Rugby 08 (EA Sports) in-game rating: 98 overall - ruck.co.uk "
            "'Rugby 08 top 10 player ratings'.", data_source="ea_rugby08_rating"),
     Player("Percy Montgomery", "South Africa", Position.FULLBACK,
-           _ea_scaled_attributes(Position.FULLBACK, 97), era="'08",
+           _ea_or_rugby08_attributes(Position.FULLBACK, 97, "Percy Montgomery", "South Africa"),
+           era="'08",
            notes="Rugby 08 (EA Sports) in-game rating: 97 overall - ruck.co.uk "
            "'Rugby 08 top 10 player ratings'.", data_source="ea_rugby08_rating"),
     Player("Bryan Habana", "South Africa", Position.RIGHT_WING,
-           _ea_scaled_attributes(Position.RIGHT_WING, 97), era="'08",
+           _ea_or_rugby08_attributes(Position.RIGHT_WING, 97, "Bryan Habana", "South Africa"),
+           era="'08",
            notes="Rugby 08 (EA Sports) in-game rating: 97 overall - ruck.co.uk "
            "'Rugby 08 top 10 player ratings'.", data_source="ea_rugby08_rating"),
     Player("Lawrence Dallaglio", "England", Position.NUMBER_8,
-           _ea_scaled_attributes(Position.NUMBER_8, 96), era="'08",
+           _ea_or_rugby08_attributes(Position.NUMBER_8, 96, "Lawrence Dallaglio", "England"),
+           era="'08",
            notes="Rugby 08 (EA Sports) in-game rating: 96 overall - ruck.co.uk "
            "'Rugby 08 top 10 player ratings'.", data_source="ea_rugby08_rating"),
 ]

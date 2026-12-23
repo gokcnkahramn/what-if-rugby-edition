@@ -1130,7 +1130,7 @@ async function startExperimentalLiveMatch() {
 }
 
 async function enterExperimental3dMode() {
-  navTo("screen-experimental-3d", "Animation test", () => showScreen("screen-experimental-3d"));
+  navTo("screen-experimental-3d", "Old Engine Demo", () => showScreen("screen-experimental-3d"));
   const restartBtn = document.getElementById("experimental-3d-restart-btn");
   restartBtn.textContent = "Start test match";
   restartBtn.onclick = startExperimentalMatch;

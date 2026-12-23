@@ -2,3 +2,7 @@ rugby_sim/data/cache/
 __pycache__/
 *.pyc
 
+# PyInstaller build output (rugby_sim.spec) - rebuilt locally, never committed.
+build/
+dist/
+

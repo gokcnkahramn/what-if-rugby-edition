@@ -2,9 +2,10 @@
 // ===================== Extras (Animation test + Trophy Cabinet) =====================
 
 function enterExtrasMode() {
-  navTo("screen-extras", "Extras", () => showScreen("screen-extras"));
+  navTo("screen-extras", "Extras", () => { showScreen("screen-extras"); renderActiveEngineNote(); });
   document.getElementById("extras-animation-test").onclick = enterExperimental3dMode;
   document.getElementById("extras-trophy-cabinet").onclick = enterTrophyCabinetMode;
+  document.getElementById("extras-spatial-demo").onclick = enterSpatialDemoMode;
 }
 
 // ---- Trophy Cabinet ----

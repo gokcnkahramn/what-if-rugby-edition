@@ -383,8 +383,24 @@ def _cross_reference_attributes(
     return None, "wikipedia_archetype"
 
 
-def _archetype_attributes(position: Position) -> Attributes:
-    return Attributes(**_ARCHETYPES.get(position, {})).clamp()
+def _archetype_attributes(position: Position, seed_key: Optional[str] = None) -> Attributes:
+    """The flat per-position template only defines a handful of fields (see
+    `_ARCHETYPES`'s own comment - deliberately mid-table, not a per-player
+    rating) - every field it doesn't mention would otherwise silently sit at
+    `Attributes`' bare default of 50. Backfills those from the template's own
+    defined-field average (the only "known rating" signal that exists at
+    this generic tier) instead of leaving a flat, artificially-low default.
+    `seed_key` should be the player's own name when available (gives that
+    player their own small, deterministic variation instead of every player
+    at the position being byte-identical in the backfilled fields too) -
+    falls back to the position's own name when no stronger per-player signal
+    exists (e.g. a caller with no name in scope)."""
+    base = Attributes(**_ARCHETYPES.get(position, {})).clamp()
+    defined = _ARCHETYPES.get(position, {})
+    if not defined:
+        return base
+    overall = round(sum(defined.values()) / len(defined))
+    return base.fill_missing_from_overall(overall, seed_key or f"archetype:{position.name}")
 
 
 def describe_attribute_source(source: str, *, historical: bool = False) -> Optional[str]:
@@ -422,7 +438,8 @@ _MAX_STATS_NUDGE = 6
 
 
 def _proxy_attributes(position: Position, caps: Optional[int] = None,
-                       tournament_stats: Optional[dict] = None) -> tuple[Attributes, str]:
+                       tournament_stats: Optional[dict] = None,
+                       seed_key: Optional[str] = None) -> tuple[Attributes, str]:
     """Starts from the flat `_archetype_attributes(position)` baseline and
     applies up to two small, bounded nudges when there's real (if coarse)
     signal to justify them - used for pre-2018 historical players who have
@@ -441,7 +458,7 @@ def _proxy_attributes(position: Position, caps: Optional[int] = None,
     real tournament-stats match), else the unchanged `"historical_archetype"`
     - a player with genuinely zero real signal gets EXACTLY the old flat
     archetype value, no regression."""
-    base = _archetype_attributes(position)
+    base = _archetype_attributes(position, seed_key=seed_key)
     caps_nudge = min(_MAX_CAPS_NUDGE, (caps or 0) // 15)
     stats_nudge_tries = 0
     stats_nudge_points = 0
@@ -508,7 +525,7 @@ def build_wikipedia_pool(short_code: str, nation: str, season: str = "2026") -> 
             full_name, peer_proxies=peer_proxies_by_position.get(position)
         )
         if attrs is None:
-            attrs, source = _proxy_attributes(position, entry.get("caps"))
+            attrs, source = _proxy_attributes(position, entry.get("caps"), seed_key=full_name)
         if source not in ("legends_curated", "ea_rugby08_rating"):
             attrs = scale_to_union_strength(attrs, strength)
         note = describe_attribute_source(source) or (

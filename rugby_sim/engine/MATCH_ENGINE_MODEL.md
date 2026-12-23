@@ -922,13 +922,13 @@ another outcome's own formula.
 |---|---|---|
 | **Try** | `p = clamp(0.11 + edge*0.10, 0.02, 0.45)`, `edge = (attack_rating − tackling_def)/100` | attacking team's `attack` sub-rating vs defending team's `tackling` sub-rating |
 | **Drop goal** | `p = clamp(0.004 + (dg_skill − 55)/1500, 0.001, 0.01)`, `dg_skill = (place_kicking_range + game_intelligence)/2` for the attacking side's designated kicker (`_best_kicker`, same player used for conversions/penalties) | the attacking kicker's own `place_kicking_range` (execution/range) and `game_intelligence` (decision to go for it) attributes - a per-player read, like the conversion/penalty-goal rolls, not a team sub-rating average |
-| **Penalty conceded by defense** (open play) | `p = clamp(0.14 + edge*0.12, 0.03, 0.35)`, `edge = (70 − discipline_def)/100` | defending team's `discipline` sub-rating only (not fit-scaled - see `ATTRIBUTE_MAPPING.md`/module docstring: discipline isn't treated as position-dependent) |
+| **Penalty conceded by defense** (open play) | `p = clamp(0.08 + edge*0.065, 0.02, 0.22)`, `edge = (70 − discipline_def)/100` | defending team's `discipline` sub-rating only (not fit-scaled - see `ATTRIBUTE_MAPPING.md`/module docstring: discipline isn't treated as position-dependent) |
 | **Scrum penalty** (`_resolve_scrum`, scrum-origin drives only) | `p = clamp(0.04 + edge*0.05, 0.0, 0.12)`, `edge = (scrum_atk − scrum_def)/100` | both teams' `scrum` sub-rating (front row + locks only, via `CATEGORY_POSITION_GROUPS`) |
 | **Scrum turnover ("against the head")** (`_resolve_scrum`) | `p = clamp(0.01 − edge*0.02, 0.002, 0.05)`, same `edge` as the scrum penalty above | same scrum sub-ratings; names the specific weakest attacking front-row player and strongest defending one in commentary |
 | **Lineout turnover** (`_resolve_lineout`, lineout-origin drives only) | `p = clamp(0.05 − edge*0.06, 0.01, 0.14)`, `edge = ((thrower_throwing + attacking_jumping)/2 − defending_jumping)/100` | the attacking HOOKER's `lineout_throwing` + each side's best jumper's `lineout_jumping` (`_best_lineout_jumper`) - two NAMED individuals per side, not a team-sub-rating average |
 | **Breakdown turnover** | `p = clamp(0.06 + edge*0.08, 0.01, 0.18)`, `edge = (breakdown_def − breakdown_atk)/100` | defending team's `tackle_technique` sub-rating (dominant hits + jackal threat) vs attacking team's `handling` sub-rating - a deliberately separate swing term from both the scrum and lineout ones, so a jackal-heavy back row creates turnovers independent of set-piece strength |
-| **Card (against the defending team)** | `p = 0.015 * clamp(1.4 − discipline_def/70, 0.3, 2.0)` | **fixed**: this now reads the *defending* team's discipline sub-rating, as the outcome name always said it should (a less-disciplined defense gives away more cards) - previously this line read `discipline_atk` (the attacking team's discipline) instead, a confirmed bug; see "Fixed in this pass" below |
-| **Penalty conceded by attack** | `p = clamp(0.08 + edge*0.10, 0.02, 0.30)`, `edge = (70 − discipline_atk)/100` | attacking team's `discipline` sub-rating only |
+| **Card (against the defending team)** | `p = 0.045 * clamp(1.4 − discipline_def/70, 0.3, 2.0) * (1 + max(0, defensive_style_card)*0.3)` | **fixed**: this now reads the *defending* team's discipline sub-rating, as the outcome name always said it should (a less-disciplined defense gives away more cards) - previously this line read `discipline_atk` (the attacking team's discipline) instead, a confirmed bug; see "Fixed in this pass" below. Base constant raised 0.015 → 0.045 in a recent calibration pass after a 30-seed measurement found yellow cards at ~0.30/match vs a real ~1.0-1.5/match target - a deliberate 3x partial step rather than the full ~5-8x gap in one move, re-measured afterward at ~1.37/match |
+| **Penalty conceded by attack** | `p = clamp(0.045 + edge*0.055, 0.012, 0.16)`, `edge = (70 − discipline_atk)/100` | attacking team's `discipline` sub-rating only |
 | **Handling error** | `p = clamp(0.16 − edge*0.10, 0.04, 0.35)`, `edge = (handling_rating − 60)/100` | attacking team's `handling` sub-rating only (no defending-side pressure term) |
 | **No outcome ("defense holds")** | whatever probability mass remains after all the above | implicitly whatever's left; not its own formula |
 
@@ -958,6 +958,19 @@ have now actually been fixed in `_resolve_drive`:
    a defending team with good discipline (sub-rating 80) now rolls
    `p_card ≈ 0.0045` - the probability now correctly rises as the
    defending side's own discipline gets worse, not the attacking side's.
+3. **Penalty-concession and yellow-card rates retuned** in a recent
+   calibration pass. A fresh 30-seed baseline measured penalty goals at ~6.27/match
+   (real rates suggest ~3-4/match) and yellow cards at ~0.30/match (real
+   rates suggest ~1.0-1.5/match). Both open-play penalty-concession formulas
+   (defense and attack) had their base/scale terms scaled down by ~0.55x,
+   and the card-rate base constant was raised 3x (0.015 → 0.045) - a
+   deliberate single step rather than closing the full gap at once, per this
+   project's "change one constant, measure, confirm direction" discipline.
+   Re-measured on the same 30 seeds: yellow cards 0.30 → 1.37/match (target
+   reached), red cards 0.067 → 0.13/match, penalty goals 6.27 → 4.4/match
+   (improved, not yet fully at the ~3-4/match target - a residual worth a
+   future follow-up pass), tries 4.53 → 5.83/match (a side effect of fewer
+   penalty-ending drives, still within realistic bounds).
 
 All of the attacking-side and defending-side sub-ratings above are run
 through `_active_card_penalty` first (a team playing a player down from an
