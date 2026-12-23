@@ -351,27 +351,50 @@ real rugby has upsets on purpose. The combined signal is a real, measured
 why both are kept. `TEAM_LEGACY_MAX_BONUS` (+/-0.12) still bounds how far
 either blend can move any single match's probabilities.
 
-### Spatial engine (feasibility check)
+### Spatial engine
 
-**`scripts/calibrate_spatial_ratings.py`** runs the same Monte Carlo
-win-rate metric and the same real 2024 Six Nations fixtures as
-`calibrate_ratings.py` above, but through the Spatial Engine instead of the
-Old Engine. A full 80-minute spatial match costs real wall-clock time to
-simulate (measured: ~53s/match), so the old engine's 15-fixture x 21-seed
-sample is infeasible here (4+ hours); this ran a much smaller 5 fixtures x
-2 seeds (10 matches, ~9 minutes) as a first feasibility check only:
+**`scripts/calibrate_spatial_ratings_full.py`** runs the SAME real national
+fixtures `calibrate_ratings_full_history.py` pulls (2022-2026, 152 real
+fixtures) and the same Monte Carlo win-rate metric, through the Spatial
+Engine instead of the Old Engine. A full 80-minute spatial match costs real
+wall-clock time (re-measured: ~52s/match), so the old engine's full
+152-fixture x 21-seed scale is infeasible here (~41 hours); this instead
+strides every 5th real fixture (31 fixtures, spanning all 5 real seasons) x
+3 seeds (93 matches, ~80 minutes) - a much larger, more representative
+sample than the original 5-fixture feasibility probe, though still smaller
+than the old engine's:
 
 ```mermaid
 xychart-beta
-    title "Monte Carlo win-rate accuracy (higher = better, sample size differs a lot - see below)"
-    x-axis ["Old Engine (152 fixtures x 21 seeds)", "Spatial Engine (5 fixtures x 2 seeds)"]
+    title "Monte Carlo win-rate accuracy, national fixtures (higher = better)"
+    x-axis ["Old Engine (152 fixtures x 21 seeds)", "Spatial Engine (31 fixtures x 3 seeds)"]
     y-axis "Accuracy %" 0 --> 100
-    bar [55.5, 70.0]
+    bar [55.5, 48.4]
 ```
 
-Encouraging, but the Spatial sample is far too small to draw a real
-conclusion from yet - raise `FIXTURES_TO_RUN`/`RUNS_PER_FIXTURE` in that
-script for a less noisy number if you have the wall-clock budget for it.
+**Honest answer to "has it actually improved": no, not on this bigger,
+fairer sample** - 48.4% is below both the Old Engine's number and the
+earlier tiny 70% feasibility reading (which was noise from only 10 matches).
+A separate, more concerning pattern showed up in the same run: across all 31
+real fixtures, every single one of the 3 seeded runs picked the SAME winner
+(93/93 unanimous) - real rugby (and this project's own Monte Carlo design
+elsewhere) expects some seed-to-seed outcome variance even for a clear
+favorite. This suggests the Spatial Engine's win/loss outcome is currently
+driven almost entirely by relative squad strength with too little genuine
+match-to-match randomness in WHO wins (only in the score), which is a real,
+open question worth its own investigation, not something this run attempted
+to fix.
+
+**Abnormal-score check** (`scripts/spatial_abnormal_score_check.py`): separately
+checked whether the Spatial Engine ever produces an unrealistic SCORELINE
+(not just the wrong winner) across 4 real matchup types - data-rich-vs-rich,
+data-rich-vs-poor, data-poor-vs-poor (Legends vs Dream Team), and club-vs-club,
+8 seeds each (32 matches). Zero were abnormal by this project's own
+realistic-elite-rugby ceiling (a side reaching 90+, or a 70+ margin) - the
+worst case sampled was a 62-point total and a 50-point margin (Legends vs
+Dream Team), both inside bounds. So: scorelines stay realistic in magnitude
+across every data type tried; the open issue above is about win/loss
+predictability, not score blowouts.
 
 ## Two match engines, and how they compare
 
