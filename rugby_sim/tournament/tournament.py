@@ -440,8 +440,19 @@ class Tournament:
         all_results: List[MatchResult] = []
         counter = 0
         for pool_name, teams in named_pools.items():
-            pool_total_rounds = max(len(teams) - 1, 1)
-            for fx in round_robin(teams):
+            pool_fixtures = round_robin(teams)
+            # Was `max(len(teams) - 1, 1)` - correct for an EVEN pool size,
+            # but `round_robin()` pads an ODD one (a real 2023 World Cup
+            # pool is 5 teams) with a "BYE" and needs `len(teams)` rounds,
+            # not `len(teams) - 1` (a team sits out exactly one round each,
+            # so 5 teams need 5 matchdays to fit all 10 matches, not 4) -
+            # user-reported, with a real 2023 replay: "Matchday 2 of 4"
+            # showed up as a mislabeled/overrun denominator. Computed from
+            # the real generated fixtures' own round numbers instead of
+            # re-deriving the formula here, the same safe pattern
+            # `run_round_robin` above already uses.
+            pool_total_rounds = max((f.round_no for f in pool_fixtures), default=1)
+            for fx in pool_fixtures:
                 # `round_robin()` already numbers each fixture's real
                 # round - surfaced here so the live/paused match screen
                 # shows "Pool stage - Matchday N of M", not just "Pool

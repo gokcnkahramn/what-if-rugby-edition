@@ -292,6 +292,16 @@ function spatialControlledControlsHtml(data) {
   const idp = spatialControlledIdPrefix;
   const {positionOptions, benchOptions, bench} = spatialLineupOptionsHtml(data);
   const subsUsed = (data.subs_used && data.subs_used.home) || 0;
+  // User-reported request: no way to skip through a match fast on the
+  // Spatial Engine (unlike the Old Engine's own "Skip to end" button) - the
+  // 1x/2x/4x/8x speed control alone still takes several real minutes for a
+  // full match via 150ms polling. While a fast-forward is running
+  // server-side (`fast_forwarding`, see api_spatial_demo.py), every other
+  // manager control is disabled - the background thread owns `sim` state
+  // until it finishes (same reasoning as `/state`'s own guard: two threads
+  // stepping/mutating the same simulation concurrently would race).
+  const fastForwarding = !!data.fast_forwarding;
+  const disabledAttr = fastForwarding ? "disabled" : "";
 
   const pending = data.pending_penalty;
   const penaltyHtml = pending ? `
@@ -313,31 +323,37 @@ function spatialControlledControlsHtml(data) {
       <h5>Manager controls</h5>
       <div class="row" style="gap:8px; flex-wrap:wrap; margin-bottom:10px;">
         ${data.paused && !pending
-          ? `<button type="button" onclick="spatialControlledCall('resume')">Resume</button>`
-          : `<button type="button" onclick="spatialControlledCall('pause')" ${pending ? "disabled" : ""}>Pause</button>`}
-        <button type="button" onclick="spatialControlledTacticsApply()">Apply tactics change</button>
+          ? `<button type="button" onclick="spatialControlledCall('resume')" ${disabledAttr}>Resume</button>`
+          : `<button type="button" onclick="spatialControlledCall('pause')" ${pending || fastForwarding ? "disabled" : ""}>Pause</button>`}
+        <button type="button" onclick="spatialControlledTacticsApply()" ${disabledAttr}>Apply tactics change</button>
+        <button type="button" onclick="spatialControlledCall('skip_to_end')" ${disabledAttr}
+          style="margin-left:auto; border-color:#d32f2f; color:#d32f2f;">
+          ${fastForwarding ? "Simulating rest of match..." : "Simulate rest of match"}
+        </button>
       </div>
       <div class="row" style="gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
         <span class="muted">Speed:</span>
         ${[1, 2, 4, 8].map(speed => `
-          <button type="button" data-speed="${speed}" onclick="spatialControlledSetSpeed(${speed})"
+          <button type="button" data-speed="${speed}" onclick="spatialControlledSetSpeed(${speed})" ${disabledAttr}
             style="${spatialControlledSpeed === speed ? "font-weight:bold; border-color:#1976d2;" : ""}">${speed}x</button>
         `).join("")}
       </div>
+      ${fastForwarding ? `<p class="muted">Simulating the rest of this match server-side (substitutions/tactics so far are kept) -
+        this can take up to a minute of real time; the live view will jump straight to full time once it's done.</p>` : ""}
       ${penaltyHtml}
       <div class="row" style="gap:8px; flex-wrap:wrap; align-items:flex-end;">
         <label class="tactics-axis"><span class="muted">Bring off</span>
-          <select id="${idp}-sub-off" onchange="spatialControlledRefreshBenchRatings()">${positionOptions}</select></label>
+          <select id="${idp}-sub-off" onchange="spatialControlledRefreshBenchRatings()" ${disabledAttr}>${positionOptions}</select></label>
         <label class="tactics-axis"><span class="muted">Bring on (bench, ${subsUsed}/8 used)</span>
-          <select id="${idp}-sub-on">${benchOptions || "<option>(bench empty)</option>"}</select></label>
-        <button type="button" onclick="spatialControlledSubstitute()" ${bench.length ? "" : "disabled"}>Substitute</button>
+          <select id="${idp}-sub-on" ${disabledAttr}>${benchOptions || "<option>(bench empty)</option>"}</select></label>
+        <button type="button" onclick="spatialControlledSubstitute()" ${bench.length && !fastForwarding ? "" : "disabled"}>Substitute</button>
       </div>
       <div class="row" style="gap:8px; flex-wrap:wrap; align-items:flex-end; margin-top:8px;">
         <label class="tactics-axis"><span class="muted">Swap A</span>
-          <select id="${idp}-swap-a">${positionOptions}</select></label>
+          <select id="${idp}-swap-a" ${disabledAttr}>${positionOptions}</select></label>
         <label class="tactics-axis"><span class="muted">Swap B</span>
-          <select id="${idp}-swap-b">${positionOptions}</select></label>
-        <button type="button" onclick="spatialControlledSwap()">Swap positions</button>
+          <select id="${idp}-swap-b" ${disabledAttr}>${positionOptions}</select></label>
+        <button type="button" onclick="spatialControlledSwap()" ${disabledAttr}>Swap positions</button>
       </div>
     </div>`;
 }
@@ -718,6 +734,7 @@ function updateSpatialControlledControls(data) {
     bench: bench.map(p => p.id),
     positions: homeAgents.map(a => a.position),
     subsUsed: (data.subs_used && data.subs_used.home) || 0,
+    fastForwarding: !!data.fast_forwarding,
   });
   if (signature === spatialControlledControlsSignature) return;
   spatialControlledControlsSignature = signature;

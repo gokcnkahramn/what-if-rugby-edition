@@ -133,24 +133,78 @@ async function enterSeasonMode() {
         seasonNation = clubSel.options[clubSel.selectedIndex].text;
         const squadMode = document.querySelector('input[name="season-squad-mode"]:checked').value;
         if (squadMode === "original") {
-          // "Orijinal kadro ile oyna" - no drafting at all: the user's
-          // squad is their club's own full real pool, exactly like every
-          // AI club already plays with - one single `/api/season/start`
-          // call (with `my_team` right away) does everything, the normal
-          // AI-AI transfer market still runs on top server-side.
-          const state = await api("/api/season/start", {
-            method: "POST", headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({
-              team_kind: "club", club_code: clubCode, year, my_team: seasonNation, squad_mode: "original",
-              engine: getSelectedEngine(),
-            }),
-          });
-          seasonSessionId = state.session_id;
-          renderSeasonBlocksList(state, clubCode, seasonNation);
+          // "Orijinal kadro ile oyna" - no drafting from scratch, but the
+          // user's own follow-up is right: AI clubs keep trading all season
+          // (`simulate_ai_transfer_market`, started once the season itself
+          // starts below) so locking the user's OWN club out of that same
+          // summer transfer window just because they skipped drafting was an
+          // inconsistency, not an intentional restriction. So: fetch the
+          // same transfer window "draft" mode uses, let the user negotiate
+          // extra signings on top of the real squad, THEN start the season.
+          const window_ = await api(`/api/season/club_transfer_window?club_code=${clubCode}&year=${year}`);
+          seasonTransferWindow = window_;
+          const extraSignedIds = [];
+          const extraSignedLog = [];
+          const squadRealNations = window_.pool.map(p => p.real_nation || null);
+          setStatus(status, `Found ${seasonNation}'s own real squad for ${year}. Negotiate any extra signings below, then start the season.`);
+          const transferInfoBox = document.getElementById("season-uncapped-pool");
+          transferInfoBox.innerHTML = renderSeasonTransferWindowInfo(window_)
+            + `<p id="season-original-start-area"><button type="button" id="season-original-start-btn">Start season with this squad</button>
+               <span class="muted" id="season-original-signed-note"></span></p>`;
+          wireCollapsibles(transferInfoBox);
+          const refreshSignedNote = () => {
+            const note = document.getElementById("season-original-signed-note");
+            if (note) note.textContent = extraSignedIds.length ? `${extraSignedIds.length} extra signing(s) added.` : "";
+          };
+          const quotaContextGetter = () => ({clubCode, league: window_.league, squadRealNations});
+          const onNegotiated = (player, salary, extra) => {
+            player.salary = salary;
+            window_.cap_room -= salary;
+            extraSignedIds.push(player.id);
+            squadRealNations.push(player.real_nation || null);
+            extraSignedLog.push({player_name: player.name, from_club: extra || "free agent", to_club: seasonNation, salary_offer: salary, buy_out_fee: extra ? (window_.buyout_candidates.find(b => b.name === player.name)?.buy_out_fee || 0) : 0});
+            const capLine = transferInfoBox.querySelector("p.muted");
+            if (capLine && window_.cap) capLine.innerHTML = `${window_.league} salary cap: ${Math.round(window_.cap).toLocaleString()} - your squad's current cap room: ${Math.round(window_.cap_room).toLocaleString()}`;
+            refreshSignedNote();
+          };
+          if (window_._negotiationFreeAgents) {
+            wireNegotiationButtons(transferInfoBox, window_._negotiationFreeAgents, {
+              capRoomGetter: () => window_.cap_room, quotaContextGetter, onAccepted: (p, s) => onNegotiated(p, s, null),
+            });
+          }
+          if (window_.buyout_candidates && window_.buyout_candidates.length) {
+            const buyOutByName = Object.fromEntries(window_.buyout_candidates.map(p => [p.name, p.buy_out_fee]));
+            wireNegotiationButtons(transferInfoBox, window_.buyout_candidates, {
+              capRoomGetter: () => window_.cap_room, isInContract: true, buyOutByName, quotaContextGetter,
+              onAccepted: (p, s) => onNegotiated(p, s, "buy-out"),
+            });
+          }
+          document.getElementById("season-original-start-btn").onclick = async () => {
+            const startStatus = document.getElementById("season-original-start-area");
+            setStatus(status, "Starting season...");
+            try {
+              const state = await api("/api/season/start", {
+                method: "POST", headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({
+                  team_kind: "club", club_code: clubCode, year, my_team: seasonNation, squad_mode: "original",
+                  squad_player_ids: {[seasonNation]: extraSignedIds},
+                  transfer_log: extraSignedLog,
+                  engine: getSelectedEngine(),
+                }),
+              });
+              seasonSessionId = state.session_id;
+              renderSeasonBlocksList(state, clubCode, seasonNation);
+              document.getElementById("season-setup-area").style.display = "none";
+              document.getElementById("season-blocks-area").style.display = "none";
+              document.getElementById("season-uncapped-pool").style.display = "none";
+              setStatus(status, `Playing with ${seasonNation}'s own real squad${extraSignedIds.length ? ` + ${extraSignedIds.length} new signing(s)` : ""} - season running below.`);
+              handleSeasonSessionState(state);
+            } catch (e) {
+              showError(status, `Could not start season: ${e.message || e}`);
+            }
+          };
           document.getElementById("season-setup-area").style.display = "none";
           document.getElementById("season-blocks-area").style.display = "none";
-          setStatus(status, `Playing with ${seasonNation}'s own real squad - season running below.`);
-          handleSeasonSessionState(state);
           return;
         }
         const aiSquadMode = document.querySelector('input[name="season-ai-squad-mode"]:checked').value;

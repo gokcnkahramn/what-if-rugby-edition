@@ -38,6 +38,39 @@ bp = Blueprint("spatial_demo", __name__)
 
 _SPATIAL_DEMO_SESSIONS: Dict[str, SpatialSimulation] = {}
 
+# "Simulate rest of match" (user-reported request: the 1x/2x/4x/8x speed
+# control still takes several real minutes to finish an 80-minute match via
+# 150ms polling, far slower than the Old Engine's own instant "skip to end").
+# A full match's remaining ticks take real CPU seconds to compute (see
+# `_run_highlights_job`'s own measurement: ~40s for a full 72000-tick match),
+# too slow to run inline in one request/response - so this runs in a
+# background thread against the session's EXISTING `sim` object (continuing
+# the user's actual in-progress match, substitutions/tactics included, unlike
+# the separate highlights feature below which always starts a fresh one).
+# Tracks which sessions currently have a fast-forward thread running, so
+# `/state`'s own per-poll `sim.step()` calls skip themselves while the
+# background thread owns stepping - two threads calling `sim.step()`
+# concurrently would race on the same mutable simulation state.
+_FAST_FORWARDING: Dict[str, bool] = {}
+
+
+def _run_skip_to_end_job(session_id: str, sim: SpatialSimulation) -> None:
+    try:
+        while sim.state.clock_seconds < FULL_MATCH_SECONDS:
+            # A pending penalty decision pauses `sim.step()` into a no-op
+            # (see `SpatialSimulation.step`'s own pause gate) - auto-resolve
+            # it the same way the Old Engine's own "Skip to end" button does
+            # (`choice: "auto"`, `app_live_match.js`), or this loop would
+            # spin forever doing nothing.
+            if sim.pending_penalty is not None:
+                sim.resolve_pending_decision("auto")
+            # The user explicitly asked to fast-forward, so an existing
+            # manual pause (e.g. mid-decision) shouldn't block it either.
+            sim.paused = False
+            sim.step()
+    finally:
+        _FAST_FORWARDING.pop(session_id, None)
+
 # How many sim ticks to advance per `/state` poll - at 15Hz (SIM_DT), 2 ticks
 # is ~0.133s of sim time per poll. Paired with the client's 100ms poll
 # interval (app_spatial_demo.js), this keeps the same ~1.33x sim-time-per-
@@ -114,7 +147,7 @@ def api_spatial_demo_start():
     session_id = uuid.uuid4().hex
     _SPATIAL_DEMO_SESSIONS[session_id] = sim
 
-    return jsonify(dict(_session_state_json(sim), session_id=session_id))
+    return jsonify(dict(_session_state_json(sim, session_id), session_id=session_id))
 
 
 def _attach_live_ratings(state_json: dict, sim: SpatialSimulation) -> None:
@@ -142,7 +175,7 @@ def _attach_live_ratings(state_json: dict, sim: SpatialSimulation) -> None:
         agent["live_rating"] = ratings.get((team_name, agent.get("player_name")), 60.0)
 
 
-def _session_state_json(sim: SpatialSimulation) -> dict:
+def _session_state_json(sim: SpatialSimulation, session_id: str | None = None) -> dict:
     """Phase 7.9c: the response payload shape every live-controlled-session
     endpoint below returns - the existing `{"state": match_state_to_json(...)}`
     shape every caller (including `/start`, unchanged from before this
@@ -190,6 +223,11 @@ def _session_state_json(sim: SpatialSimulation) -> dict:
             for side in ("home", "away")
         },
         "finished": sim.state.clock_seconds >= FULL_MATCH_SECONDS,
+        # "Simulate rest of match" in progress on a background thread (see
+        # `_run_skip_to_end_job`) - lets the frontend show a "simulating..."
+        # indicator while its own poll loop keeps running unchanged, instead
+        # of looking frozen for the ~10s+ the fast-forward takes.
+        "fast_forwarding": _FAST_FORWARDING.get(session_id, False),
     }
 
 
@@ -213,12 +251,40 @@ def api_spatial_demo_state(session_id: str):
     if speed not in ALLOWED_SPEED_MULTIPLIERS:
         speed = 1
 
-    for _ in range(TICKS_PER_POLL * speed):
-        if sim.state.clock_seconds >= FULL_MATCH_SECONDS:
-            break
-        sim.step()
+    # While a "skip to end" background thread owns this session (see
+    # `_run_skip_to_end_job`), this poll must NOT also call `sim.step()` -
+    # two threads stepping the same simulation concurrently would race on its
+    # mutable state. Just return a read-only snapshot of wherever the
+    # background thread currently is.
+    if not _FAST_FORWARDING.get(session_id):
+        for _ in range(TICKS_PER_POLL * speed):
+            if sim.state.clock_seconds >= FULL_MATCH_SECONDS:
+                break
+            sim.step()
 
-    return jsonify(_session_state_json(sim))
+    return jsonify(_session_state_json(sim, session_id))
+
+
+@bp.post("/api/spatial_demo/<session_id>/skip_to_end")
+def api_spatial_demo_skip_to_end(session_id: str):
+    """User-reported request: "simulate match" / fast-forward to the end,
+    like the Old Engine's own "Skip to end" button - unlike the speed
+    multiplier (still capped at 8x, several real minutes for a full match via
+    150ms polling), this runs the REST of this session's existing match to
+    completion on a background thread (continuing the user's own in-progress
+    substitutions/tactics, not a fresh match), auto-resolving any pending
+    penalty decision along the way. Returns immediately; the frontend's
+    existing 150ms `/state` poll loop picks up progress/completion on its
+    own (see `fast_forwarding` in `_session_state_json`)."""
+    sim = _SPATIAL_DEMO_SESSIONS.get(session_id)
+    if sim is None:
+        return jsonify({"error": "unknown spatial demo session_id - start a new one"}), 404
+    if sim.state.clock_seconds >= FULL_MATCH_SECONDS:
+        return jsonify(_session_state_json(sim, session_id))
+    if not _FAST_FORWARDING.get(session_id):
+        _FAST_FORWARDING[session_id] = True
+        threading.Thread(target=_run_skip_to_end_job, args=(session_id, sim), daemon=True).start()
+    return jsonify(_session_state_json(sim, session_id))
 
 
 @bp.post("/api/spatial_demo/<session_id>/pause")
@@ -230,8 +296,10 @@ def api_spatial_demo_pause(session_id: str):
     sim = _SPATIAL_DEMO_SESSIONS.get(session_id)
     if sim is None:
         return jsonify({"error": "unknown spatial demo session_id - start a new one"}), 404
+    if _FAST_FORWARDING.get(session_id):
+        return jsonify({"error": "match is being simulated to the end, manager controls are disabled meanwhile"}), 409
     sim.paused = True
-    return jsonify(_session_state_json(sim))
+    return jsonify(_session_state_json(sim, session_id))
 
 
 @bp.post("/api/spatial_demo/<session_id>/resume")
@@ -243,9 +311,11 @@ def api_spatial_demo_resume(session_id: str):
     sim = _SPATIAL_DEMO_SESSIONS.get(session_id)
     if sim is None:
         return jsonify({"error": "unknown spatial demo session_id - start a new one"}), 404
+    if _FAST_FORWARDING.get(session_id):
+        return jsonify({"error": "match is being simulated to the end, manager controls are disabled meanwhile"}), 409
     if sim.pending_penalty is None:
         sim.paused = False
-    return jsonify(_session_state_json(sim))
+    return jsonify(_session_state_json(sim, session_id))
 
 
 @bp.post("/api/spatial_demo/<session_id>/substitute")
@@ -259,6 +329,8 @@ def api_spatial_demo_substitute(session_id: str):
     sim = _SPATIAL_DEMO_SESSIONS.get(session_id)
     if sim is None:
         return jsonify({"error": "unknown spatial demo session_id - start a new one"}), 404
+    if _FAST_FORWARDING.get(session_id):
+        return jsonify({"error": "match is being simulated to the end, manager controls are disabled meanwhile"}), 409
     body = request.get_json(force=True)
     team_side = "home" if body.get("team") == "home" else "away"
     try:
@@ -272,7 +344,7 @@ def api_spatial_demo_substitute(session_id: str):
     if not ok:
         return jsonify({"error": "could not make that substitution (not on the bench, no matching active "
                                   "on-field player at that position, or the 8-sub cap is already used up)"}), 400
-    return jsonify(_session_state_json(sim))
+    return jsonify(_session_state_json(sim, session_id))
 
 
 @bp.post("/api/spatial_demo/<session_id>/swap")
@@ -283,6 +355,8 @@ def api_spatial_demo_swap(session_id: str):
     sim = _SPATIAL_DEMO_SESSIONS.get(session_id)
     if sim is None:
         return jsonify({"error": "unknown spatial demo session_id - start a new one"}), 404
+    if _FAST_FORWARDING.get(session_id):
+        return jsonify({"error": "match is being simulated to the end, manager controls are disabled meanwhile"}), 409
     body = request.get_json(force=True)
     team_side = "home" if body.get("team") == "home" else "away"
     try:
@@ -294,7 +368,7 @@ def api_spatial_demo_swap(session_id: str):
     if not ok:
         return jsonify({"error": "could not make that swap (both positions must be currently filled by an "
                                   "active player, and different)"}), 400
-    return jsonify(_session_state_json(sim))
+    return jsonify(_session_state_json(sim, session_id))
 
 
 @bp.post("/api/spatial_demo/<session_id>/set_tactics")
@@ -305,10 +379,12 @@ def api_spatial_demo_set_tactics(session_id: str):
     sim = _SPATIAL_DEMO_SESSIONS.get(session_id)
     if sim is None:
         return jsonify({"error": "unknown spatial demo session_id - start a new one"}), 404
+    if _FAST_FORWARDING.get(session_id):
+        return jsonify({"error": "match is being simulated to the end, manager controls are disabled meanwhile"}), 409
     body = request.get_json(force=True)
     team_side = "home" if body.get("team") == "home" else "away"
     sim.update_tactics(team_side, body.get("tactics") or {})
-    return jsonify(_session_state_json(sim))
+    return jsonify(_session_state_json(sim, session_id))
 
 
 @bp.post("/api/spatial_demo/<session_id>/decide_penalty")
@@ -322,6 +398,8 @@ def api_spatial_demo_decide_penalty(session_id: str):
     sim = _SPATIAL_DEMO_SESSIONS.get(session_id)
     if sim is None:
         return jsonify({"error": "unknown spatial demo session_id - start a new one"}), 404
+    if _FAST_FORWARDING.get(session_id):
+        return jsonify({"error": "match is being simulated to the end, manager controls are disabled meanwhile"}), 409
     if sim.pending_penalty is None:
         return jsonify({"error": "no penalty decision is currently pending"}), 400
     body = request.get_json(force=True)
@@ -330,7 +408,7 @@ def api_spatial_demo_decide_penalty(session_id: str):
     if choice == "posts" and not can_go_for_posts:
         return jsonify({"error": f"invalid choice {choice!r} for this penalty"}), 400
     sim.resolve_pending_decision(choice)
-    return jsonify(_session_state_json(sim))
+    return jsonify(_session_state_json(sim, session_id))
 
 
 # ===================== Phase 7.8: event-paced match highlights =====================

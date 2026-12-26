@@ -594,10 +594,20 @@ def api_season_start():
         ai_transfer_moves: List[dict] = []
         if my_team is not None:
             if squad_mode == "original":
-                # Skip drafting entirely - the user's own squad is their
-                # club's full real pool, exactly like every AI club already
-                # gets (see the squad-building loop in `_run_season_session`).
-                squad_player_ids = {my_team: [_ID_BY_PLAYER[id(p)] for p in pool]}
+                # Skip drafting entirely - the user's own squad starts as
+                # their club's full real pool, exactly like every AI club
+                # already gets (see the squad-building loop in
+                # `_run_season_session`). User-reported follow-up: locking
+                # this mode out of the SAME summer transfer window every AI
+                # club already uses (`simulate_ai_transfer_market` below) was
+                # an inconsistency, not an intentional restriction - so any
+                # extra signings the frontend negotiated beforehand (ids
+                # already registered via `/club_transfer_window` +
+                # `/transfer_negotiate`, same mechanism "draft" mode uses)
+                # are added on top of the real pool here, not discarded.
+                extra_ids = squad_player_ids.get(my_team, [])
+                base_ids = [_ID_BY_PLAYER[id(p)] for p in pool]
+                squad_player_ids = {my_team: base_ids + [pid for pid in extra_ids if pid not in base_ids]}
 
             ai_roster_overrides, ai_transfer_moves = simulate_ai_transfer_market(
                 CLUB_POOLS, CLUBS_BY_CODE, year, exclude_club_code=nation_code,
@@ -666,7 +676,12 @@ def api_season_start():
             uncapped_pool = [p for p in build_uncapped_pool(nation_code, nation) if p.name.strip().lower() not in capped_names]
             _register(uncapped_pool)
 
-    if team_kind == "club" and my_team is not None and squad_mode != "original":
+    if team_kind == "club" and my_team is not None:
+        # Always checked now, even in "original" mode (see the comment
+        # above `squad_mode == "original"`) - a plain original squad is
+        # already a real, cap-compliant roster so this never rejects it, but
+        # any extra signings negotiated on top of it must stay within cap
+        # just like "draft" mode's own signings already do.
         my_squad_ids = squad_player_ids.get(my_team, [])
         my_squad_players = [_PLAYER_BY_ID[pid] for pid in my_squad_ids if pid in _PLAYER_BY_ID]
         own_league = CLUBS_BY_CODE[nation_code].league

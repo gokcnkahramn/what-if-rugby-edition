@@ -52,8 +52,15 @@ def run_world_cup_2027(self, fixture_mode: str = "specific", seed: Optional[int]
     for pool_name, teams in pools.items():
         standings = Standings(teams)
         pool_standings[f"Pool {pool_name}"] = standings
-        pool_total_rounds = max(len(teams) - 1, 1)
-        for fx in round_robin(teams):
+        # See the identical fix/comment in `tournament.py`'s
+        # `_run_named_pools_and_knockout` - computed from the real
+        # generated fixtures' own round numbers, not re-derived from team
+        # count (wrong for an odd pool size; 2027's pools are always 4,
+        # so this never actually mismatched here, but stays correct if
+        # that ever changes).
+        pool_fixtures = round_robin(teams)
+        pool_total_rounds = max((f.round_no for f in pool_fixtures), default=1)
+        for fx in pool_fixtures:
             self.current_stage = f"Pool stage - Matchday {fx.round_no} of {pool_total_rounds}"
             adv = host_nation if host_nation in (fx.home, fx.away) else None
             result = self._play(
@@ -197,8 +204,15 @@ def _run_1999_world_cup(
     all_results: List[MatchResult] = []
     counter = 0
     for pool_name, teams in named_pools.items():
-        pool_total_rounds = max(len(teams) - 1, 1)
-        for fx in round_robin(teams):
+        # See the identical fix/comment in `tournament.py`'s
+        # `_run_named_pools_and_knockout` - computed from the real
+        # generated fixtures' own round numbers, not re-derived from team
+        # count (wrong for an odd pool size; 1999's pools are always 4,
+        # so this never actually mismatched here, but stays correct if
+        # that ever changes).
+        pool_fixtures = round_robin(teams)
+        pool_total_rounds = max((f.round_no for f in pool_fixtures), default=1)
+        for fx in pool_fixtures:
             # `round_robin()` already numbers each fixture's real
             # round - surfaced here so the live/paused match screen
             # shows "Pool stage - Matchday N of M", not just "Pool
