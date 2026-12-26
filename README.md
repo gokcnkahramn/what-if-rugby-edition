@@ -104,17 +104,71 @@ a path nested under a Windows username with accented letters).
   Honda Heat, Mitsubishi Sagamihara Dynaboars, Saitama Wild Knights,
   Shizuoka Blue Revs, Tokyo Sungoliath, Toshiba Brave Lupus Tokyo, Toyota
   Verblitz, Yokohama Canon Eagles, Urayasu D-Rocks). All 3 are selectable
-  in Tournament mode too. Unlike the original 4 leagues, each of these 3
-  currently has only one real season loaded (Pro D2 2025, Currie Cup
-  2025, Japan Rugby League One 2024 - picked for having the most complete
-  real stats coverage), not the deeper multi-season history the original
-  4 have; see "Where fixtures and data come from" below. Club Season mode adds a real transfer system on top: a
+  in Tournament mode too, each scoped to whichever real seasons rugbydata
+  actually covers for it (Pro D2 2024-2026, Currie Cup 2023-2026, Japan
+  Rugby League One 2022-2025 - narrower than the original 4 leagues'
+  2022-2026 span, but no longer a single frozen season); every club/year
+  picker across every mode (including Tournament mode's own competition
+  picker) only ever offers years that competition/club actually has real
+  data for - see "Where fixtures and data come from" below. Every club's
+  real home and (where distinct) away kit colors and pattern (striped,
+  hooped, checked, sash, etc.) are rendered on its players in both match
+  engines. Club Season mode adds a real transfer system on top: a
   summer window and a mid-season "medical joker" window, counteroffer
-  negotiation with a hard salary cap per league, AI clubs trading among
+  negotiation with a real or best-estimate salary cap for all 7 leagues
+  (hard figures for the Premiership and Top 14, clearly-labeled heuristics
+  elsewhere - see `tournament/transfers.py`'s module docstring), the
+  Premiership's real "Marquee Player" cap exemption (one chosen squad
+  player's salary excluded from the cap entirely), AI clubs trading among
   themselves (not just with you), a live cap/depth-chart panel while
   drafting, and a choice between drafting your squad or keeping your
   club's original real roster. A running club season checkpoints itself
   after every match, so a server restart resumes it instead of losing it.
+  Each club player now also carries a real individual nationality
+  (`Player.real_nation`, distinct from `nation`, which stays each player's
+  club identity - see `club_pool_builder.py`), sourced live from that
+  player's own club's current Wikipedia squad listing and matched by name
+  (confirmed live match rate: roughly 76-84% of a club's own squad across
+  Premiership/Top 14/URC/Currie Cup; 0% for Japan Rugby League One, whose
+  Wikipedia squad pages don't carry the same parseable rows). This powers a
+  real-ish per-club foreign-player quota, approximating (never a 1:1 match,
+  see `tournament/transfers.py`'s module docstring for the caveats) each
+  league's real eligibility rule: Top 14/Pro D2's JIFF cap (max 13
+  non-French), URC's per-union sub-rules (Irish clubs strictest at 3, South
+  African/Welsh at 5, Scottish/Italian at 6), Super Rugby's per-union caps
+  (New Zealand/Australian clubs at 3; Fijian Drua/Moana Pasifika
+  deliberately left uncapped, same as their real multi-nation Pacific
+  squads), and Currie Cup's cap at 5 non-South-African. A player whose
+  `real_nation` couldn't be confidently matched is never counted as foreign
+  (an honest data gap, not a guess). A separate, SEASON-LONG rule sits on
+  top of that squad-wide cap for the 3 leagues whose real eligibility rule
+  is actually a matchday-23 average rather than a registration limit:
+  Premiership's EQP (season average >=15 real-nation-ENG players per
+  matchday squad) and Top 14/Pro D2's JIFF (>=16, or 14 in a club's first
+  season in that league) are computed read-only, after the fact, straight
+  off each already-played regular-season match's own matchday-23 (never
+  feeding back into squad selection or match simulation, same "display-only
+  derived stat" rule `rating10` follows) - visible live as a running average
+  while the season plays out and as a final compliance report once it ends.
+  Top 14/Pro D2 apply the real sanction, a genuine league-table points
+  deduction (2-6 points, scaled by shortfall); the Premiership's real
+  sanction is a federation revenue cut this project has no club-finance
+  system to apply, so a non-compliant Premiership club is shown as a
+  reported compliance flag only, never a fake points deduction. Japan
+  Rugby League One's A1/A2/B/C category system remains unimplemented - a
+  multi-season-tenure/real-caps fact this project has no equivalent data
+  for, not just a nationality gap. Also deliberately out of scope: Super
+  Rugby Pacific's real "a New Zealand/Australian player who signs abroad
+  stops being selected for the All Blacks/Wallabies" rule - this isn't a
+  club-transfer mechanic at all, it's a national-squad ELIGIBILITY rule, so
+  fixing it would mean every mode's national-pool builder (Tournament,
+  Season, Friendly, Draft, Classic Matches - not just Season mode's own
+  club flow) querying a player's current real club contract live, a real
+  architectural link this project's deliberately-decoupled club/national
+  systems don't have today (national players carry no contract state at
+  all - confirmed, `contract_years_left`/`salary` are always `None` for
+  them) - a genuinely separate, larger feature if ever tackled, not a
+  Season-mode phase.
 - **Legends / Hall of Fame mode** - draft from `get_all_legends()`'s real
   Hall of Fame roster: ~36 hand-tuned `CURATED_LEGENDS` (real-world
   attributes estimated from career reputation/highlights for players too
@@ -248,9 +302,17 @@ Pro D2, Currie Cup, and Japan Rugby League One (added after the table
 above was last measured) source both fixtures and rosters straight from
 **rugbydata** - the same path Super Rugby Pacific already uses, since
 none of these three is covered by the `transientlunatic/Rugby-Data`
-GitHub repo. Each currently has one real season loaded (whichever season
-rugbydata covers most completely for that league), not yet the fuller
-multi-season history the original 4 leagues have.
+GitHub repo. Each has real coverage for a narrower span of seasons than
+the original 4 leagues (Pro D2 2024-2026, Currie Cup 2023-2026, Japan
+Rugby League One 2022-2025; Pacific Nations Cup similarly only
+2024-2025), not a single frozen season - `/api/tournament/real/seasons`
+and `/api/tournament/real_club/seasons` compute the real span for each
+competition/club by actually trying each year through the real fixture
+loaders, rather than from a hand-maintained table, so every season picker
+in the UI (Tournament mode's competition picker, and every club+year
+picker in Friendly/Draft/Season mode) always matches true data coverage,
+including for individual defunct clubs (e.g. London Irish only has real
+data through 2022).
 
 ## A quick taste of the API
 

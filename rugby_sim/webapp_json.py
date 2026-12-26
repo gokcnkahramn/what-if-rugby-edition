@@ -177,8 +177,27 @@ def _standings_json(standings: Standings) -> list:
             "drawn": row.drawn, "lost": row.lost,
             "points_for": row.points_for, "points_against": row.points_against,
             "points_diff": row.points_diff, "table_points": row.table_points,
+            "penalty_points": row.penalty_points,
         }
         for row in standings.table()
+    ]
+
+
+def _qualification_report_json(qualification: dict) -> list:
+    """Season mode Phase 2 (see `transfers.py`'s own docstring) - one entry
+    per club with an implemented EQP/JIFF matchday-average rule, empty for
+    every other league/competition. Takes a plain `{club: ClubQualification
+    Standing}` dict so the SAME helper serves both the finished
+    `TournamentReport.qualification_report` and an in-progress `Tournament.
+    current_qualification` live snapshot."""
+    return [
+        {
+            "club": row.club, "flag": row.flag, "average": row.average,
+            "threshold": row.threshold, "matches_counted": row.matches_counted,
+            "compliant": row.compliant, "penalty_points": row.penalty_points,
+            "penalty_kind": row.penalty_kind,
+        }
+        for row in qualification.values()
     ]
 
 
@@ -407,6 +426,7 @@ def _report_json(report: TournamentReport, availability=None, rankings=None, tea
             for rnd in report.bracket
         ],
         "champion": report.champion,
+        "qualification_report": _qualification_report_json(report.qualification_report),
         "team_stats": [_team_tournament_stats_json(s) for s in report.team_stats.values()],
         "top_scorers": [_player_tournament_stats_json(s) for s in top_scorers],
         "top_performers_rating": [_player_tournament_stats_json(s) for s in top_performers_rating],
@@ -596,6 +616,12 @@ def _tournament_progress_json(instance) -> dict:
             {"stage": rnd.stage, "matches": [_match_summary_json(r) for r in rnd.results]}
             for rnd in instance.current_bracket
         ],
+        # Phase 2 (see `transfers.py`) - running EQP/JIFF season average,
+        # updated after every regular-season match already played so the
+        # user can watch it build up rather than only seeing it once the
+        # season (and any penalty) is already final. Empty for a
+        # league/competition with no implemented matchday rule.
+        "qualification": _qualification_report_json(getattr(instance, "current_qualification", {}) or {}),
     }
 
 

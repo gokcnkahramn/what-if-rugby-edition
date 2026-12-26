@@ -279,8 +279,10 @@ async function boot() {
     LOGOS = logoData.logos;
     NAME_TO_CODE = logoData.name_to_code;
     TEAM_COLORS = logoData.colors || {};
+    KIT_PATTERNS = logoData.patterns || {};
+    TEAM_AWAY_COLORS = logoData.away_colors || {};
   } catch (e) {
-    LOGOS = {}; NAME_TO_CODE = {}; TEAM_COLORS = {}; // visual nicety, never blocks the app
+    LOGOS = {}; NAME_TO_CODE = {}; TEAM_COLORS = {}; KIT_PATTERNS = {}; TEAM_AWAY_COLORS = {}; // visual nicety, never blocks the app
   }
   try {
     COMPETITION_LOGOS = (await api("/api/competition_logos")).logos || {};

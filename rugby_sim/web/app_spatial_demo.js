@@ -548,7 +548,7 @@ function renderSpatialPreMatchScreen(data) {
       <div id="${idp}-prematch-tactics" style="flex:1; min-width:280px;"></div>
       <div style="flex:1; min-width:280px;">${aiControlledPanelHtml(s.away_name)}</div>
     </div>
-    <svg class="pitch-svg" viewBox="0 0 150 100">${pitchFrameSvg(spatialControlledCompetitionKey)}<g>${spatialDotsMarkup(s, colors, {preMatch: true})}</g></svg>
+    <svg class="pitch-svg" viewBox="0 0 150 100">${pitchFrameSvg(spatialControlledCompetitionKey)}${kitPatternDefsSvg(colors)}<g>${spatialDotsMarkup(s, colors, {preMatch: true})}</g></svg>
     ${spatialBenchChipsHtml(data)}
     ${spatialPreMatchLineupHtml(data)}
     <div class="row">
@@ -685,7 +685,7 @@ function renderSpatialControlledMatch(data) {
     area.innerHTML = `
       <div id="${idp}-sb"></div>
       <p id="${idp}-status" class="muted"></p>
-      <svg id="${idp}-pitch" class="pitch-svg" viewBox="0 0 150 100">${pitchFrameSvg(spatialControlledCompetitionKey)}<g id="${idp}-dots"></g></svg>
+      <svg id="${idp}-pitch" class="pitch-svg" viewBox="0 0 150 100">${pitchFrameSvg(spatialControlledCompetitionKey)}${kitPatternDefsSvg(colors)}<g id="${idp}-dots"></g></svg>
       <div id="${idp}-bench"></div>
       <div id="${idp}-controls"></div>`;
   }

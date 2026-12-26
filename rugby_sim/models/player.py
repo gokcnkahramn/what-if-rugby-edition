@@ -22,6 +22,10 @@ class Player:
     # `contract_years_left`: 0 means free agent, 1-3 means under contract.
     contract_years_left: Optional[int] = None
     salary: Optional[float] = None  # club's own league currency, heuristic (see transfers.py)
+    # Premiership-only real mechanic: this player's salary is excluded from
+    # their squad's salary cap entirely (real PRL "Marquee Player" rule) - an
+    # explicit user/AI choice, never automatic (see `transfers.effective_cap_spent`).
+    is_marquee: bool = False
     # Real current CLUB, when actually known (confirmed live: a national
     # team's own Wikipedia "Current squad" template has a `club=` field
     # alongside each player's name/position - see `wikipedia_squad.py`).
@@ -33,6 +37,23 @@ class Player:
     # both instead of only ever one. None whenever this wasn't captured -
     # never guessed/invented.
     club: Optional[str] = None
+    # This player's REAL nationality (a rugby-union flag code, e.g. "ENG"/
+    # "FRA"/"RSA"), for CLUB-pool players specifically - distinct from
+    # `nation` above, which for a club-pool player already holds the CLUB's
+    # own name, not a country (see `club_pool_builder.py`'s own note on
+    # that). Sourced from that player's own club's current Wikipedia squad
+    # listing (`{{RU squad player|NAT|...}}}` - the same flag convention
+    # `uncapped_pool.py` already reads elsewhere in this project), matched
+    # by name (`club_pool_builder._club_squad_nationalities`/`_match_real_nation`)
+    # - `None` whenever that player couldn't be confidently matched to a row
+    # on their club's squad page (a real, disclosed gap - never guessed;
+    # confirmed live match rate ~76-84% for Premiership/Top 14/URC/Currie
+    # Cup, 0% for Japan Rugby League One). Exists so Season mode's
+    # cross-league transfer quotas (`tournament/transfers.py`'s
+    # `FOREIGN_LIMIT_BY_HOME_FLAG`) can apply real nationality-based rules
+    # without repurposing `nation`'s existing club-identity meaning, which
+    # several frontend screens already display as-is.
+    real_nation: Optional[str] = None
 
     def rating_at(self, position: Position) -> float:
         """0-100 'fit' rating for playing this player at `position`.

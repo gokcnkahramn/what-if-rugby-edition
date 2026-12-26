@@ -147,7 +147,7 @@ function renderTournamentHubScreen(hubId) {
   });
 }
 
-function renderTournamentEntryScreen(entry) {
+async function renderTournamentEntryScreen(entry) {
   const container = document.getElementById("tournament-section");
   container.innerHTML = `
     <div class="row">
@@ -166,7 +166,15 @@ function renderTournamentEntryScreen(entry) {
   document.getElementById("tournament-restart-btn").onclick = () => renderTournamentEntryScreen(entry);
 
   if (entry.clubLeague) {
-    renderTournamentConfig("real_club");
+    // `renderTournamentConfig` is awaited here so its own real-seasons fetch
+    // (scoped to `entry.clubLeague`, passed via `opts` below) has already
+    // replaced the season dropdown's options with this league's real valid
+    // years BEFORE the auto-click below fires - otherwise the auto-click
+    // could fire while the dropdown still shows the flat, unscoped
+    // `SEASON_YEARS` default (e.g. Pro D2/Currie Cup/Japan Rugby League One
+    // all have real coverage starting well after 2022), the exact bug the
+    // user reported for club+season pickers elsewhere, just one screen over.
+    await renderTournamentConfig("real_club", {clubLeague: entry.clubLeague});
     const leagueSel = document.getElementById("t-club-league");
     if (leagueSel) leagueSel.value = entry.clubLeague;
     // Same fix as `renderSimpleRealCompetitionPicker`'s own auto-click: the
@@ -181,15 +189,19 @@ function renderTournamentEntryScreen(entry) {
     renderMergedCompetitionPicker(entry);
     return;
   }
-  renderSimpleRealCompetitionPicker(entry);
+  await renderSimpleRealCompetitionPicker(entry);
 }
 
 // A competition with only a modern real-fixture replay (no historical
 // editions tracked) - reuses the existing generic "real" config screen,
 // just scoped down to this one entry's card (the hub/entry click already
 // made the competition choice, no need to show every other one again).
-function renderSimpleRealCompetitionPicker(entry) {
-  renderTournamentConfig("real");
+async function renderSimpleRealCompetitionPicker(entry) {
+  // Awaited so the season dropdown already shows ONLY `entry.realKey`'s own
+  // real valid years (see `renderTournamentConfig`'s "real" branch) before
+  // the auto-click below fires - otherwise the auto-click could fire while
+  // the season control still shows the flat, unscoped default.
+  await renderTournamentConfig("real", {realKey: entry.realKey});
   scopeRealCardsToKey(entry.realKey);
   // Auto-click the one remaining (already-decided) card, same as the merge
   // picker does once ITS own season/edition choice is made - otherwise this
@@ -273,22 +285,33 @@ function renderMergedCompetitionPicker(entry) {
       <span class="muted" id="t-merge-status"></span>
     </div>`;
   const sel = document.getElementById("t-merge-year");
-  // 2027 Six Nations: the real fixture list is already announced (see
-  // `six_nations_2027.py`/README's "Where fixtures and data come from"),
-  // even though no match has been played yet - scoped to exactly this one
-  // competition, not added to the shared `SEASON_YEARS` list (which also
-  // drives club/squad-season pickers that have no real 2027 data at all).
-  const extraYears = entry.merge.kind === "six_nations" ? ["2027"] : [];
-  sel.innerHTML = [...extraYears, ...SEASON_YEARS]
+  // Flat `SEASON_YEARS` as the synchronous first paint only - replaced
+  // below, once `/api/tournament/real/seasons` answers, with this specific
+  // competition's own real valid years (that endpoint already adds "2027"
+  // for Six Nations itself - see its own docstring - so there's no need to
+  // special-case it here too anymore).
+  sel.innerHTML = SEASON_YEARS
     .map(y => `<option value="modern:${y}">${y} (real fixture replay)</option>`).join("");
+  api(`/api/tournament/real/seasons?key=${encodeURIComponent(entry.merge.realKey)}`).then(res => {
+    if (!res.years || !res.years.length) return;
+    sel.querySelectorAll('option[value^="modern:"]').forEach(o => o.remove());
+    sel.insertAdjacentHTML("afterbegin", res.years
+      .map(y => `<option value="modern:${y}">${y} (real fixture replay)</option>`).join(""));
+  });
   const historicalEndpoint = entry.merge.historicalType === "historical_sn" ? "historical_six_nations" : "historical_rugby_championship";
   api(`/api/${historicalEndpoint}/years`).then(res => {
     sel.insertAdjacentHTML("beforeend", res.years.map(y => `<option value="hist:${y}">${y} (historical)</option>`).join(""));
   });
-  document.getElementById("t-merge-load").onclick = () => {
+  document.getElementById("t-merge-load").onclick = async () => {
     const [kind, year] = document.getElementById("t-merge-year").value.split(":");
     if (kind === "modern") {
-      renderTournamentConfig("real");
+      // Awaited so the season dropdown is already scoped to
+      // `entry.merge.realKey`'s own real years before `.value = year` is
+      // set and the card auto-clicked below - `year` itself already came
+      // from this same real-seasons-filtered dropdown above, so this is
+      // just keeping the two screens' option lists consistent, not a second
+      // validity check.
+      await renderTournamentConfig("real", {realKey: entry.merge.realKey});
       const seasonSel = document.getElementById("t-real-season");
       if (seasonSel) seasonSel.value = year;
       scopeRealCardsToKey(entry.merge.realKey);
@@ -351,7 +374,18 @@ function setSetupSectionsVisible(visible) {
   }
 }
 
-function renderTournamentConfig(ttype) {
+// Bumped on every `renderTournamentConfig` call - lets an in-flight
+// per-competition real-seasons fetch (see the "real" branch below) detect
+// that a NEWER call has since re-rendered `#t-real-season` and skip
+// overwriting it with its own, now-stale result. The same out-of-order-
+// response race already found and fixed for the club-league season
+// dropdown below (fast back-to-back competition navigation, not just a
+// league-select onchange, can trigger it the same way).
+let _tournamentConfigRenderToken = 0;
+
+async function renderTournamentConfig(ttype, opts) {
+  opts = opts || {};
+  const myToken = ++_tournamentConfigRenderToken;
   const cfg = document.getElementById("tournament-config");
   document.getElementById("tournament-teams").innerHTML = "";
   document.getElementById("tournament-run-area").innerHTML = "";
@@ -369,14 +403,34 @@ function renderTournamentConfig(ttype) {
       </div>
       <div class="card-grid" id="t-real-cards"></div>
       <span class="muted" id="t-real-status"></span>`;
-    // 2027 is only real (announced, unplayed) for Six Nations so far (see
-    // `six_nations_2027.py`) - not added into the shared `SEASON_YEARS` list
-    // itself since that also drives player-pool-season pickers where 2027
-    // has no real rugbydata stats coverage at all. Any other real_key card
-    // picked at season 2027 still just 404s gracefully, same as any other
-    // out-of-coverage season/key combo.
-    document.getElementById("t-real-season")
-      .insertAdjacentHTML("afterbegin", `<option value="2027">2027</option>`);
+    // `opts.realKey` is already known at EVERY current call site (the hub/
+    // entry click, or the merge picker's own edition choice - see
+    // `renderSimpleRealCompetitionPicker`/`renderMergedCompetitionPicker`),
+    // so replace the just-rendered flat `SEASON_YEARS` default with this
+    // specific competition's own real valid years (`/api/tournament/real/
+    // seasons`, which already knows to add "2027" for Six Nations - see
+    // that endpoint's own docstring) before anything else proceeds. The
+    // flat list above stays as the synchronous first paint/fallback only -
+    // same "render now, replace once the real data answers" pattern the
+    // merge picker's own historical-years fetch already uses.
+    if (opts.realKey) {
+      try {
+        const res = await api(`/api/tournament/real/seasons?key=${encodeURIComponent(opts.realKey)}`);
+        if (myToken !== _tournamentConfigRenderToken) return; // superseded by a newer render
+        const seasonSel = document.getElementById("t-real-season");
+        if (seasonSel && res.years && res.years.length) {
+          const preferred = seasonSel.value;
+          seasonSel.innerHTML = res.years
+            .map(y => `<option value="${y}" ${y === preferred ? "selected" : ""}>${y}</option>`).join("");
+        }
+      } catch (e) { /* real-seasons lookup failing leaves the flat fallback list in place */ }
+    } else {
+      // No specific competition known yet (shouldn't happen via the current
+      // UI, defensive only) - keep the old flat-list-plus-2027 behavior so
+      // this branch still renders something sensible.
+      document.getElementById("t-real-season")
+        .insertAdjacentHTML("afterbegin", `<option value="2027">2027</option>`);
+    }
     const cardsBox = document.getElementById("t-real-cards");
     cardsBox.innerHTML = tournamentOptions.real_keys.map(key => `
       <button class="card" data-key="${key}"${competitionLogoCardStyle(key)}>
@@ -416,6 +470,45 @@ function renderTournamentConfig(ttype) {
         <button id="t-club-load">Load this league's real fixtures</button>
         <span class="muted" id="t-club-status"></span>
       </div>`;
+    const clubLeagueSel = document.getElementById("t-club-league");
+    if (opts.clubLeague) clubLeagueSel.value = opts.clubLeague;
+    // Unlike the national "real" cards (stripped down to one via
+    // `scopeRealCardsToKey`), this league dropdown stays fully live/
+    // switchable even when the hub/entry click already decided one league -
+    // so the season list has to re-scope on every league change too, not
+    // just once at render time (Pro D2/Currie Cup/Japan Rugby League One in
+    // particular have real coverage starting well after `SEASON_YEARS`'
+    // 2022 floor - see `api_tournament_real_club_seasons`).
+    const refreshClubLeagueSeasons = async () => {
+      const seasonSel = document.getElementById("t-club-season");
+      if (!seasonSel) return;
+      // Guard against out-of-order responses: the initial render's own
+      // fetch (awaited below) and a fast follow-up league switch can both
+      // be in flight at once, and nothing otherwise guarantees they resolve
+      // in request order - a slower EARLIER request (e.g. a league whose
+      // fixtures aren't locally cached yet) resolving AFTER a later
+      // selection's fetch would silently clobber the correct, just-applied
+      // result with stale data for a league the dropdown no longer shows.
+      // Confirmed live while testing this fix (switching Pro D2 -> Premiership
+      // fast enough left Premiership showing Pro D2's own narrower years).
+      const requestedLeague = clubLeagueSel.value;
+      try {
+        const res = await api(`/api/tournament/real_club/seasons?league=${encodeURIComponent(requestedLeague)}`);
+        // Two distinct staleness checks: a newer render of this whole screen
+        // (e.g. the user backed out and picked a different competition
+        // entirely while this fetch was still in flight) vs. just a newer
+        // league selection within the SAME still-visible screen.
+        if (myToken !== _tournamentConfigRenderToken) return; // superseded by a newer render
+        if (clubLeagueSel.value !== requestedLeague) return; // superseded by a newer selection
+        if (res.years && res.years.length) {
+          const preferred = seasonSel.value;
+          seasonSel.innerHTML = res.years
+            .map(y => `<option value="${y}" ${y === preferred ? "selected" : ""}>${y}</option>`).join("");
+        }
+      } catch (e) { /* leaves the flat fallback list in place */ }
+    };
+    clubLeagueSel.onchange = refreshClubLeagueSeasons;
+    await refreshClubLeagueSeasons();
     document.getElementById("t-club-load").onclick = async () => {
       const league = document.getElementById("t-club-league").value;
       const season = document.getElementById("t-club-season").value || tournamentOptions.club_default_season;
@@ -948,7 +1041,7 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
           <span class="ap-club-logo">${logoImgHtml(null, 64)}</span>
           <select class="ap-club-league"></select>
           <select class="ap-club-code"></select>
-          ${seasonSelectHtml("", (tournamentOptions && tournamentOptions.club_default_season) || "2025").replace('<select id="">', '<select class="ap-club-season">')}
+          <span class="ap-club-season-holder"></span>
         </div>
         <div class="row">
           <button class="ap-random" type="button">Random</button>
@@ -966,20 +1059,29 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
       const apClubLogo = row.querySelector(".ap-club-logo");
       const apClubLeagueSel = row.querySelector(".ap-club-league");
       const apClubCodeSel = row.querySelector(".ap-club-code");
-      const apClubSeasonSel = row.querySelector(".ap-club-season");
+      const apClubSeasonHolder = row.querySelector(".ap-club-season-holder");
       apUnionSel.onchange = () => { apLogo.innerHTML = logoImgHtml(apUnionSel.value, 64); };
+      // Each club can have its own real-data-coverage span (`validSeasonsForClub`,
+      // app_core.js), so the season `<select>` is fully rebuilt whenever the
+      // chosen CLUB changes, not just when the league changes - same fix as
+      // Friendly/Draft mode's own club pickers.
+      const refreshApClubSeasons = () => {
+        apClubSeasonHolder.innerHTML = clubSeasonSelectHtml("", apClubCodeSel.value, (tournamentOptions && tournamentOptions.club_default_season) || "2025")
+          .replace('<select id="">', '<select class="ap-club-season">');
+      };
       const refreshApClubsForLeague = () => {
         const league = CLUB_LEAGUES.find(l => l.key === apClubLeagueSel.value);
         const clubs = league ? league.clubs : [];
         apClubCodeSel.innerHTML = clubs.map(c => `<option value="${c.code}">${c.name}</option>`).join("");
         apClubLogo.innerHTML = logoImgHtml(apClubCodeSel.value, 64);
+        refreshApClubSeasons();
       };
       if (CLUB_LEAGUES.length) {
         apClubLeagueSel.innerHTML = CLUB_LEAGUES.map(l => `<option value="${l.key}">${l.name}</option>`).join("");
         refreshApClubsForLeague();
       }
       apClubLeagueSel.onchange = refreshApClubsForLeague;
-      apClubCodeSel.onchange = () => { apClubLogo.innerHTML = logoImgHtml(apClubCodeSel.value, 64); };
+      apClubCodeSel.onchange = () => { apClubLogo.innerHTML = logoImgHtml(apClubCodeSel.value, 64); refreshApClubSeasons(); };
       clubCb.onchange = () => {
         unionRow.style.display = clubCb.checked ? "none" : (legendsCb.checked ? "none" : "");
         clubRow.style.display = clubCb.checked ? "" : "none";
@@ -1012,8 +1114,10 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
           apClubLeagueSel.selectedIndex = Math.floor(Math.random() * apClubLeagueSel.options.length);
           refreshApClubsForLeague();
           apClubCodeSel.selectedIndex = Math.floor(Math.random() * apClubCodeSel.options.length);
-          apClubSeasonSel.selectedIndex = Math.floor(Math.random() * apClubSeasonSel.options.length);
           apClubLogo.innerHTML = logoImgHtml(apClubCodeSel.value, 64);
+          refreshApClubSeasons();
+          const seasonSel = apClubSeasonHolder.querySelector(".ap-club-season");
+          seasonSel.selectedIndex = Math.floor(Math.random() * seasonSel.options.length);
         } else {
           apUnionSel.selectedIndex = Math.floor(Math.random() * apUnionSel.options.length);
           apSeasonSel.selectedIndex = Math.floor(Math.random() * apSeasonSel.options.length);
@@ -1024,7 +1128,7 @@ async function renderTeamPanelsForEntries(entries, myTeam, fullyAuto, opts) {
         const useLegends = legendsCb.checked;
         const dreamTeamYear = dreamTeamCb && dreamTeamCb.checked ? dtYearSel.value : null;
         const code = clubCb.checked ? apClubCodeSel.value : row.querySelector(".ap-union").value;
-        const season = clubCb.checked ? apClubSeasonSel.value : row.querySelector(".ap-season").value;
+        const season = clubCb.checked ? apClubSeasonHolder.querySelector(".ap-club-season").value : row.querySelector(".ap-season").value;
         runAutoDraftFromPicker(code, season, useLegends, dreamTeamYear);
       };
       updateTournamentRunHint();
@@ -1448,6 +1552,9 @@ function renderTournamentProgress(resultsSoFar, progress, injuryReport, cardRepo
     `).join("");
     tabs.push({id: "bracket", label: "Knockout bracket", bodyHtml: bracketHtml});
   }
+  if (progress && progress.qualification && progress.qualification.length) {
+    tabs.push({id: "qualification", label: "EQP/JIFF", bodyHtml: qualificationTable(progress.qualification)});
+  }
   if (resultsSoFar && resultsSoFar.length) {
     const rows = resultsSoFar.map(m => `<tr><td>${m.home}</td><td>${matchLink(m)}</td><td>${m.away}</td></tr>`).join("");
     const resultsHtml = `<table class="stats"><tr><th>Home</th><th>Score</th><th>Away</th></tr>${rows}</table>`;
@@ -1599,10 +1706,37 @@ function currentTournamentLogoKey() {
 }
 
 function standingsTable(rows) {
+  // `penalty_points` (Phase 2 JIFF matchday-average sanction, Top 14/Pro
+  // D2 only - see `transfers.py`'s own "Phase 2" docstring section) is 0
+  // for every other league/row, so the extra column only ever shows a
+  // value where a real season-end deduction actually applied.
+  const hasPenalty = rows.some(r => r.penalty_points);
   const body = rows.map(r => `
     <tr><td>${r.team}</td><td>${r.played}</td><td>${r.won}</td><td>${r.drawn}</td><td>${r.lost}</td>
-    <td>${r.points_for}</td><td>${r.points_against}</td><td>${r.points_diff}</td><td>${r.table_points}</td></tr>`).join("");
-  return `<table class="stats"><tr><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>PF</th><th>PA</th><th>+/-</th><th>Pts</th></tr>${body}</table>`;
+    <td>${r.points_for}</td><td>${r.points_against}</td><td>${r.points_diff}</td>
+    ${hasPenalty ? `<td>${r.penalty_points ? `<span style="color:#c0392b">-${r.penalty_points}</span>` : ""}</td>` : ""}
+    <td>${r.table_points}</td></tr>`).join("");
+  return `<table class="stats"><tr><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>PF</th><th>PA</th><th>+/-</th>${hasPenalty ? "<th>Pen</th>" : ""}<th>Pts</th></tr>${body}</table>`;
+}
+
+// Phase 2 (`transfers.py`'s own "Phase 2" docstring section) - real
+// matchday-squad EQP/JIFF season-average compliance, one row per club with
+// an implemented rule (Premiership/Top 14/Pro D2 only). Shared by the
+// in-progress running snapshot (`progress.qualification`) and the finished
+// `report.qualification_report` - same shape either way.
+function qualificationTable(rows) {
+  const body = rows.map(r => {
+    const label = r.flag === "ENG" ? "EQP" : "JIFF";
+    const statusHtml = r.compliant
+      ? `<span style="color:#2e7d32">compliant</span>`
+      : (r.penalty_kind === "points_deduction"
+        ? `<span style="color:#c0392b">-${r.penalty_points} pts</span>`
+        : `<span style="color:#c0392b">below threshold</span>`);
+    return `<tr><td>${r.club}</td><td>${label}</td><td>${r.average} / ${r.threshold}</td>
+      <td>${r.matches_counted}</td><td>${statusHtml}</td></tr>`;
+  }).join("");
+  return `<table class="stats"><tr><th>Club</th><th>Rule</th><th>Season avg / threshold</th><th>Matches</th><th>Status</th></tr>${body || `<tr><td colspan="5" class="muted">No matches played yet.</td></tr>`}</table>
+    <p class="muted">EQP/JIFF are real eligibility rules this project can only approximate via each player's real nationality (see Season mode's cap panel docs) - Premiership's real sanction is a federation revenue cut this project has no finance system to apply, so it's shown as a compliance flag only; Top 14/Pro D2's real sanction IS a league-table points deduction, applied above once their season is complete.</p>`;
 }
 
 function teamTournamentStatsTable(rows) {
@@ -1704,6 +1838,9 @@ function renderTournamentReport(report) {
     const bracketHtml = report.bracket.map(rnd =>
       `<h4>${rnd.stage}</h4>` + rnd.matches.map(m => `<div>${matchLink(m)}</div>`).join("")).join("");
     finalTabs.push({id: "final-bracket", label: "Knockout bracket", bodyHtml: bracketHtml});
+  }
+  if (report.qualification_report && report.qualification_report.length) {
+    finalTabs.push({id: "final-qualification", label: "EQP/JIFF", bodyHtml: qualificationTable(report.qualification_report)});
   }
   if (report.team_stats && report.team_stats.length) {
     finalTabs.push({id: "final-team-stats", label: "Team tournament stats", bodyHtml: teamTournamentStatsTable(report.team_stats)});

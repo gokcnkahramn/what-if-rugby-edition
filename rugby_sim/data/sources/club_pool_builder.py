@@ -24,6 +24,7 @@ Two honest, deliberate differences from the national pipeline:
 
 from __future__ import annotations
 
+import difflib
 from typing import Dict, List, Optional, Set
 
 from ...models.attributes import Attributes
@@ -184,6 +185,50 @@ def _league_reference_peer_proxies(league: str, season: str) -> dict:
     return result
 
 
+def _club_squad_nationalities(entry) -> Dict[str, str]:
+    """Real per-player nationality flag codes (e.g. "ENG"/"FRA"/"RSA"),
+    parsed from this club's own current Wikipedia squad listing - the SAME
+    `{{RU squad player|NAT|Name|...}}` rows `_wikipedia_squad_topup` below
+    already reads for its own purposes (`uncapped_pool._parse_senior_squad`,
+    reused, not re-implemented), just keyed here by lowercased player name
+    instead of filtered to one nation. Used by `build_club_pool` to populate
+    `Player.real_nation` (see that field's own docstring for why it exists
+    separately from `nation`, which already means something else - "which
+    club" - for a club-pool player). Empty dict (not a crash) if this club
+    has no `wiki_page_title`, or the live/cached fetch or parse yields
+    nothing - an honest gap, never a guess; `real_nation` simply stays
+    `None` for every player of a club this returns {} for."""
+    if not entry.wiki_page_title:
+        return {}
+    wikitext = fetch_wikitext(entry.wiki_page_title)
+    if not wikitext:
+        return {}
+    return {
+        squad_entry["name"].strip().lower(): squad_entry["nat"]
+        for squad_entry in _parse_senior_squad(wikitext)
+        if squad_entry["name"].strip()
+    }
+
+
+def _match_real_nation(name: str, nat_by_name: Dict[str, str]) -> Optional[str]:
+    """Resolves a rugbydata-sourced player's own name spelling to a real
+    nationality in `nat_by_name` (keyed by that SAME club's Wikipedia squad
+    page's own name spelling) - exact (lowercased) match first, then the
+    identical close-match fallback `wikipedia_squad._cross_reference_attributes`
+    already uses for the same "same real person, different name spelling
+    across two data sources" problem (`difflib.get_close_matches`,
+    cutoff=0.93 - a near-identical spelling only, never a loose/coincidental
+    one). `None` when neither finds a confident match - left unset on the
+    `Player`, never guessed."""
+    if not nat_by_name:
+        return None
+    key = name.strip().lower()
+    if key in nat_by_name:
+        return nat_by_name[key]
+    close = difflib.get_close_matches(key, list(nat_by_name.keys()), n=1, cutoff=0.93)
+    return nat_by_name[close[0]] if close else None
+
+
 def _wikipedia_squad_topup(entry, actual_season: str, peer_proxies_by_position: dict, already_named: Set[str]) -> List[Player]:
     """Current-squad players from this club's own Wikipedia page who aren't
     already covered by the rugbydata-derived pool above (name not in
@@ -237,6 +282,9 @@ def _wikipedia_squad_topup(entry, actual_season: str, peer_proxies_by_position: 
                 "(a top-up source, not this club's primary rating source)."
             ),
             data_source=source,
+            # Straight from this same squad row - no name-matching needed,
+            # unlike `build_club_pool`'s rugbydata-sourced players.
+            real_nation=squad_entry["nat"],
         ))
     return extra
 
@@ -256,6 +304,13 @@ def build_club_pool(code: str, season: str = DEFAULT_SEASON) -> List[Player]:
     best_by_name, actual_season = _collect_club_raw_entries(code, season)
     era = _era_suffix(actual_season)
     peer_proxies_by_position = _league_reference_peer_proxies(entry.league, actual_season)
+    # Real nationality, for Season mode's cross-league transfer quotas (see
+    # `Player.real_nation`'s own docstring) - from this SAME club's current
+    # Wikipedia squad page `_wikipedia_squad_topup` already fetches below,
+    # read once here too (cached, so this costs nothing extra on a repeat
+    # build) and matched by name since rugbydata's own name spelling isn't
+    # always identical to Wikipedia's.
+    nat_by_name = _club_squad_nationalities(entry)
 
     pool: List[Player] = []
     for name, (apps, stats, position) in best_by_name.items():
@@ -269,6 +324,7 @@ def build_club_pool(code: str, season: str = DEFAULT_SEASON) -> List[Player]:
                 era=era,
                 notes=f"{apps} appearance(s) for {entry.name} in {actual_season} (rugbydata-derived club ratings - approximate).",
                 data_source="rugbydata_club",
+                real_nation=_match_real_nation(name, nat_by_name),
             )
         )
 
@@ -284,6 +340,7 @@ def build_club_pool(code: str, season: str = DEFAULT_SEASON) -> List[Player]:
         Player(
             name=p.name, nation=p.nation, natural_position=Position.LOCK_2,
             attributes=p.attributes, era=p.era, notes=p.notes, data_source=p.data_source, caps=p.caps,
+            real_nation=p.real_nation,
         )
         for p in pool if p.natural_position == Position.LOCK_1
     ]

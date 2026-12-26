@@ -27,6 +27,9 @@ from .real_fixtures import (
 from .report import BracketRound, TournamentReport
 from .standings import Standings
 from .tournament_stats import attach_tournament_awards
+from .transfers import (
+    MATCHDAY_QUALIFICATION_FLAG, apply_qualification_penalties, compute_matchday_qualification,
+)
 
 
 def run_real_club(
@@ -228,6 +231,10 @@ def run_real_club(
         self.current_pools = pool_standings
     else:
         self.current_standings = standings
+    # Phase 2 (see `transfers.py`) live snapshot - rebuilt after every
+    # regular-season match already played (below), empty until then/for a
+    # league with no implemented matchday rule.
+    self.current_qualification: Dict[str, object] = {}
     results = list(preloaded_results or [])
 
     def _record_result(r: MatchResult) -> None:
@@ -263,6 +270,28 @@ def run_real_club(
         )
         results.append(result)
         _record_result(result)
+        if not real_pools and league_key in MATCHDAY_QUALIFICATION_FLAG:
+            self.current_qualification = compute_matchday_qualification(results[:i + 1], league_key)
+
+    # Phase 2 (Season mode) - real matchday-squad EQP/JIFF season-average
+    # compliance, read straight off the regular season's own already-played
+    # `MatchResult`s (see `transfers.py`'s own "Phase 2" docstring section
+    # for why this is safe to compute here, after every regular-season
+    # fixture is already final, rather than during squad selection).
+    # Scoped to `not real_pools` only - the European cups' own real
+    # EQP/JIFF compliance is a domestic-league fact, not a cup one, and
+    # `standings` is `None` for a real-pools competition anyway.
+    qualification_report: Dict[str, object] = {}
+    if not real_pools and league_key in MATCHDAY_QUALIFICATION_FLAG:
+        first_season_club_names = {
+            entry.name for code, entry in CLUBS_BY_CODE.items()
+            if entry.name in team_names and entry.first_season == season
+        }
+        qualification_report = compute_matchday_qualification(
+            results[:regular_count], league_key, first_season_club_names=first_season_club_names,
+        )
+        apply_qualification_penalties(qualification_report, standings)
+        self.current_qualification = qualification_report
 
     # -- Knockout bracket: reseed from THIS simulation's own final
     # table (see the comment above `playoff_rounds`). Only the real
@@ -378,4 +407,5 @@ def run_real_club(
     return attach_tournament_awards(TournamentReport(
         name=name, standings=standings, pools=(pool_standings if real_pools else None),
         results=results, bracket=bracket, champion=champion,
+        qualification_report=qualification_report,
     ))

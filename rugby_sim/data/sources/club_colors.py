@@ -12,7 +12,7 @@ documents, just automated instead of manually researched since club kit
 colors ARE a structured infobox field (unlike `team_colors.py`'s unions,
 whose own infobox has no equivalent field).
 
-3 of the 51 registered clubs (BAY/Aviron Bayonnais, CHI/Chiefs, HUR/
+3 of the 51 registered clubs (BAY/Aviron Bayonnais, CHF/Chiefs, HUR/
 Hurricanes) have no usable hex or named value in ANY of the fields this
 script checked - their own Wikipedia infobox leaves every kit-color field
 blank - so they are honestly left OUT of this dict rather than guessed;
@@ -47,13 +47,17 @@ CLUB_COLORS = {
     "HIG": "#003060",
     "LEI": "#044231",
     "LEN": "#0000FF",
-    "LIO": "#FF0000",
+    "LNS": "#FF0000",  # Lions (URC) - code "LNS", not "LIO" (that's the B&I Lions' own code)
     "LYO": "#1F1B1C",
     "MOA": "#29D0DD",
     "MON": "#0B1838",
     "MTB": "#3A9057",
     "MUN": "#D50032",
     "NEW": "#000000",
+    # Nice (Pro D2, code "NIC") - hand-added per the user's own description
+    # of the real kit (thick red/black vertical stripes), not parsed from
+    # a Wikipedia infobox like the rest of this file.
+    "NIC": "#C8102E",
     "NOR": "#008469",
     "OSP": "#000000",
     "PAU": "#004231",
@@ -73,4 +77,33 @@ CLUB_COLORS = {
     "ULS": "#FCFCFC",
     "WAR": "#86D1FD",
     "ZEB": "#FFFF00",
+
+    # -- Pro D2, Currie Cup, Japan Rugby League One (added later - these 3
+    # leagues were never covered by the original infobox-scraping script
+    # above, so none of their clubs had a color at all until the user
+    # hand-supplied real home/away hex pairs for every one of them; see
+    # `club_away_colors.py` for the matching away-kit half of this data). --
+    "BIA": "#E30613", "AGN": "#00338D", "AUR": "#D50032", "BEZ": "#C8102E",
+    "CAR": "#FFD100", "COL": "#003893", "DAX": "#D50032", "GRE": "#0033A0",
+    "MDM": "#FFD100", "PRV": "#111111", "SOY": "#5C2D91", "NEV": "#002F6C",
+    "VAR": "#111111", "OYP": "#111111", "BRP": "#111111", "VNP": "#002B49",
+    "MTP": "#006838",
+
+    "CHE": "#F36F21", "VBU": "#0033A0", "GLI": "#D50032", "GRQ": "#0072CE",
+    "PUM": "#E31837", "SHX": "#111111", "WPR": "#002D72", "GRF": "#582C83",
+    "KAV": "#111111",
+
+    "BRT": "#111111", "HKL": "#7A1C3D", "KKS": "#D50032", "KUB": "#F36F21",
+    "MHH": "#CC0000", "MSD": "#006A4E", "SWK": "#0033A0", "SBR": "#005BAC",
+    "TSG": "#FFD100", "TBL": "#C8102E", "TYV": "#006633", "YCE": "#BA0C2F",
+    "URD": "#001E62", "GRT": "#007A33",
+
+    # -- 4 historical/defunct clubs (Wasps RFC, Worcester Warriors, London
+    # Irish all left the Premiership after 2022-23; Melbourne Rebels was
+    # axed from Super Rugby Pacific after 2024) - never covered by the
+    # original infobox-scraping pass above (a defunct club's Wikipedia page
+    # often drops its infobox kit-color fields entirely), so like the Pro D2/
+    # Currie Cup/JRLO block above, these were missing their base color
+    # entirely until hand-added from the user's own real-kit notes. --
+    "WAS": "#1C1C1C", "WOR": "#0B1838", "LIR": "#00592C", "REB": "#0B1838",
 }

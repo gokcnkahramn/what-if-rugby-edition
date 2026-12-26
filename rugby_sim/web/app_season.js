@@ -160,7 +160,7 @@ async function enterSeasonMode() {
           body: JSON.stringify({team_kind: "club", club_code: clubCode, year}),
         });
         // Summer transfer window (Phase 1): own squad (with heuristic
-        // salary/contract) + every other club's free agents across all 4
+        // salary/contract) + every other club's free agents across all 7
         // leagues, merged into one draftable pool, plus AI offers for this
         // club's own in-contract players shown as information the user
         // acts on via which players they keep in their squad.
@@ -173,9 +173,19 @@ async function enterSeasonMode() {
         transferInfoBox.innerHTML = renderSeasonTransferWindowInfo(window_);
         wireCollapsibles(transferInfoBox);
         renderSeasonDraftArea(widest, clubCode, year);
+        // Real foreign-player quota context (`transfers.py`'s
+        // `would_exceed_foreign_quota`) - the currently DRAFTED squad's own
+        // real nationalities, read fresh on every negotiation attempt (not
+        // captured once here) so a quota check always reflects the latest
+        // picks, same freshness guarantee the cap panel already has.
+        const quotaContextGetter = () => ({
+          clubCode, league: window_.league,
+          squadRealNations: seasonDraftPoolHandle.getDraftedPlayers().map(p => p.real_nation || null),
+        });
         if (window_._negotiationFreeAgents) {
           wireNegotiationButtons(transferInfoBox, window_._negotiationFreeAgents, {
             capRoomGetter: () => window_.cap_room,
+            quotaContextGetter,
             onAccepted: (player, salary) => {
               player.salary = salary;
               window_.cap_room -= salary;
@@ -189,6 +199,7 @@ async function enterSeasonMode() {
             capRoomGetter: () => window_.cap_room,
             isInContract: true,
             buyOutByName,
+            quotaContextGetter,
             onAccepted: (player, salary) => {
               player.salary = salary;
               window_.cap_room -= salary;
@@ -269,7 +280,7 @@ function negotiationRowHtml(player, idPrefix) {
   </tr>`;
 }
 
-function wireNegotiationButtons(container, players, {capRoomGetter, isInContract = false, buyOutByName = {}, onAccepted}) {
+function wireNegotiationButtons(container, players, {capRoomGetter, isInContract = false, buyOutByName = {}, onAccepted, quotaContextGetter}) {
   const byId = Object.fromEntries(players.map(p => [p.id, p]));
   container.querySelectorAll(".negotiate-btn").forEach(btn => {
     btn.onclick = async () => {
@@ -288,6 +299,21 @@ function wireNegotiationButtons(container, players, {capRoomGetter, isInContract
         if (isInContract) {
           body.is_in_contract = true;
           body.buy_out_fee = buyOutByName[player.name] || 0;
+        }
+        // Real per-league/per-club-country foreign-player quota check
+        // (`transfers.py`'s `would_exceed_foreign_quota`) - the backend
+        // needs this club's own current squad's real nationalities to
+        // count how many foreign slots are already used; omitted entirely
+        // (quota simply not checked) wherever this negotiation has no
+        // quota context (e.g. a nation's own squad, which never has one).
+        if (quotaContextGetter) {
+          const ctx = quotaContextGetter();
+          if (ctx) {
+            body.club_code = ctx.clubCode;
+            body.league = ctx.league;
+            body.player_real_nation = player.real_nation || null;
+            body.squad_real_nations = ctx.squadRealNations;
+          }
         }
         const result = await api("/api/season/transfer_negotiate", {
           method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
@@ -437,30 +463,63 @@ function renderSeasonDraftArea(planData, nationCode, year) {
   // window-open time - so it stays correct as the user actually drafts/
   // swaps players in the builder below, not just after a negotiation.
   const capPanel = document.getElementById("season-cap-panel");
+  // Shared with the negotiation widget below (`seasonDraftPoolHandle`) so a
+  // foreign-quota check can see the SAME "currently drafted" squad this
+  // panel itself renders, not a stale snapshot from when the window opened.
+  function getDraftedPlayers() {
+    const poolById = Object.fromEntries(planData.pool.map(p => [p.id, p]));
+    const draftedIds = seasonBuilder
+      ? Array.from(new Set([...Object.values(seasonBuilder.slots), ...Array.from(seasonBuilder.bench)]))
+      : [];
+    return draftedIds.map(id => poolById[id]).filter(Boolean);
+  }
   function updateCapPanel() {
     if (seasonTeamKindActive !== "club" || !seasonTransferWindow || !capPanel) {
       if (capPanel) capPanel.innerHTML = "";
       return;
     }
-    const poolById = Object.fromEntries(planData.pool.map(p => [p.id, p]));
-    const draftedIds = seasonBuilder
-      ? Array.from(new Set([...Object.values(seasonBuilder.slots), ...Array.from(seasonBuilder.bench)]))
-      : [];
-    const drafted = draftedIds.map(id => poolById[id]).filter(Boolean);
-    const totalSalary = drafted.reduce((sum, p) => sum + (p.salary || 0), 0);
+    const drafted = getDraftedPlayers();
+    // Premiership-only "Marquee Player" mechanic (real PRL rule - exactly
+    // one squad player's salary is excluded from the cap entirely).
+    const isPremiership = seasonTransferWindow.league === "premiership";
+    const marqueePlayer = isPremiership ? drafted.find(p => p.is_marquee) : null;
+    const totalSalary = drafted.reduce((sum, p) => sum + (p === marqueePlayer ? 0 : (p.salary || 0)), 0);
     const cap = seasonTransferWindow.cap || 0;
     const remaining = cap - totalSalary;
-    const rows = [...drafted].sort((a, b) => (b.salary || 0) - (a.salary || 0)).map(p =>
-      `<tr><td>${p.name}</td><td>${p.natural_position}</td><td>${Math.round(p.salary || 0).toLocaleString()}</td></tr>`
-    ).join("");
+    // Real foreign-player quota (`transfers.py`'s `FOREIGN_LIMIT_BY_HOME_FLAG`),
+    // shown live the same way the salary cap already is - `null` for a
+    // club/league with no implemented quota (e.g. Premiership, JRLO).
+    const fq = seasonTransferWindow.foreign_quota;
+    const foreignCount = fq ? drafted.filter(p => p.real_nation && p.real_nation !== fq.home_flag).length : 0;
+    const rows = [...drafted].sort((a, b) => (b.salary || 0) - (a.salary || 0)).map(p => {
+      const marqueeCell = isPremiership
+        ? `<td><label class="muted"><input type="radio" name="season-marquee-radio" value="${p.id}" ${p.is_marquee ? "checked" : ""}> Marquee</label></td>`
+        : "";
+      return `<tr><td>${p.name}</td><td>${p.natural_position}</td><td>${Math.round(p.salary || 0).toLocaleString()}${p === marqueePlayer ? " <span class=\"muted\">(cap-exempt)</span>" : ""}</td>${marqueeCell}</tr>`;
+    }).join("");
     capPanel.innerHTML = collapsibleHtml(
       "season-cap-panel-box",
       `${seasonTransferWindow.league} cap: ${Math.round(totalSalary).toLocaleString()} / ${Math.round(cap).toLocaleString()} used`
-      + (remaining < 0 ? ` - <strong style="color:#c0392b">${Math.round(-remaining).toLocaleString()} OVER CAP</strong>` : ` - ${Math.round(remaining).toLocaleString()} remaining`),
-      `<table class="stats"><tr><th>Player</th><th>Position</th><th>Salary</th></tr>${rows || "<tr><td colspan=3 class=\"muted\">No players drafted yet.</td></tr>"}</table>`,
+      + (remaining < 0 ? ` - <strong style="color:#c0392b">${Math.round(-remaining).toLocaleString()} OVER CAP</strong>` : ` - ${Math.round(remaining).toLocaleString()} remaining`)
+      + (isPremiership ? ` - <span class="muted">pick one Marquee Player to exempt their salary from the cap</span>` : "")
+      + (fq ? ` - foreign players: ${foreignCount}${foreignCount >= fq.limit ? ` <strong style="color:#c0392b">/ ${fq.limit} (quota full)</strong>` : ` / ${fq.limit}`}` : ""),
+      `<table class="stats"><tr><th>Player</th><th>Position</th><th>Salary</th>${isPremiership ? "<th>Marquee</th>" : ""}</tr>${rows || `<tr><td colspan=${isPremiership ? 4 : 3} class="muted">No players drafted yet.</td></tr>`}</table>`,
       true,
     );
     wireCollapsibles(capPanel);
+    if (isPremiership) {
+      capPanel.querySelectorAll('input[name="season-marquee-radio"]').forEach(input => {
+        input.onchange = async () => {
+          const chosenId = Number(input.value);
+          drafted.forEach(p => { p.is_marquee = (p.id === chosenId); });
+          api("/api/season/set_marquee", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({player_id: chosenId, is_marquee: true}),
+          }).catch(() => {});
+          updateCapPanel();
+        };
+      });
+    }
   }
   const buildSeasonBuilder = () => {
     seasonBuilder = new TeamBuilder("season_builder", {
@@ -486,6 +545,7 @@ function renderSeasonDraftArea(planData, nationCode, year) {
       buildSeasonBuilder();
     },
     refreshCapPanel: updateCapPanel,
+    getDraftedPlayers,
   };
 
   // World Rugby Dream Team - optional mix-in, purely to widen who's
@@ -714,6 +774,7 @@ function handleSeasonSessionState(state) {
       <div class="row"><button id="season-joker-skip-btn" type="button">Skip window</button></div>`;
     wireNegotiationButtons(liveArea, top, {
       capRoomGetter: () => tw.cap_room,
+      quotaContextGetter: () => tw.club_code ? ({clubCode: tw.club_code, league: tw.league, squadRealNations: tw.squad_real_nations || []}) : null,
       onAccepted: async (player, salary) => {
         setStatus(status, "signing...");
         try {

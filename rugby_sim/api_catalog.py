@@ -41,7 +41,17 @@ def api_clubs():
 
     by_league: Dict[str, list] = {}
     for entry in CLUB_REGISTRY:
-        by_league.setdefault(entry.league, []).append({"code": entry.code, "name": entry.name})
+        by_league.setdefault(entry.league, []).append({
+            "code": entry.code, "name": entry.name,
+            # Real data-coverage bounds (`ClubEntry.first_season`/`last_season`/
+            # `excluded_seasons` - see `club_registry.py`'s own docstring) so
+            # the frontend's per-club season picker can only ever offer years
+            # this specific club actually has real data for (e.g. London
+            # Irish left the Premiership after 2022-23 - `last_season`
+            # "2022" - so its own season dropdown shouldn't offer 2023+).
+            "first_season": entry.first_season, "last_season": entry.last_season,
+            "excluded_seasons": list(entry.excluded_seasons),
+        })
     return jsonify({
         "leagues": [
             {
@@ -102,10 +112,13 @@ def api_logos():
     Wikipedia infobox at all."""
     import os
 
+    from .data.sources.club_away_colors import CLUB_AWAY_COLORS
     from .data.sources.club_colors import CLUB_COLORS
+    from .data.sources.club_kit_patterns import CLUB_KIT_PATTERNS
     from .data.sources.club_logos import CLUB_LOGO_PAGES
     from .data.sources.club_registry import CLUBS_BY_CODE
     from .data.sources.team_colors import TEAM_COLORS
+    from .data.sources.team_kit_patterns import TEAM_KIT_PATTERNS
     from .data.sources.team_logos import (
         CLUB_CREST_DIR, HISTORICAL_NATION_ALIASES, NATIONAL_CREST_DIR, TEAM_LOGO_PAGES, safe_logo_stem,
     )
@@ -114,6 +127,21 @@ def api_logos():
     # `national/crests/`, club crests under `club/crests/` - see
     # `team_logos.py`'s own module docstring for the full `web/logos`
     # national/club directory split.
+    #
+    # `available`/`colors`/`patterns` below are all single flat dicts keyed
+    # by short code, built national-codes-first then club-codes-second -
+    # a club code that happened to collide with a national one would
+    # silently win here (club processed last), with no way for either dict
+    # to hold both at once. User-reported real case: Chile's national crest
+    # (code "CHI") was being replaced by the Chiefs' (Super Rugby club,
+    # also "CHI" before this fix) crest. Fixed at the source instead of
+    # here - `club_registry.py` renamed both real collisions (Chiefs ->
+    # "CHF", the URC Lions -> "LNS") since club codes are this project's
+    # own invention (not a real external identifier, see `ClubEntry.code`'s
+    # own docstring), so they're free to rename; the union codes they
+    # collided with (Chile/the British & Irish Lions) are the more
+    # standard/expected ones and were left alone. No other club/union code
+    # pair collides (checked every registered code, both registries).
     national_codes = list(TEAM_LOGO_PAGES.keys()) + ["BAR", "LIO", "PAC"]
     club_codes = list(CLUB_LOGO_PAGES.keys())
     available = {}
@@ -141,7 +169,26 @@ def api_logos():
     colors = dict(TEAM_COLORS)
     colors.update(CLUB_COLORS)
 
-    return jsonify({"logos": available, "name_to_code": name_to_code, "colors": colors})
+    # Real kit PATTERNS (stripes/hoops/halves/quarters/bands/checks/motifs),
+    # layered on top of `colors` above - see `club_kit_patterns.py`'s own
+    # docstring for the pattern-type vocabulary. Same merge precedence as
+    # `colors` - and same collision risk `available` above now documents;
+    # no club code collides with a union code today (both real past
+    # collisions were renamed at the source, see that comment).
+    patterns = dict(TEAM_KIT_PATTERNS)
+    patterns.update(CLUB_KIT_PATTERNS)
+
+    # Away-kit base color override, only for the handful of clubs whose away
+    # kit is a genuinely different solid base rather than the home base with
+    # a pattern accent on top - see `club_away_colors.py`'s own docstring.
+    # Everything absent here keeps using `colors` above for both sides, same
+    # as before this existed.
+    away_colors = dict(CLUB_AWAY_COLORS)
+
+    return jsonify({
+        "logos": available, "name_to_code": name_to_code, "colors": colors,
+        "patterns": patterns, "away_colors": away_colors,
+    })
 
 
 @bp.get("/api/competition_logos")
@@ -308,6 +355,17 @@ def api_historical_rwc_year(year: int):
         pools, squads = get_rwc_year_data(year)
     except ValueError as e:
         return jsonify({"error": str(e)}), 404
+    except Exception as e:
+        # `get_rwc_year_data` only caches a year's result once the WHOLE
+        # ~20-team scrape succeeds (see its own docstring) - a single
+        # transient network hiccup partway through raised here previously
+        # fell straight through to Flask's default HTML error page, which
+        # the frontend's `api()` then failed to `JSON.parse` ("Unexpected
+        # token '<'", user-reported) instead of showing the real cause. A
+        # retry after this usually succeeds (each individual page fetch is
+        # disk-cached, so less network work the second time) - this just
+        # makes the failure itself legible instead of a cryptic JS error.
+        return jsonify({"error": f"failed to load {year} squads: {e}"}), 502
 
     for squad in squads.values():
         _register(squad)
@@ -337,6 +395,11 @@ def api_historical_six_nations_year(year: int):
         squads = get_six_nations_year_data(year)
     except ValueError as e:
         return jsonify({"error": str(e)}), 404
+    except Exception as e:
+        # Same fix as `/api/historical_rwc/<year>` - a mid-scrape network
+        # hiccup should come back as a readable JSON error, not an HTML 500
+        # page the frontend can't parse.
+        return jsonify({"error": f"failed to load {year} squads: {e}"}), 502
 
     for squad in squads.values():
         _register(squad)
@@ -364,6 +427,11 @@ def api_historical_rugby_championship_year(year: int):
         squads, fixtures = get_rugby_championship_year_data(year)
     except ValueError as e:
         return jsonify({"error": str(e)}), 404
+    except Exception as e:
+        # Same fix as `/api/historical_rwc/<year>` - a mid-scrape network
+        # hiccup should come back as a readable JSON error, not an HTML 500
+        # page the frontend can't parse.
+        return jsonify({"error": f"failed to load {year} squads: {e}"}), 502
 
     for squad in squads.values():
         _register(squad)

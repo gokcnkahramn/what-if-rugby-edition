@@ -306,6 +306,20 @@ select, input[type=text], input[type=number] {
    (top-right) or the form arrow (top-left). */
 .live-pitch-marker-momentum { position: absolute; bottom: -8px; left: -6px; font-size: 11px; line-height: 1; }
 .live-bench-chip .live-pitch-marker-momentum { position: static; display: inline-block; margin-right: 3px; }
+/* Real jersey color/pattern swatch (new) - the Old Engine's own equivalent
+   of the Spatial Engine's pitch-dot jersey fill (`jerseySwatchHtml`/
+   `jerseyCssBackground`, app_live_match.js), pinned to the one marker
+   corner left free by the rating badge (top-right), form arrow (top-left)
+   and momentum smiley (bottom-left). Round so a `duz` team still reads as
+   a plain color dot, same as before patterns existed. */
+.live-pitch-marker-jersey {
+  position: absolute; bottom: -8px; right: -8px; width: 14px; height: 14px;
+  border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.35);
+}
+.live-bench-chip .live-pitch-marker-jersey {
+  position: static; display: inline-block; width: 10px; height: 10px;
+  border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.35); margin-right: 4px; vertical-align: middle;
+}
 /* Drag feedback (new): the marker directly under the dragged item gets a
    highlighted outline; the whole OTHER team's pitch is dimmed for the
    duration of the drag, since a swap/substitute only ever happens within

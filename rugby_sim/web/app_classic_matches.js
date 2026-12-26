@@ -472,7 +472,15 @@ function computeExperimentalPlayerPositions(e, homeName, awayName, homeLineup, a
         // every other formation uses (see `EXPERIMENTAL_LINEOUT_FORMATION`'s
         // own comment). Backs keep the ordinary band-center anchor below.
         if (specialTable === EXPERIMENTAL_LINEOUT_FORMATION && SCRUM_PACK_POSITIONS.includes(slot.position)) {
-          yAnchor = e.side === "right" ? 98 : 2;
+          // Was a bare `98`/`2` - the true SVG edge, predating the ad-board/
+          // touchline work entirely, so a real lineout line rendered well
+          // past the drawn touchline, overlapping the ad board itself
+          // (user-reported, same root cause as the live pitch's own fix -
+          // see `app_live_match.js`'s `computePlayerPositions`). Anchored to
+          // the same inset-safe bound every other marker now uses, so a
+          // lineout line hugs the ACTUAL touchline instead of the raw SVG
+          // edge.
+          yAnchor = e.side === "right" ? (100 - PITCH_PLAY_MARGIN - PITCH_DOT_RADIUS) : (PITCH_PLAY_MARGIN + PITCH_DOT_RADIUS);
           dy = dy * (e.side === "right" ? -1 : 1);
         }
       } else {
@@ -484,7 +492,8 @@ function computeExperimentalPlayerPositions(e, homeName, awayName, homeLineup, a
       }
       positions.push({
         name: slot.name, position: slot.position, isHome,
-        x: clamp(x0 + dx * xSign, 3, 147), y: clamp(yAnchor + dy, 2, 98),
+        x: clamp(x0 + dx * xSign, 3, 147),
+        y: clamp(yAnchor + dy, PITCH_PLAY_MARGIN + PITCH_DOT_RADIUS, 100 - PITCH_PLAY_MARGIN - PITCH_DOT_RADIUS),
       });
     }
   }
@@ -625,7 +634,7 @@ function experimentalPhaseFrames(e, state) {
       // the touchline than the carrier's own dot to suggest it was swung
       // wide before being carried in, not just handed off on the spot.
       const widen = ph.side === "left" ? -10 : ph.side === "right" ? 10 : 0;
-      ballAt = {x: ballAt.x, y: clamp(ballAt.y + widen, 2, 98)};
+      ballAt = {x: ballAt.x, y: clamp(ballAt.y + widen, PITCH_PLAY_MARGIN + PITCH_DOT_RADIUS, 100 - PITCH_PLAY_MARGIN - PITCH_DOT_RADIUS)};
     } else if (ph.kind === "turnover" && tacklerKey && snap[tacklerKey]) {
       ballAt = snap[tacklerKey];
     } else if (carrierKey && snap[carrierKey]) {
@@ -1071,7 +1080,7 @@ function renderExperimentalMatch(data) {
   area.innerHTML = `
     <div id="experimental-3d-sb-wrap"></div>
     <p class="muted" id="experimental-3d-event-text"></p>
-    ${pitchSvgHtml("experimental-3d-pitch", "hof")}`;
+    ${pitchSvgHtml("experimental-3d-pitch", "hof", colors)}`;
   const dotsGroup = document.getElementById("experimental-3d-pitch-dots");
   const sbWrapEl = document.getElementById("experimental-3d-sb-wrap");
 

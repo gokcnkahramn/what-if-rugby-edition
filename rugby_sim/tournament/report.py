@@ -16,6 +16,7 @@ from ..models.position import Position
 from .fixtures import Fixture
 from .standings import Standings
 from .tournament_stats import PlayerTournamentStats, TeamTournamentStats
+from .transfers import ClubQualificationStanding
 
 
 @dataclass
@@ -43,6 +44,11 @@ class TournamentReport:
     # real decisive winner (Grand Final + the 5 placement matches), keyed
     # by stage name - see that method for why all 6 get `decide_winner=True`.
     finals_placements: Dict[str, str] = field(default_factory=dict)
+    # Season mode Phase 2 (see `transfers.py`'s own "Phase 2" docstring
+    # section) - real matchday-squad EQP/JIFF season-average compliance,
+    # keyed by club display name. Only set by `run_real_club` for
+    # Premiership/Top 14/Pro D2; empty for every other league/competition.
+    qualification_report: Dict[str, ClubQualificationStanding] = field(default_factory=dict)
 
     def print_report(self) -> None:
         print(f"\n=== {self.name} ===")

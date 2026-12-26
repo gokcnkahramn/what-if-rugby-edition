@@ -91,7 +91,8 @@ def _player_json(p: Player) -> dict:
         "data_source": p.data_source,
         "notes": p.notes,
         **({"club": p.club} if p.club else {}),
-        **({"salary": p.salary, "contract_years_left": p.contract_years_left} if p.salary is not None else {}),
+        **({"salary": p.salary, "contract_years_left": p.contract_years_left, "is_marquee": p.is_marquee,
+            "real_nation": p.real_nation} if p.salary is not None else {}),
     }
 
 

@@ -98,33 +98,43 @@ function renderDraftPoolScreen() {
     <span id="draft-club-logo">${logoImgHtml(null, 28)}</span>
     <select id="draft-club-league"></select>
     <select id="draft-club-code"></select>
-    ${seasonSelectHtml("draft-club-season")}
+    <span id="draft-club-season-holder"></span>
     <button id="draft-club-random" type="button">Random</button>
     <button id="draft-club-add">Add this club's pool</button>`;
   const draftClubLeagueSel = document.getElementById("draft-club-league");
   const draftClubCodeSel = document.getElementById("draft-club-code");
-  const draftClubSeasonSel = document.getElementById("draft-club-season");
+  const draftClubSeasonHolder = document.getElementById("draft-club-season-holder");
   const draftClubLogo = document.getElementById("draft-club-logo");
   const updateDraftClubLogo = () => { draftClubLogo.innerHTML = logoImgHtml(draftClubCodeSel.value, 28); };
+  // Each club can have its own real-data-coverage span (`validSeasonsForClub`,
+  // app_core.js), so the season `<select>` is fully rebuilt whenever the
+  // chosen CLUB changes, not just when the league changes - same fix as
+  // `TeamBuilder`'s/`AutoDraftSidePanel`'s own "by club" modes.
+  const refreshDraftClubSeasons = () => {
+    draftClubSeasonHolder.innerHTML = clubSeasonSelectHtml("draft-club-season", draftClubCodeSel.value);
+  };
   const refreshDraftClubsForLeague = () => {
     const league = CLUB_LEAGUES.find(l => l.key === draftClubLeagueSel.value);
     const clubs = league ? league.clubs : [];
     draftClubCodeSel.innerHTML = clubs.map(c => `<option value="${c.code}">${c.name}</option>`).join("");
     updateDraftClubLogo();
+    refreshDraftClubSeasons();
   };
   if (CLUB_LEAGUES.length) {
     draftClubLeagueSel.innerHTML = CLUB_LEAGUES.map(l => `<option value="${l.key}">${l.name}</option>`).join("");
     refreshDraftClubsForLeague();
   }
   draftClubLeagueSel.onchange = refreshDraftClubsForLeague;
-  draftClubCodeSel.onchange = updateDraftClubLogo;
+  draftClubCodeSel.onchange = () => { updateDraftClubLogo(); refreshDraftClubSeasons(); };
   const chosenClubSquads = []; // [{code, season}]
   document.getElementById("draft-club-random").onclick = () => {
     draftClubLeagueSel.selectedIndex = Math.floor(Math.random() * draftClubLeagueSel.options.length);
     refreshDraftClubsForLeague();
     draftClubCodeSel.selectedIndex = Math.floor(Math.random() * draftClubCodeSel.options.length);
-    draftClubSeasonSel.selectedIndex = Math.floor(Math.random() * draftClubSeasonSel.options.length);
     updateDraftClubLogo();
+    refreshDraftClubSeasons();
+    const seasonSel = document.getElementById("draft-club-season");
+    seasonSel.selectedIndex = Math.floor(Math.random() * seasonSel.options.length);
   };
   const renderClubList = () => {
     clubListBox.innerHTML = chosenClubSquads.length
@@ -133,7 +143,7 @@ function renderDraftPoolScreen() {
   };
   document.getElementById("draft-club-add").onclick = () => {
     if (!draftClubCodeSel.value) return;
-    chosenClubSquads.push({code: draftClubCodeSel.value, season: draftClubSeasonSel.value});
+    chosenClubSquads.push({code: draftClubCodeSel.value, season: document.getElementById("draft-club-season").value});
     renderClubList();
     updateStatus();
   };

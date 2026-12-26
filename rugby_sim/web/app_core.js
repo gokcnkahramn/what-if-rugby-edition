@@ -17,6 +17,8 @@ const SEASON_INELIGIBLE_CODES = new Set(["BAR", "LIO", "PAC"]);
 let LOGOS = {};         // code -> "/logos/CODE.png"
 let NAME_TO_CODE = {};  // real nation name (incl. historical aliases) -> code
 let TEAM_COLORS = {};   // code -> real primary jersey hex color (data/sources/team_colors.py)
+let KIT_PATTERNS = {};  // code -> {home:{type,colors},away:{type,colors}} real kit pattern (data/sources/*_kit_patterns.py)
+let TEAM_AWAY_COLORS = {}; // code -> real away-kit base hex, only when it genuinely differs from TEAM_COLORS (data/sources/club_away_colors.py)
 let COMPETITION_LOGOS = {}; // competition code -> "/logos/comp_<code>.png" (data/sources/competition_logos.py)
 let TROPHY_IMAGES = {}; // trophy catalog id -> "/logos/trophy_<id>.png" (data/sources/trophy_images.py) - a REAL trophy photo, not a crest
 let PITCH_AD_BOARDS = {}; // competition code (same space as COMPETITION_LOGOS) or "<code>_alt" -> "/logos/.../adboard_<id>.png" (see api_pitch_ad_boards)
@@ -78,6 +80,16 @@ function teamColorFor(codeOrName, fallback) {
   return (code && TEAM_COLORS[code]) || fallback;
 }
 
+// Real kit pattern for a team name/code (see `data/sources/club_kit_patterns.py`/
+// `team_kit_patterns.py`) - `null` for anything not a real, known team (same
+// "nothing honest to look up" convention as `teamColorFor`'s fallback) or a
+// known team with no recorded pattern data at all (distinct from a known
+// `duz` entry, which IS present but just means "no accent pattern").
+function kitPatternFor(codeOrName) {
+  const code = (KIT_PATTERNS[codeOrName] && codeOrName) || NAME_TO_CODE[codeOrName];
+  return (code && KIT_PATTERNS[code]) || null;
+}
+
 function hexToRgb(hex) {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || "");
   return m ? m.slice(1).map(h => parseInt(h, 16)) : null;
@@ -96,25 +108,49 @@ function colorDistance(hexA, hexB) {
 // Two real unions can genuinely share a near-identical primary jersey color
 // (e.g. Scotland's and France's navy) - on the pitch diagram that makes the
 // two teams' dots indistinguishable. Real kit-clash rules exist in actual
-// rugby (the away side changes), but this project has no "alternate/away
-// jersey" data to fall back on honestly, so instead of inventing one: if
-// the two resolved colors are too close to tell apart, nudge the AWAY
-// team's color toward white or black (whichever is further from its own
-// current shade) by a fixed, modest amount - still visibly "that team's
-// color family," just distinguishable, and documented here as a display-only
+// rugby (the away side changes), and most teams now DO have real away-kit
+// data (`TEAM_AWAY_COLORS`/`teamAwayColorFor` below) - but plenty still
+// don't (whoever hasn't had a real away color hand-supplied yet falls back
+// to their own home base, same color as the home side), so this clash nudge
+// stays as the honest fallback for exactly those remaining teams: if the
+// two resolved colors are too close to tell apart, nudge the AWAY team's
+// color toward white or black (whichever is further from its own current
+// shade) by a fixed, modest amount - still visibly "that team's color
+// family," just distinguishable, and documented here as a display-only
 // adjustment, never written back to `TEAM_COLORS`/the real data itself.
 const CLASH_DISTANCE_THRESHOLD = 90;
 const CLASH_SHIFT_AMOUNT = 0.45;
+// Real away-kit base color for a team, when it's genuinely a different
+// solid color from the home kit (`TEAM_AWAY_COLORS`) - falls back to the
+// SAME base `teamColorFor` already returns for home, which is correct real
+// behavior for the vast majority of teams whose away kit is just an accent/
+// trim change on the same base rather than a different base entirely.
+function teamAwayColorFor(codeOrName) {
+  const code = (TEAM_AWAY_COLORS[codeOrName] && codeOrName) || NAME_TO_CODE[codeOrName];
+  return (code && TEAM_AWAY_COLORS[code]) || teamColorFor(codeOrName);
+}
+
 function resolveTeamColors(homeName, awayName) {
   const home = teamColorFor(homeName);
-  let away = teamColorFor(awayName);
+  let away = teamAwayColorFor(awayName);
   if (home && away && colorDistance(home, away) < CLASH_DISTANCE_THRESHOLD) {
     const rgb = hexToRgb(away);
     const luminance = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
     const toward = luminance > 0.5 ? [0, 0, 0] : [255, 255, 255];
     away = rgbToHex(rgb.map((c, i) => c + (toward[i] - c) * CLASH_SHIFT_AMOUNT));
   }
-  return {home, away};
+  // The home side always wears its real home kit; the away side wears its
+  // real AWAY kit (most teams' away kit is just `duz` - i.e. identical to
+  // today's plain base color, so this is a no-op for them) - a genuine
+  // real-kit distinction, independent of (and on top of) the clash-nudge
+  // above, which only ever adjusts the shown COLOR, never the pattern.
+  const homeKit = kitPatternFor(homeName);
+  const awayKit = kitPatternFor(awayName);
+  return {
+    home, away,
+    homePattern: homeKit ? homeKit.home : null,
+    awayPattern: awayKit ? awayKit.away : null,
+  };
 }
 // The World Rugby Dream Team isn't a real union, so it has no crest of
 // its own - it shows the real World Rugby governing-body logo instead
@@ -157,6 +193,64 @@ function seasonSelectHtml(id, selected) {
   selected = selected || "2026";
   return `<select id="${id}">` +
     SEASON_YEARS.map(y => `<option value="${y}" ${y === selected ? "selected" : ""}>${y}</option>`).join("") +
+    `</select>`;
+}
+
+// A union's own pool builder (`build_union_pool`, backend) honestly falls
+// back to the closest season it actually has real rows for when the
+// requested one has none (common for Tier 2 unions, and even some Tier 1
+// ones at an older season - confirmed live: South Africa/New Zealand
+// `season=2023` both silently come back as real `'26` data) - every
+// returned player's `era` (`_player_json`'s `era` field) reflects what was
+// ACTUALLY used, never the request, so this was previously invisible in the
+// UI (user-reported: "2023'ü seçtim ama oyuncu adları 2026'da" - no era
+// mismatch was ever surfaced, so a genuine data-coverage gap read as a
+// bug). Every season+pool loader below appends this note to its own status
+// line instead of silently pretending the requested season was honored.
+function poolSeasonMismatchNote(players, requestedSeason) {
+  if (!players || !players.length || !requestedSeason) return "";
+  const expectedEra = "'" + String(requestedSeason).slice(-2);
+  const eras = [...new Set(players.map(p => p.era).filter(Boolean))];
+  if (!eras.length || eras.includes(expectedEra)) return "";
+  return ` - no real ${requestedSeason} data for this side; showing its closest real season instead (${eras.join("/")})`;
+}
+
+// Which of `SEASON_YEARS` a specific club actually has real data for -
+// mirrors `club_registry.py`'s own `clubs_active_in_season` predicate
+// (first_season/last_season/excluded_seasons, see `ClubEntry`'s docstring),
+// using the per-club bounds `/api/clubs` now also returns (see
+// `app_navigation.js`'s `CLUB_LEAGUES` population). A club missing from
+// `CLUB_LEAGUES` (shouldn't happen, defensive only) gets the full list
+// rather than an empty dropdown. Unions have no equivalent bounded span -
+// every currently-fielded union has real coverage for every `SEASON_YEARS`
+// year, so union pickers intentionally keep using `seasonSelectHtml` as-is.
+function validSeasonsForClub(code) {
+  let entry = null;
+  for (const league of CLUB_LEAGUES) {
+    entry = league.clubs.find(c => c.code === code);
+    if (entry) break;
+  }
+  if (!entry) return SEASON_YEARS;
+  return SEASON_YEARS.filter(y => {
+    const year = Number(y);
+    if (entry.first_season && year < Number(entry.first_season)) return false;
+    if (entry.last_season && year > Number(entry.last_season)) return false;
+    if ((entry.excluded_seasons || []).includes(y)) return false;
+    return true;
+  });
+}
+
+// `seasonSelectHtml` twin that only offers a given club's real valid years
+// (see `validSeasonsForClub` above) instead of the full flat `SEASON_YEARS`
+// list - used by every club+season picker (never a union+season picker,
+// which has no such bound). `preferred`, if still valid for this club, wins;
+// otherwise falls back to this club's own most recent valid year so the
+// control never silently keeps an out-of-range year selected.
+function clubSeasonSelectHtml(id, code, preferred) {
+  const years = validSeasonsForClub(code);
+  const selected = years.includes(preferred) ? preferred : years[0];
+  return `<select id="${id}">` +
+    years.map(y => `<option value="${y}" ${y === selected ? "selected" : ""}>${y}</option>`).join("") +
     `</select>`;
 }
 
@@ -329,7 +423,7 @@ class TeamBuilder {
         this.pool = players;
         this.name = this.name || sel.options[sel.selectedIndex].text.split(" - ")[1];
         document.getElementById(`${this.side}-name`).value = this.name;
-        setStatus(status, `${players.length} players loaded.`);
+        setStatus(status, `${players.length} players loaded.${poolSeasonMismatchNote(players, season)}`);
       };
     } else if (this.mode === "club") {
       area.innerHTML = `
@@ -337,7 +431,7 @@ class TeamBuilder {
           <span id="${this.side}-club-logo">${logoImgHtml(null, 28)}</span>
           <select id="${this.side}-club-league"></select>
           <select id="${this.side}-club"></select>
-          ${seasonSelectHtml(`${this.side}-club-season`)}
+          <span id="${this.side}-club-season-holder"></span>
           <button id="${this.side}-club-random">Random</button>
           <button id="${this.side}-club-load">Load pool</button>
           <span class="muted" id="${this.side}-load-status"></span>
@@ -347,23 +441,32 @@ class TeamBuilder {
       const leagueSel = document.getElementById(`${this.side}-club-league`);
       const clubSel = document.getElementById(`${this.side}-club`);
       const clubLogoSpan = document.getElementById(`${this.side}-club-logo`);
+      const seasonHolder = document.getElementById(`${this.side}-club-season-holder`);
       leagueSel.innerHTML = CLUB_LEAGUES.map(l => `<option value="${l.key}">${l.name}</option>`).join("");
       const updateClubLogo = () => { clubLogoSpan.innerHTML = logoImgHtml(clubSel.value, 28); };
+      // Each club can have its own real-data-coverage span (see
+      // `validSeasonsForClub`), so the season `<select>` is fully rebuilt
+      // whenever the chosen CLUB changes, not just when the league changes.
+      const refreshSeasons = () => {
+        seasonHolder.innerHTML = clubSeasonSelectHtml(`${this.side}-club-season`, clubSel.value);
+      };
       const refreshClubs = () => {
         const league = CLUB_LEAGUES.find(l => l.key === leagueSel.value) || CLUB_LEAGUES[0];
         clubSel.innerHTML = (league ? league.clubs : []).map(c => `<option value="${c.code}">${c.name}</option>`).join("");
         updateClubLogo();
+        refreshSeasons();
       };
       leagueSel.onchange = refreshClubs;
-      clubSel.onchange = updateClubLogo;
+      clubSel.onchange = () => { updateClubLogo(); refreshSeasons(); };
       refreshClubs();
       document.getElementById(`${this.side}-club-random`).onclick = () => {
         leagueSel.selectedIndex = Math.floor(Math.random() * leagueSel.options.length);
         refreshClubs();
         clubSel.selectedIndex = Math.floor(Math.random() * clubSel.options.length);
+        updateClubLogo();
+        refreshSeasons();
         const seasonSel = document.getElementById(`${this.side}-club-season`);
         seasonSel.selectedIndex = Math.floor(Math.random() * seasonSel.options.length);
-        updateClubLogo();
       };
       document.getElementById(`${this.side}-club-load`).onclick = async () => {
         const code = clubSel.value, season = document.getElementById(`${this.side}-club-season`).value || "2026";
@@ -373,7 +476,7 @@ class TeamBuilder {
         this.pool = players;
         this.name = this.name || clubSel.options[clubSel.selectedIndex].text;
         document.getElementById(`${this.side}-name`).value = this.name;
-        setStatus(status, `${players.length} players loaded.`);
+        setStatus(status, `${players.length} players loaded.${poolSeasonMismatchNote(players, season)}`);
       };
     } else if (this.mode === "free") {
       area.innerHTML = `
@@ -393,7 +496,7 @@ class TeamBuilder {
           const players = await api(`/api/pool/${btn.dataset.code}?season=${encodeURIComponent(season)}`);
           this.pool = mergeUniquePlayers(this.pool, players);
           btn.classList.add("active");
-          setStatus(status, `${this.pool.length} players in the mix.`);
+          setStatus(status, `${this.pool.length} players in the mix.${poolSeasonMismatchNote(players, season)}`);
         };
       });
     } else if (this.mode === "legends") {
@@ -695,6 +798,11 @@ class AutoDraftSidePanel {
     this.title = opts.title || (side === "home" ? "Team A (home)" : "Team B (away)");
     this.teamId = null;
     this.name = null;
+    // "nation" | "club" - which picker is active. Mirrors `TeamBuilder`'s own
+    // "By nation"/"By club" mode split and Draft mode's separate union/club
+    // pickers, so an AI-controlled side can draft from a real domestic club
+    // pool too, not just a national union - previously the only option here.
+    this.poolMode = "nation";
     this.el = document.getElementById(`panel-${side}`);
     this.render();
   }
@@ -707,39 +815,100 @@ class AutoDraftSidePanel {
       <div class="row">
         <label><input type="checkbox" class="ad-legends"> Legends (Hall of Fame) instead</label>
       </div>
+      <div class="row ad-pool-mode-row">
+        <button type="button" class="ad-mode-nation ${this.poolMode === "nation" ? "active" : ""}">By nation</button>
+        <button type="button" class="ad-mode-club ${this.poolMode === "club" ? "active" : ""}">By club</button>
+      </div>
       <div class="row ad-union-row">
         <select class="ad-union">${UNIONS.map(u => `<option value="${u.code}">${u.code} - ${u.name}</option>`).join("")}</select>
         ${seasonSelectHtml("", "2026").replace('<select id="">', '<select class="ad-season">')}
+      </div>
+      <div class="row ad-club-row">
+        <span class="ad-club-logo">${logoImgHtml(null, 28)}</span>
+        <select class="ad-club-league"></select>
+        <select class="ad-club"></select>
+        <span class="ad-club-season-holder"></span>
       </div>
       <div class="row">
         <button class="ad-go">Auto-draft XV</button>
         <span class="muted ad-status"></span>
       </div>`;
     const legendsCb = this.el.querySelector(".ad-legends");
+    const poolModeRow = this.el.querySelector(".ad-pool-mode-row");
     const unionRow = this.el.querySelector(".ad-union-row");
+    const clubRow = this.el.querySelector(".ad-club-row");
     const unionSel = this.el.querySelector(".ad-union");
     const seasonSel = this.el.querySelector(".ad-season");
+    const clubLogoSpan = this.el.querySelector(".ad-club-logo");
+    const clubLeagueSel = this.el.querySelector(".ad-club-league");
+    const clubSel = this.el.querySelector(".ad-club");
+    const clubSeasonHolder = this.el.querySelector(".ad-club-season-holder");
     const status = this.el.querySelector(".ad-status");
-    legendsCb.onchange = () => { unionRow.style.display = legendsCb.checked ? "none" : ""; };
+
+    // Each club can have its own real-data-coverage span (`validSeasonsForClub`),
+    // so the season `<select>` is fully rebuilt whenever the chosen CLUB
+    // changes, not just when the league changes - same fix as `TeamBuilder`'s
+    // own "by club" mode.
+    const refreshClubSeasons = () => {
+      clubSeasonHolder.innerHTML = clubSeasonSelectHtml("", clubSel.value).replace('<select id="">', '<select class="ad-club-season">');
+    };
+    const refreshClubs = () => {
+      const league = CLUB_LEAGUES.find(l => l.key === clubLeagueSel.value) || CLUB_LEAGUES[0];
+      clubSel.innerHTML = (league ? league.clubs : []).map(c => `<option value="${c.code}">${c.name}</option>`).join("");
+      clubLogoSpan.innerHTML = logoImgHtml(clubSel.value, 28);
+      refreshClubSeasons();
+    };
+    clubLeagueSel.innerHTML = CLUB_LEAGUES.map(l => `<option value="${l.key}">${l.name}</option>`).join("");
+    refreshClubs();
+    clubLeagueSel.onchange = refreshClubs;
+    clubSel.onchange = () => { clubLogoSpan.innerHTML = logoImgHtml(clubSel.value, 28); refreshClubSeasons(); };
+
+    const syncPoolModeUi = () => {
+      unionRow.style.display = this.poolMode === "nation" ? "" : "none";
+      clubRow.style.display = this.poolMode === "club" ? "" : "none";
+      this.el.querySelector(".ad-mode-nation").classList.toggle("active", this.poolMode === "nation");
+      this.el.querySelector(".ad-mode-club").classList.toggle("active", this.poolMode === "club");
+    };
+    this.el.querySelector(".ad-mode-nation").onclick = () => { this.poolMode = "nation"; syncPoolModeUi(); };
+    this.el.querySelector(".ad-mode-club").onclick = () => { this.poolMode = "club"; syncPoolModeUi(); };
+    syncPoolModeUi();
+
+    legendsCb.onchange = () => {
+      poolModeRow.style.display = legendsCb.checked ? "none" : "";
+      if (legendsCb.checked) { unionRow.style.display = "none"; clubRow.style.display = "none"; }
+      else syncPoolModeUi();
+    };
     this.el.querySelector(".ad-go").onclick = async () => {
       setStatus(status, "auto-drafting...");
       try {
         let res;
+        let requestedSeason = null;
         if (legendsCb.checked) {
           const players = await api("/api/legends");
           res = await api("/api/team/auto_from_ids", {
             method: "POST", headers: {"Content-Type": "application/json"},
             body: JSON.stringify({name: `${this.title} (Legends)`, player_ids: players.map(p => p.id), code: "LEG"}),
           });
-        } else {
+        } else if (this.poolMode === "club") {
+          requestedSeason = clubSeasonHolder.querySelector(".ad-club-season").value;
           res = await api("/api/team/auto", {
             method: "POST", headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({name: unionSel.options[unionSel.selectedIndex].text.split(" - ")[1], code: unionSel.value, season: seasonSel.value}),
+            body: JSON.stringify({name: clubSel.options[clubSel.selectedIndex].text, code: clubSel.value, season: requestedSeason}),
+          });
+        } else {
+          requestedSeason = seasonSel.value;
+          res = await api("/api/team/auto", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({name: unionSel.options[unionSel.selectedIndex].text.split(" - ")[1], code: unionSel.value, season: requestedSeason}),
           });
         }
         this.teamId = res.team_id;
         this.name = res.name;
-        setStatus(status, res.problems.length ? `Auto-drafted with issues: ${res.problems.join("; ")}` : "Auto-drafted - ready to play.");
+        // `res.pool` (every drafted player's full JSON, including `era`) lets
+        // us tell whether the backend's honest season-fallback kicked in -
+        // see `poolSeasonMismatchNote`'s own comment.
+        const mismatchNote = requestedSeason ? poolSeasonMismatchNote(res.pool, requestedSeason) : "";
+        setStatus(status, (res.problems.length ? `Auto-drafted with issues: ${res.problems.join("; ")}` : "Auto-drafted - ready to play.") + mismatchNote);
         updateRunButton();
       } catch (e) {
         showError(status, "Error: " + e.message);

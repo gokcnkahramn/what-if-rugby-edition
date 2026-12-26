@@ -62,6 +62,35 @@ def api_tournament_real_teams():
     return jsonify({"teams": team_names, "code_by_nation": code_by_nation})
 
 
+#: Same flat candidate list as the frontend's own `SEASON_YEARS`
+#: (`app_core.js`) - real rugbydata coverage is 2022-2026 (see README).
+#: Neither `TournamentTemplate` (`real_fixtures.py`) nor `ClubEntry`
+#: (`club_registry.py`) carries a static "valid seasons" field for a whole
+#: COMPETITION (only `ClubEntry` carries one per CLUB) - a season's real
+#: coverage for a given competition is only knowable by actually trying to
+#: load its fixtures, so the two endpoints below do exactly that against
+#: this same candidate list, rather than hand-maintaining a second table
+#: that could silently drift out of sync with the real data.
+_TOURNAMENT_SEASON_CANDIDATES = ["2022", "2023", "2024", "2025", "2026"]
+
+
+@bp.get("/api/tournament/real/seasons")
+def api_tournament_real_seasons():
+    """Which of `_TOURNAMENT_SEASON_CANDIDATES` this specific national
+    competition `key` actually has real fixture data for - lets the
+    frontend's per-competition season picker (Tournament mode's "real"
+    screen) never offer a season that would just 404 against
+    `/api/tournament/real/teams` for this key."""
+    key = request.args.get("key")
+    # 2027 Six Nations: the real fixture list is already announced (see
+    # `six_nations_2027.py`) even though no match has been played yet - a
+    # one-off exception, same as the frontend's own merge-picker comment
+    # already documents for this exact competition/year.
+    candidates = _TOURNAMENT_SEASON_CANDIDATES + (["2027"] if key == "six_nations" else [])
+    years = [y for y in candidates if load_real_fixtures(key, y)]
+    return jsonify({"years": years})
+
+
 @bp.get("/api/tournament/real_club/teams")
 def api_tournament_real_club_teams():
     from .tournament.real_fixtures import load_real_club_fixtures
@@ -77,6 +106,20 @@ def api_tournament_real_club_teams():
     # different domestic leagues at once, not just one.
     code_by_name = {e.name: e.code for e in CLUBS_BY_CODE.values()}
     return jsonify({"teams": team_names, "code_by_name": code_by_name})
+
+
+@bp.get("/api/tournament/real_club/seasons")
+def api_tournament_real_club_seasons():
+    """Club-league twin of `api_tournament_real_seasons` above - which of
+    `_TOURNAMENT_SEASON_CANDIDATES` this specific domestic `league` key
+    actually has a real fixture list for (Pro D2/Currie Cup/Japan Rugby
+    League One in particular only have real coverage from a specific season
+    onward, not the full flat candidate range)."""
+    from .tournament.real_fixtures import load_real_club_fixtures
+
+    league = request.args.get("league")
+    years = [y for y in _TOURNAMENT_SEASON_CANDIDATES if load_real_club_fixtures(league, y)]
+    return jsonify({"years": years})
 
 
 @bp.post("/api/tournament/run")

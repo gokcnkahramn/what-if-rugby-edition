@@ -281,7 +281,13 @@ CLUB_REGISTRY: List[ClubEntry] = [
     ClubEntry("EDI", "Edinburgh Rugby", "urc", "f249d554", "Edinburgh", "Edinburgh Rugby"),
     ClubEntry("GLA", "Glasgow Warriors", "urc", "85025c2e", "Glasgow Warriors", "Glasgow Warriors", sport_eden_team="Glasgow Warriors"),
     ClubEntry("LEN", "Leinster Rugby", "urc", "6c114c99", "Leinster", "Leinster Rugby", sport_eden_team="Leinster"),
-    ClubEntry("LIO", "Lions", "urc", "fed72dd1", "Lions", "Lions (United Rugby Championship)", sport_eden_team="Lions"),
+    # Code "LNS" (not the more obvious "LIO") - "LIO" is already the British
+    # & Irish Lions invitational union's own code (`data/national_teams/lions.py`),
+    # and a shared code made this club's crest/colors/pattern silently win
+    # over the real Lions' in every merged lookup (`/api/logos`'s `available`/
+    # `colors`/`patterns` dicts only have one slot per code) - user-reported,
+    # with the SAME collision also found for Chile/Chiefs ("CHI", see below).
+    ClubEntry("LNS", "Lions", "urc", "fed72dd1", "Lions", "Lions (United Rugby Championship)", sport_eden_team="Lions"),
     ClubEntry("MUN", "Munster Rugby", "urc", "5459e034", "Munster", "Munster Rugby", sport_eden_team="Munster"),
     ClubEntry("OSP", "Ospreys", "urc", "8c6217c0", "Ospreys", "Ospreys (rugby union)"),
     ClubEntry("SCA", "Scarlets", "urc", "c618b954", "Scarlets", "Scarlets"),
@@ -297,7 +303,12 @@ CLUB_REGISTRY: List[ClubEntry] = [
     ClubEntry("WAR", "New South Wales Waratahs", "super_rugby", "cc84cf10", "New South Wales Waratahs", "New South Wales Waratahs"),
     ClubEntry("DRU", "Fijian Drua", "super_rugby", "2f057227", "Fijian Drua", "Fijian Drua"),
     ClubEntry("BLU", "Blues", "super_rugby", "fdae13ce", "Blues", "Blues (Super Rugby)"),
-    ClubEntry("CHI", "Chiefs", "super_rugby", "d58f01a6", "Chiefs", "Chiefs (Super Rugby)"),
+    # Code "CHF" (not "CHI") - "CHI" is Chile's own union code, and the
+    # shared code made this club's crest silently win over Chile's in
+    # `/api/logos`'s merged lookup (user-reported: Chile's crest showed the
+    # Chiefs' badge instead) - see "LNS" above for the same fix applied to
+    # the Lions/British & Irish Lions collision.
+    ClubEntry("CHF", "Chiefs", "super_rugby", "d58f01a6", "Chiefs", "Chiefs (Super Rugby)"),
     ClubEntry("CRU", "Crusaders", "super_rugby", "3ee8bf6e", "Crusaders", "Crusaders (rugby union)"),
     ClubEntry("HIG", "Highlanders", "super_rugby", "3c1ddd90", "Highlanders", "Highlanders (rugby union)"),
     ClubEntry("HUR", "Hurricanes", "super_rugby", "31c501eb", "Hurricanes", "Hurricanes (rugby union)"),

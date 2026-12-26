@@ -35,6 +35,9 @@ const TROPHY_CATALOG = [
   {id: "top14", name: "Top 14"},
   {id: "urc", name: "United Rugby Championship"},
   {id: "super_rugby", name: "Super Rugby Pacific"},
+  {id: "pro_d2", name: "Pro D2"},
+  {id: "currie_cup", name: "Currie Cup"},
+  {id: "japan_league_one", name: "Japan Rugby League One"},
   {id: "champions_cup", name: "European Champions Cup"},
   {id: "challenge_cup", name: "EPCR Challenge Cup"},
   // Fictional - won by sweeping a Draft Cup series 4-0, not by replaying a

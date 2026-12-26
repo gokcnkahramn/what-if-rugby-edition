@@ -67,9 +67,18 @@ function spatialLiveToViewX(x) {
 // true SVG edge) instead of y=0, so a real agent/ball position AT the
 // touchline (y=0 or y=70) renders at the touchline line, inside the new
 // gap, instead of underneath/behind the perimeter ad board.
+// Fix round (2026-12-26, user-reported "hala sınırı aşıyorlar" even after
+// widening the ad-board gap): that gap only moved the drawn touchline LINE
+// in from the ad board - a real agent genuinely standing at the touchline
+// (y=0/`SPATIAL_LIVE_FIELD_Y_MAX`) still mapped its marker's CENTER onto
+// that exact line, so the marker's own radius (`PITCH_DOT_RADIUS`,
+// app_live_match.js) still visibly crossed it either way. Passing the dot's
+// radius through as `pitchTouchlineY`'s `extraInset` maps real positions
+// into a slightly narrower band than where the line itself is drawn, so a
+// touchline-standing agent's marker EDGE (not its center) lands on the line.
 function spatialLiveToViewY(y) {
-  if (y <= SPATIAL_LIVE_FIELD_Y_MAX / 2) return pitchTouchlineY(y);
-  return 100 - pitchTouchlineY(SPATIAL_LIVE_FIELD_Y_MAX - y);
+  if (y <= SPATIAL_LIVE_FIELD_Y_MAX / 2) return pitchTouchlineY(y, PITCH_DOT_RADIUS);
+  return 100 - pitchTouchlineY(SPATIAL_LIVE_FIELD_Y_MAX - y, PITCH_DOT_RADIUS);
 }
 
 // How long each captured real-position frame is held before the next one
@@ -172,7 +181,7 @@ function renderSpatialLiveHighlights(areaId, data) {
   area.innerHTML = `
     <div id="${idPrefix}-sb-wrap"></div>
     <p class="muted" id="${idPrefix}-event-text">Kickoff.</p>
-    ${pitchSvgHtml(idPrefix + "-pitch")}`;
+    ${pitchSvgHtml(idPrefix + "-pitch", undefined, colors)}`;
   const dotsGroup = document.getElementById(idPrefix + "-pitch-dots");
   const sbWrapEl = document.getElementById(idPrefix + "-sb-wrap");
   const textEl = document.getElementById(idPrefix + "-event-text");

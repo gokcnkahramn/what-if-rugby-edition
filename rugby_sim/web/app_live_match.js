@@ -266,6 +266,14 @@ function liveTeamPitchHtml(side, state, subsAllowed, idPrefix, competitionKey) {
   // önce oyuncunun o an maçtaki formunun ne olacağını da görebilelim"), so
   // it's shown regardless of kickoff, same subsAllowed-only gate as always.
   const hasKickedOff = !isPreKickoffState(state);
+  // Real jersey color/pattern (new) - the SAME data/resolution the Spatial
+  // Engine's own pitch dots already use (`resolveTeamColors`,
+  // `club_kit_patterns.py`/`team_kit_patterns.py`), just rendered as a CSS
+  // background swatch instead of an SVG `<pattern>` fill since these are
+  // plain HTML cards (see `jerseySwatchHtml`/`jerseyCssBackground`) - this
+  // screen previously showed no jersey color/pattern at all.
+  const teamColors = resolveTeamColors(state.home.name, state.away.name);
+  const jerseySwatch = jerseySwatchHtml(side, teamColors);
   const markers = lineup.map(p => {
     const pos = TEAM_SHEET_FORMATION[p.position] || {x: 50, y: 50};
     const left = (pos.x / 150 * 100).toFixed(2);
@@ -295,6 +303,7 @@ function liveTeamPitchHtml(side, state, subsAllowed, idPrefix, competitionKey) {
       ${hasKickedOff ? ratingBadgeHtml(p.live_rating) : ""}
       ${subsAllowed ? formArrowHtml(p.form_level) : ""}
       ${subsAllowed ? momentumSmileyHtml(p.momentum_level, !hasKickedOff) : ""}
+      ${jerseySwatch}
       ${cardBadge}
       <div class="live-pitch-marker-pos">${p.position}</div>
       <div class="live-pitch-marker-name">${p.name}</div>
@@ -303,7 +312,7 @@ function liveTeamPitchHtml(side, state, subsAllowed, idPrefix, competitionKey) {
   }).join("");
   const benchChips = bench.map(p => `
     <div class="live-bench-chip" draggable="${!!subsAllowed}" data-side="${side}" data-kind="bench" data-id="${p.id}">
-      ${subsAllowed ? formArrowHtml(p.form_level) : ""}${subsAllowed ? momentumSmileyHtml(p.momentum_level, !hasKickedOff) : ""}${p.name}${subsAllowed ? ` <span class="muted">(${p.natural_position}, fit ${p.natural_fit.toFixed(1)}, condition ${p.condition.toFixed(0)})</span>` : ` <span class="muted">(${p.natural_position})</span>`}
+      ${jerseySwatch}${subsAllowed ? formArrowHtml(p.form_level) : ""}${subsAllowed ? momentumSmileyHtml(p.momentum_level, !hasKickedOff) : ""}${p.name}${subsAllowed ? ` <span class="muted">(${p.natural_position}, fit ${p.natural_fit.toFixed(1)}, condition ${p.condition.toFixed(0)})</span>` : ` <span class="muted">(${p.natural_position})</span>`}
     </div>`).join("") || `<span class="muted">(no bench players left)</span>`;
   const pendingLine = pending.length
     ? `<p class="muted">${pending.length} unsaved change${pending.length > 1 ? "s" : ""} -
@@ -866,7 +875,7 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
     <div class="live-main-row">
       <div class="live-pitch-col">
         ${zoneBarHtml(`${playbackId}-zonebar`)}
-        ${pitchSvgHtml(`${playbackId}-pitch`, competitionKey)}
+        ${pitchSvgHtml(`${playbackId}-pitch`, competitionKey, resolveTeamColors(state.home.name, state.away.name))}
       </div>
       <div class="live-events-col">
         <div id="${playbackId}-events" class="events"></div>
@@ -1572,7 +1581,7 @@ function kickTrajectory(e, info, homeName) {
   // formula instead of a second approximation.
   const kickerOffset = POSTS_KICK_FORMATION["Fly-half"];
   const kickX = clamp(tryLineX + kickerOffset.dx * (isHome ? 1 : -1), 3, 147);
-  const kickY = clamp(spotY + kickerOffset.dy, 2, 98);
+  const kickY = clamp(spotY + kickerOffset.dy, PITCH_PLAY_MARGIN + PITCH_DOT_RADIUS, 100 - PITCH_PLAY_MARGIN - PITCH_DOT_RADIUS);
   let endY;
   if (info.success) {
     endY = 50;
@@ -1583,7 +1592,7 @@ function kickTrajectory(e, info, homeName) {
   } else {
     endY = 50 + (GOAL_POST_HALF_WIDTH + 5);
   }
-  return {kick: {x: kickX, y: kickY}, end: {x: postX, y: clamp(endY, 2, 98)}};
+  return {kick: {x: kickX, y: kickY}, end: {x: postX, y: clamp(endY, PITCH_PLAY_MARGIN + PITCH_DOT_RADIUS, 100 - PITCH_PLAY_MARGIN - PITCH_DOT_RADIUS)}};
 }
 
 function kickTrajectoryMarkup(traj, success) {
@@ -1822,7 +1831,19 @@ function computePlayerPositions(e, homeName, awayName, homeLineup, awayLineup) {
       }
       positions.push({
         name: slot.name, position: slot.position, isHome,
-        x: clamp(x0 + dx * xSign, 3, 147), y: clamp(y0 + dy, 2, 98),
+        // Old Engine twin of the Spatial Engine's `spatialLiveToViewY`
+        // inset fix: this `y` clamp predates the ad-board/touchline work
+        // entirely and still used its own flat `2`/`98` bounds, which sit
+        // well inside the ad-board band (`PITCH_AD_BOARD_HEIGHT`) - a wide
+        // tactical `dy` offset or jitter could place a marker's CENTER
+        // right on top of the ad board, not just past the touchline
+        // (user-reported, with a screenshot, after the Spatial Engine side
+        // of this was already fixed: "iki motor için de yapmalısın").
+        // `PITCH_PLAY_MARGIN + PITCH_DOT_RADIUS` is the exact same bound
+        // `spatialLiveToViewY` now maps real agent positions into, so both
+        // engines' markers stay on the same side of the drawn touchline.
+        x: clamp(x0 + dx * xSign, 3, 147),
+        y: clamp(y0 + dy, PITCH_PLAY_MARGIN + PITCH_DOT_RADIUS, 100 - PITCH_PLAY_MARGIN - PITCH_DOT_RADIUS),
       });
     }
   }
@@ -1913,8 +1934,22 @@ function pitchTenMetreX(nearHome) {
 // `spatialLiveToViewY` (app_spatial_live.js) for the Spatial Engine's real
 // agent/ball positions, so both stay consistent with each other and with
 // where the touchline is actually drawn.
-function pitchTouchlineY(metresFromNearTouchline) {
-  return PITCH_PLAY_MARGIN + (metresFromNearTouchline / 70) * (100 - 2 * PITCH_PLAY_MARGIN);
+//
+// `extraInset` (optional, defaults to 0 - every existing caller, including
+// the hash marks/touchline-line-drawing below, gets byte-identical output)
+// shrinks the usable band a little further than the drawn touchline itself.
+// Bumping `PITCH_AD_BOARD_TOUCHLINE_GAP` alone (see that constant's own
+// comment) only moved the drawn LINE in from the ad board - it didn't stop a
+// real agent/ball position sitting exactly ON that line (a winger genuinely
+// standing at the touchline, `y=0`/`FIELD_Y_MAX`) from mapping its marker's
+// CENTER onto the line itself, so the marker's own radius still visibly
+// poked past it either way (user screenshot, still reproduced after that
+// gap bump: "hala sınırı aşıyorlar"). `spatialLiveToViewY` passes the
+// marker's own radius here so a touchline-standing agent's marker EDGE (not
+// its center) lands on the drawn line instead.
+function pitchTouchlineY(metresFromNearTouchline, extraInset) {
+  const margin = PITCH_PLAY_MARGIN + (extraInset || 0);
+  return margin + (metresFromNearTouchline / 70) * (100 - 2 * margin);
 }
 function pitchHashMarksSvg() {
   // 5m/15m-from-touchline rows, mirrored on both sides (each `m` measured
@@ -2004,8 +2039,24 @@ function pitchAdBoardStripSvg(y, competitionKey, flip) {
 // every agent/ball position that can reach it - `spatialLiveToViewY` in
 // app_spatial_live.js) inward by `PITCH_AD_BOARD_TOUCHLINE_GAP`, not by
 // moving the board.
+// Single source of truth for the player dot's own radius (`playerDotMarkup`'s
+// main `<circle>`) - also used below to size the ad-board gap and (via
+// `spatialLiveToViewY`'s own default `extraInset`) to keep a touchline-
+// standing agent's marker fully on the green side of the drawn line. Was
+// previously duplicated as a bare `2.2`/stale `1.5` literal in a few places,
+// which is exactly how the ad-board gap went stale after the dot grew.
+const PITCH_DOT_RADIUS = 2.2;
 const PITCH_AD_BOARD_HEIGHT = 3.4;
-const PITCH_AD_BOARD_TOUCHLINE_GAP = 3; // ~ one player marker's diameter (see `playerDotMarkup`'s r="1.5")
+// ~ one player marker's diameter - was left at the stale `r="1.5"`-era value
+// of 3 after that radius grew (rating-badge/form-glyph/momentum additions
+// needed a bigger dot to stay legible), so a winger standing right at the
+// real touchline (`FIELD_Y_MAX`/`FIELD_Y_MIN`) had their marker's edge
+// visibly poking past the drawn touchline line into the ad-board gap -
+// user-reported ("RW'lerin bulduğu noktayı alttan uzatmalıyız... sınır
+// dışında gözüküyorlar"). Bumping this alone only moves the drawn LINE, not
+// where an agent's own marker CENTER gets mapped - see `pitchTouchlineY`'s
+// `extraInset` for the other half of this fix.
+const PITCH_AD_BOARD_TOUCHLINE_GAP = PITCH_DOT_RADIUS * 2;
 // Distance from the true SVG edge (y=0/y=100) to the visible touchline -
 // the band the ad board + its gap occupy. Shared with `spatialLiveToViewY`
 // (app_spatial_live.js, loaded after this file) so the Spatial Engine's
@@ -2055,6 +2106,166 @@ function readableTextColor(hex) {
   return luminance > 0.55 ? "#0a0f0d" : "#f5f5f5";
 }
 
+// One `<pattern>` SVG def approximating a real kit pattern type (see
+// `data/sources/club_kit_patterns.py`'s own docstring for the full
+// vocabulary/rationale) - `baseColor` is the team's existing solid
+// `TEAM_COLORS`/`CLUB_COLORS` value (unchanged, still the dominant fill),
+// `colors` is that pattern's own accent color(s) layered on top. Tuned for
+// the small, fixed jersey-icon scale these dots render at (r=2.2 view
+// units) - stripes/checks use a tiling `<pattern>`, halves/quarters/bands
+// use a single `objectBoundingBox` shape, so each still reads clearly at
+// that size rather than aliasing into mush. `duz` never reaches this
+// function (callers skip straight to the plain solid fill).
+function kitPatternSvgDef(id, baseColor, type, colors) {
+  const c1 = colors[0] || "#ffffff";
+  const c2 = colors[1] || c1;
+  const c3 = colors[2] || c1;
+  const c4 = colors[3] || c2;
+  const d = 4.4; // dot diameter in pitch-view units (r=2.2)
+  switch (type) {
+    case "yatay_cizgi":
+      return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${d}" height="${d / 4}">
+        <rect width="${d}" height="${d / 4}" fill="${baseColor}"/>
+        <rect width="${d}" height="${d / 8}" fill="${c1}"/>
+      </pattern>`;
+    case "dikey_cizgi":
+      return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${d / 4}" height="${d}">
+        <rect width="${d / 4}" height="${d}" fill="${baseColor}"/>
+        <rect width="${d / 8}" height="${d}" fill="${c1}"/>
+      </pattern>`;
+    case "kareli":
+      return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${d / 2}" height="${d / 2}">
+        <rect width="${d / 2}" height="${d / 2}" fill="${baseColor}"/>
+        <rect width="${d / 4}" height="${d / 4}" fill="${c1}"/>
+        <rect x="${d / 4}" y="${d / 4}" width="${d / 4}" height="${d / 4}" fill="${c1}"/>
+      </pattern>`;
+    case "yarim":
+      return `<pattern id="${id}" patternUnits="objectBoundingBox" width="1" height="1">
+        <rect width="0.5" height="1" fill="${baseColor}"/>
+        <rect x="0.5" width="0.5" height="1" fill="${c1}"/>
+      </pattern>`;
+    case "ceyrek":
+      return `<pattern id="${id}" patternUnits="objectBoundingBox" width="1" height="1">
+        <rect width="0.5" height="0.5" fill="${baseColor}"/>
+        <rect x="0.5" width="0.5" height="0.5" fill="${c1}"/>
+        <rect y="0.5" width="0.5" height="0.5" fill="${c2}"/>
+        <rect x="0.5" y="0.5" width="0.5" height="0.5" fill="${c4 !== c2 ? c4 : c3}"/>
+      </pattern>`;
+    case "v_yaka_bant":
+      return `<pattern id="${id}" patternUnits="objectBoundingBox" width="1" height="1">
+        <rect width="1" height="1" fill="${baseColor}"/>
+        <polygon points="0.5,0 0.15,0.4 0.85,0.4" fill="${c1}"/>
+      </pattern>`;
+    case "capraz_bant":
+      return `<pattern id="${id}" patternUnits="objectBoundingBox" width="1" height="1" patternTransform="rotate(45)">
+        <rect width="1" height="1" fill="${baseColor}"/>
+        <rect y="0.35" width="1" height="0.3" fill="${c1}"/>
+      </pattern>`;
+    case "yan_panel":
+      return `<pattern id="${id}" patternUnits="objectBoundingBox" width="1" height="1">
+        <rect width="1" height="1" fill="${baseColor}"/>
+        <rect width="0.3" height="1" fill="${c1}"/>
+      </pattern>`;
+    case "desenli":
+      // Best-effort abstraction, not a literal motif (see module docstring) -
+      // a loose accent-colored dot scatter, distinguishable from plain `duz`
+      // without pretending to reproduce a real tribal/national design.
+      return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${d / 3}" height="${d / 3}">
+        <rect width="${d / 3}" height="${d / 3}" fill="${baseColor}"/>
+        <circle cx="${d / 6}" cy="${d / 6}" r="${d / 10}" fill="${c1}" opacity="0.85"/>
+      </pattern>`;
+    default:
+      return "";
+  }
+}
+
+// CSS-background twin of `kitPatternSvgDef` above, for the Old Engine's own
+// `.live-pitch-marker`/`.live-bench-chip` cards (plain HTML divs, not SVG,
+// so an SVG `<pattern>` fill isn't usable there) - same pattern-type
+// vocabulary/rationale (`club_kit_patterns.py`'s docstring), same
+// `baseColor`-stays-dominant/`colors`-are-accents convention, just
+// approximated with CSS gradients instead of SVG shapes since this renders
+// at an even smaller (badge-sized) scale. `duz` (and anything with no
+// resolved base color at all) returns a plain solid-color background,
+// unchanged from how a swatch would have looked before patterns existed.
+function jerseyCssBackground(baseColor, type, colors) {
+  if (!baseColor) return "";
+  const c1 = (colors && colors[0]) || "#ffffff";
+  const c2 = (colors && colors[1]) || c1;
+  const c4 = (colors && colors[3]) || c2;
+  switch (type) {
+    case "yatay_cizgi":
+      return `background:repeating-linear-gradient(0deg, ${baseColor} 0px, ${baseColor} 3px, ${c1} 3px, ${c1} 6px)`;
+    case "dikey_cizgi":
+      return `background:repeating-linear-gradient(90deg, ${baseColor} 0px, ${baseColor} 3px, ${c1} 3px, ${c1} 6px)`;
+    case "kareli":
+      // Classic two-offset-layer CSS checkerboard trick.
+      return `background-color:${baseColor}; background-image:` +
+        `linear-gradient(45deg, ${c1} 25%, transparent 25%, transparent 75%, ${c1} 75%),` +
+        `linear-gradient(45deg, ${c1} 25%, transparent 25%, transparent 75%, ${c1} 75%);` +
+        `background-size:6px 6px; background-position:0 0, 3px 3px`;
+    case "yarim":
+      return `background:linear-gradient(90deg, ${baseColor} 50%, ${c1} 50%)`;
+    case "ceyrek":
+      // Four pie quadrants, same 4-color idea as the SVG version's four
+      // rects - exact corner mapping doesn't need to match, just "quarters".
+      return `background:conic-gradient(${baseColor} 0deg 90deg, ${c1} 90deg 180deg, ${c4} 180deg 270deg, ${c2} 270deg 360deg)`;
+    case "v_yaka_bant":
+      // A thin accent-colored band near the top, standing in for a collar.
+      return `background-color:${baseColor}; background-image:` +
+        `linear-gradient(to bottom, ${c1} 0%, ${c1} 22%, transparent 22%)`;
+    case "capraz_bant":
+      return `background-color:${baseColor}; background-image:` +
+        `linear-gradient(45deg, transparent 40%, ${c1} 40%, ${c1} 60%, transparent 60%)`;
+    case "yan_panel":
+      return `background:linear-gradient(90deg, ${c1} 0%, ${c1} 30%, ${baseColor} 30%, ${baseColor} 100%)`;
+    case "desenli":
+      // Best-effort abstraction, not a literal motif (see `kitPatternSvgDef`'s
+      // own `desenli` comment and `club_kit_patterns.py`'s docstring) - a
+      // loose accent-colored fleck scatter, distinguishable from plain `duz`.
+      return `background-color:${baseColor}; background-image:` +
+        `radial-gradient(circle at 30% 30%, ${c1} 18%, transparent 19%),` +
+        `radial-gradient(circle at 70% 65%, ${c1} 18%, transparent 19%)`;
+    case "duz":
+    default:
+      return `background:${baseColor}`;
+  }
+}
+
+// Small jersey color/pattern swatch for a `.live-pitch-marker`/`.live-bench-chip`
+// - `side` is "home"/"away", `colors` is a `resolveTeamColors(...)` result
+// (or null/undefined if colors never resolved, e.g. an unrecognized team
+// name - same "nothing honest to show" fallback every other color-driven
+// badge in this app already uses). Returns "" (no swatch at all) rather
+// than guessing when there's no real color to show.
+function jerseySwatchHtml(side, colors) {
+  if (!colors) return "";
+  const color = side === "home" ? colors.home : colors.away;
+  if (!color) return "";
+  const pattern = side === "home" ? colors.homePattern : colors.awayPattern;
+  const bg = jerseyCssBackground(color, pattern && pattern.type, pattern && pattern.colors);
+  return `<div class="live-pitch-marker-jersey" style="${bg}"></div>`;
+}
+
+// One fixed id per side ("kit-pattern-home"/"kit-pattern-away") - safe
+// because only one pitch SVG with populated player dots is ever in the DOM
+// at a time (the pre-match/live Spatial Engine screens swap the same mount
+// point; the Old Engine's own zone-based live pitch never populates its
+// dots group with real colors - see `pitchSvgHtml`'s own call sites). Emits
+// nothing for `duz`/unknown-pattern/unresolved-color sides - `playerDotMarkup`
+// falls back to its existing plain solid fill for those exactly as before.
+function kitPatternDefsSvg(colors) {
+  if (!colors) return "";
+  let defs = "";
+  if (colors.home && colors.homePattern && colors.homePattern.type && colors.homePattern.type !== "duz") {
+    defs += kitPatternSvgDef("kit-pattern-home", colors.home, colors.homePattern.type, colors.homePattern.colors || []);
+  }
+  if (colors.away && colors.awayPattern && colors.awayPattern.type && colors.awayPattern.type !== "duz") {
+    defs += kitPatternSvgDef("kit-pattern-away", colors.away, colors.awayPattern.type, colors.awayPattern.colors || []);
+  }
+  return defs ? `<defs>${defs}</defs>` : "";
+}
+
 // Markup for one player dot - colored by the REAL team's own jersey color
 // when it's a known real union (`colors.home`/`colors.away`, from
 // `data/sources/team_colors.py` via `/api/logos`), falling back to the
@@ -2079,7 +2290,15 @@ function readableTextColor(hex) {
 // HTML marker verbatim, which an SVG `<g>` can't host directly.
 function playerDotMarkup(p, colors) {
   const color = p.isHome ? colors?.home : colors?.away;
-  const fillStyle = color ? ` style="fill:${color}"` : "";
+  const pattern = p.isHome ? colors?.homePattern : colors?.awayPattern;
+  const patternId = p.isHome ? "kit-pattern-home" : "kit-pattern-away";
+  // A plain `fill="url(#...)"` attribute is safe here (unlike a plain
+  // `fill="${color}"` attribute would have been, see the rating-badge
+  // comment below) because it's only ever used when `color` resolved, which
+  // means `fallbackClass` is empty - no `.pitch-dot-home circle`/`-away
+  // circle` class-based rule exists to out-rank it.
+  const usePattern = !!(color && pattern && pattern.type && pattern.type !== "duz");
+  const fillStyle = usePattern ? ` fill="url(#${patternId})"` : (color ? ` style="fill:${color}"` : "");
   const fallbackClass = color ? "" : (p.isHome ? " pitch-dot-home" : " pitch-dot-away");
   const highlightRing = p.highlightColor
     ? `<circle r="2.8" fill="none" stroke="${p.highlightColor}" stroke-width="0.6"/>` : "";
@@ -2164,7 +2383,7 @@ function playerDotMarkup(p, colors) {
       ${title}
       ${conditionRing}
       ${highlightRing}
-      <circle r="2.2"${fillStyle}/>
+      <circle r="${PITCH_DOT_RADIUS}"${fillStyle}/>
       <text y="0.8" style="fill:${readableTextColor(color)}">${POSITION_ABBREV[p.position] || ""}</text>
       ${formGlyph}
       ${momentumGlyph}
@@ -2236,9 +2455,10 @@ function teamOfTournamentPitchHtml(rows, idPrefix) {
     </svg>`;
 }
 
-function pitchSvgHtml(id, competitionKey) {
+function pitchSvgHtml(id, competitionKey, colors) {
   return `<svg class="pitch-svg" id="${id}" viewBox="0 0 150 100">
     ${pitchFrameSvg(competitionKey)}
+    ${kitPatternDefsSvg(colors)}
     <g id="${id}-dots"></g>
   </svg>`;
 }

@@ -31,6 +31,7 @@ from .tournament.season import (
 from .tournament.transfers import (
     SALARY_CAP_BY_LEAGUE, assign_contract, buy_out_cost, cap_space, ensure_position_coverage, evaluate_buy_out,
     evaluate_salary_offer, find_cross_league_buyout_candidates, find_cross_league_free_agents,
+    foreign_player_limit, home_flag_for_club,
     simulate_ai_transfer_market, simulate_random_ai_squads,
 )
 from .webapp_json import _report_json, _season_progress_json, _season_state_json
@@ -215,7 +216,7 @@ def api_season_club_transfer_window():
     """`?club_code=<code>&year=<year>` - Season mode's summer transfer
     window (Phase 1, club teams only - see `tournament/transfers.py`): this
     club's own squad (with heuristic salary/contract assigned), every OTHER
-    club's free agents across all 4 leagues (cross-league movement, as
+    club's free agents across all 7 leagues (cross-league movement, as
     requested), and a couple of deterministic AI offers for this club's own
     contracted players. The frontend lets the user draft free agents into
     `squad_player_ids` exactly like any other pool player - no separate
@@ -260,6 +261,9 @@ def api_season_club_transfer_window():
             "buy_out_fee": buy_out_cost(p),
         })
 
+    foreign_limit = foreign_player_limit(club_code, own_league)
+    home_flag = home_flag_for_club(club_code, own_league)
+
     return jsonify({
         "league": own_league,
         "cap": SALARY_CAP_BY_LEAGUE.get(own_league),
@@ -268,7 +272,37 @@ def api_season_club_transfer_window():
         "free_agents": [_player_json(p) for p in free_agents],
         "buyout_candidates": [dict(_player_json(p), buy_out_fee=buyout_fees[p.name]) for p in buyout_candidates],
         "ai_offers": ai_offers,
+        # Real foreign-player quota (`transfers.py`'s
+        # `FOREIGN_LIMIT_BY_HOME_FLAG`/module docstring) for THIS club, or
+        # `None` for a club/league with no implemented quota (e.g.
+        # Premiership, Japan Rugby League One) - lets the frontend's cap
+        # panel show live "X/limit foreign" the same way it already shows
+        # live salary-cap usage, not just surface a rejection after the fact.
+        "foreign_quota": {"limit": foreign_limit, "home_flag": home_flag} if foreign_limit is not None else None,
     })
+
+
+@bp.post("/api/season/set_marquee")
+def api_season_set_marquee():
+    """Toggle the Premiership 'Marquee Player' flag (see `effective_cap_spent`
+    in `tournament/transfers.py`) on one already-registered pooled player.
+    body: {player_id, is_marquee, squad_player_ids?, league?}. The two
+    optional fields let the frontend get back an updated `cap_room` in the
+    same round-trip instead of re-fetching the whole transfer window; they're
+    omitted when the caller only wants to flip the flag."""
+    data = request.get_json(force=True) or {}
+    player_id = data.get("player_id")
+    if player_id not in _PLAYER_BY_ID:
+        return jsonify({"error": f"Unknown player_id: {player_id}"}), 400
+    player = _PLAYER_BY_ID[player_id]
+    player.is_marquee = bool(data.get("is_marquee", True))
+    result = {"player": _player_json(player)}
+    squad_ids = data.get("squad_player_ids")
+    league = data.get("league")
+    if squad_ids and league:
+        squad = [_PLAYER_BY_ID[pid] for pid in squad_ids if pid in _PLAYER_BY_ID]
+        result["cap_room"] = cap_space(squad, league)
+    return jsonify(result)
 
 
 @bp.post("/api/season/transfer_negotiate")
@@ -287,10 +321,29 @@ def api_season_transfer_negotiate():
     market_value = float(body.get("market_value", 0))
     offer_salary = float(body.get("offer_salary", 0))
     cap_room = float(body.get("cap_room", 0))
+    # Real foreign-player quota check (`transfers.py`'s
+    # `FOREIGN_LIMIT_BY_HOME_FLAG`/module docstring) - `club_code`/`league`/
+    # `squad_real_nations` are only sent by the frontend when this
+    # negotiation actually has a club context (a nation's own squad never
+    # does), so this stays a no-op (quota simply not checked) otherwise -
+    # same "real data or an honest no-op, never a guess" rule as everywhere
+    # else `real_nation` is used.
+    quota_blocked = False
+    club_code, league = body.get("club_code"), body.get("league")
+    if club_code and league:
+        limit = foreign_player_limit(club_code, league)
+        if limit is not None:
+            home_flag = home_flag_for_club(club_code, league)
+            player_real_nation = body.get("player_real_nation")
+            is_candidate_foreign = bool(player_real_nation) and player_real_nation != home_flag
+            if is_candidate_foreign:
+                squad_real_nations = body.get("squad_real_nations") or []
+                current_foreign = sum(1 for n in squad_real_nations if n and n != home_flag)
+                quota_blocked = current_foreign >= limit
     if body.get("is_in_contract"):
-        result = evaluate_buy_out(seed, market_value, float(body.get("buy_out_fee", 0)), offer_salary, cap_room)
+        result = evaluate_buy_out(seed, market_value, float(body.get("buy_out_fee", 0)), offer_salary, cap_room, quota_blocked)
         return jsonify(result)
-    result = evaluate_salary_offer(seed, market_value, offer_salary, cap_room)
+    result = evaluate_salary_offer(seed, market_value, offer_salary, cap_room, quota_blocked)
     return jsonify({
         "accepted": result.accepted, "counter_offer": result.counter_offer,
         "market_value": result.market_value, "reason": result.reason,
@@ -399,7 +452,14 @@ def _run_season_session(session: SeasonSession, squad_player_ids: Dict[str, List
             session.pending_transfer_window = {
                 "kind": "medical_joker",
                 "league": own_league,
+                "club_code": session.nation_code,
                 "cap_room": cap_space(squads[session.my_team], own_league),
+                # Real foreign-player quota context (`transfers.py`'s
+                # `would_exceed_foreign_quota`) - this club's OWN squad's
+                # real nationalities at the moment the window opens, so the
+                # frontend's negotiation widget can check a signing against
+                # the real quota the same way the summer window does.
+                "squad_real_nations": [p.real_nation for p in squads[session.my_team]],
                 "candidates": [_player_json(p) for p in free_agents],
             }
             session.status = "transfer_window"
@@ -577,7 +637,7 @@ def api_season_start():
                             squad = CLUB_POOLS[code](season=str(year))
                         except TypeError:
                             squad = CLUB_POOLS[code]()
-                    filled = ensure_position_coverage(squad, league_wide_pool, own_league)
+                    filled = ensure_position_coverage(squad, league_wide_pool, own_league, club_code=code)
                     if len(filled) != len(squad):
                         ai_roster_overrides[entry.name] = filled
                         _register(filled)

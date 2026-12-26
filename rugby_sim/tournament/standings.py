@@ -23,6 +23,12 @@ class StandingsRow:
     points_against: int = 0
     try_bonus_points: int = 0
     losing_bonus_points: int = 0
+    # Season-end league-standings deduction for failing a real quota rule
+    # (e.g. Top14/Pro D2 JIFF matchday-average shortfall). Never set from
+    # match results - applied once, after the regular season is over, by
+    # tournament.transfers' qualification-penalty helpers. Zero for every
+    # league/row that has no such real rule.
+    penalty_points: int = 0
 
     @property
     def points_diff(self) -> int:
@@ -33,6 +39,7 @@ class StandingsRow:
         return (
             self.won * 4 + self.drawn * 2
             + self.try_bonus_points + self.losing_bonus_points
+            - self.penalty_points
         )
 
 
