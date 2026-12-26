@@ -61,7 +61,16 @@ function spatialLiveToViewX(x) {
   if (x >= 110) return 142 + ((x - 110) / 10) * 8;
   return 8 + ((x - 10) / 100) * (142 - 8);
 }
-function spatialLiveToViewY(y) { return (y / SPATIAL_LIVE_FIELD_Y_MAX) * 100; }
+// Was a plain `(y / 70) * 100` - now routed through the shared
+// `pitchTouchlineY` (app_live_match.js, loaded before this file), which
+// anchors to the actual drawn touchline (`PITCH_PLAY_MARGIN` in from the
+// true SVG edge) instead of y=0, so a real agent/ball position AT the
+// touchline (y=0 or y=70) renders at the touchline line, inside the new
+// gap, instead of underneath/behind the perimeter ad board.
+function spatialLiveToViewY(y) {
+  if (y <= SPATIAL_LIVE_FIELD_Y_MAX / 2) return pitchTouchlineY(y);
+  return 100 - pitchTouchlineY(SPATIAL_LIVE_FIELD_Y_MAX - y);
+}
 
 // How long each captured real-position frame is held before the next one
 // takes over (frames are recorded ~every 0.33s of sim time server-side -
@@ -198,7 +207,7 @@ function renderSpatialLiveHighlights(areaId, data) {
     for (const a of frame.agents) {
       next[a.name] = {
         x: spatialLiveToViewX(a.x), y: spatialLiveToViewY(a.y),
-        isHome: a.isHome, position: a.position,
+        isHome: a.isHome, position: a.position, rating: a.rating,
       };
     }
     next.ball = {x: spatialLiveToViewX(frame.ball.x), y: spatialLiveToViewY(frame.ball.y)};
@@ -285,7 +294,7 @@ function renderSpatialLiveHighlights(areaId, data) {
       const pos = state.current[key];
       if (!pos) return "";
       const highlightColor = (isKickHighlight && h.kicker === key) ? "#ff1744" : undefined;
-      return playerDotMarkup({name: key, position: tgt.position, isHome: tgt.isHome, x: pos.x, y: pos.y, highlightColor}, colors);
+      return playerDotMarkup({name: key, position: tgt.position, isHome: tgt.isHome, x: pos.x, y: pos.y, highlightColor, rating: tgt.rating}, colors);
     }).join("");
     const ballPos = state.current.ball;
     const kickSpot = (isKickHighlight && ballPos)

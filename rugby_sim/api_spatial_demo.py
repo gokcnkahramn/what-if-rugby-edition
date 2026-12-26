@@ -28,6 +28,7 @@ from flask import Blueprint, jsonify, request
 
 from .api_single_match import _build_legends_vs_dreamteam_teams
 from .engine.spatial.constants import SIM_DT
+from .engine.spatial.result_adapter import build_spatial_player_stats
 from .engine.spatial.simulation import SpatialSimulation
 from .engine.spatial.snapshots import match_state_to_json
 from .models import Position
@@ -116,20 +117,76 @@ def api_spatial_demo_start():
     return jsonify(dict(_session_state_json(sim), session_id=session_id))
 
 
+def _attach_live_ratings(state_json: dict, sim: SpatialSimulation) -> None:
+    """Phase 3 (rating formula work): mutates `state_json["agents"]` in
+    place, adding `live_rating` on the same 1-100 wire convention the Old
+    Engine's own `_lineup_json` uses (`PlayerMatchStats.rating10 * 10` - the
+    frontend's `matchRating10` already divides back down to 1-10 for
+    display). Built fresh from `sim.events` on every call (pure/read-only,
+    see `build_spatial_player_stats`'s own docstring) - no caching, since a
+    poll-driven live view needs this to reflect whatever just happened.
+    Agents with no recorded stat yet default to the same 6.0 neutral
+    baseline `PlayerMatchStats.rating10` itself starts from, same as the Old
+    Engine's `match_rating_for`."""
+    if sim.state.clock_seconds <= 0:
+        return  # pre-kickoff: no events yet, nothing to rate (same "hide
+        # until kickoff" convention the Old Engine's own live pitch marker
+        # already follows for its rating badge).
+    ratings = {
+        (ps.team, ps.player.name): round(ps.rating10 * 10, 1)
+        for ps in build_spatial_player_stats(sim)
+    }
+    home_name, away_name = sim.home.name, sim.away.name
+    for agent in state_json.get("agents", []):
+        team_name = home_name if agent.get("team_side") == "home" else away_name
+        agent["live_rating"] = ratings.get((team_name, agent.get("player_name")), 60.0)
+
+
 def _session_state_json(sim: SpatialSimulation) -> dict:
     """Phase 7.9c: the response payload shape every live-controlled-session
     endpoint below returns - the existing `{"state": match_state_to_json(...)}`
     shape every caller (including `/start`, unchanged from before this
     round) already expects, plus the manager-controls state that lives on
     the `SpatialSimulation` object itself rather than `SpatialMatchState`."""
+    state_json = match_state_to_json(sim.state)
+    _attach_live_ratings(state_json, sim)
     return {
-        "state": match_state_to_json(sim.state),
+        "state": state_json,
         "paused": sim.paused,
         "pending_penalty": sim.pending_penalty,
         "subs_used": dict(sim._subs_used),
         "bench": {
-            side: [{"id": _ID_BY_PLAYER.get(id(p)), "name": p.name, "natural_position": p.natural_position.value}
-                   for p in sim._bench[side]]
+            side: [{
+                "id": _ID_BY_PLAYER.get(id(p)),
+                "name": p.name,
+                "natural_position": p.natural_position.value,
+                "form_level": sim._player_form.get(id(p), 0),
+                # Momentum (see MOMENTUM_* in `match_engine.py`): a bench
+                # player here is a raw `Player`, not a `PlayerAgent`, but DOES
+                # have its own rolled starting momentum in `sim._player_momentum`
+                # (same dict/roll as `form_level` above) - combined with the
+                # team's shared momentum and bounded, mirroring
+                # `SpatialMatchState.momentum_level_for`'s own+team sum exactly,
+                # just read from the pre-roll dict instead of a live `PlayerAgent`
+                # since this player hasn't been subbed on yet.
+                "momentum_level": max(-2, min(2,
+                    sim._player_momentum.get(id(p), 0) + sim.state.team_momentum_level(side),
+                )),
+                # UI parity with the Old Engine's own bench chip (`_bench_json`
+                # in webapp_json.py) - a benched player hasn't played yet, so
+                # condition is always a full 100, same convention the Old
+                # Engine uses pre-match/before being subbed on.
+                "natural_fit": round(p.rating_at(p.natural_position), 1),
+                "condition": 100.0,
+                # Phase: "effect at the position they'd occupy" - the
+                # Bring-on dropdown needs to show a bench player's rating at
+                # whichever specific position they'd be filling (which
+                # depends on which on-field player the user is bringing
+                # off), not just their own natural position above.
+                "ratings_by_position": {
+                    pos.value: round(p.rating_at(pos), 1) for pos in Position
+                },
+            } for p in sim._bench[side]]
             for side in ("home", "away")
         },
         "finished": sim.state.clock_seconds >= FULL_MATCH_SECONDS,
@@ -384,6 +441,15 @@ def _run_highlights_job(job_id: str, home: Team, away: Team, seed, home_tactics,
                 ball_snap = (round(sim.state.ball.x, 2), round(sim.state.ball.y, 2))
                 samples.append((sim.state.clock_seconds, agents_snap, ball_snap))
 
+        # Full-time rating per player, attached as a static value on every
+        # frame below - the spatial engine has no true live/incremental
+        # rating (unlike the "controlled match" live screen's periodically
+        # re-run `_attach_live_ratings`), and this highlight reel only ever
+        # shows a match that has already finished in full by the time the
+        # client sees any frame, so "how did this player do overall" is an
+        # honest, not a fake-live, number here.
+        rating_by_name = {ps.player.name: round(ps.rating10, 1) for ps in build_spatial_player_stats(sim)}
+
         def window_for(t: float):
             lo, hi = t - WINDOW_BEFORE_S, t + WINDOW_AFTER_S
             frames = []
@@ -395,7 +461,8 @@ def _run_highlights_job(job_id: str, home: Team, away: Team, seed, home_tactics,
                 frames.append({
                     "t": round(st, 2),
                     "agents": [
-                        {"name": n, "isHome": is_home, "position": p, "x": x, "y": y}
+                        {"name": n, "isHome": is_home, "position": p, "x": x, "y": y,
+                         "rating": rating_by_name.get(n)}
                         for (n, is_home, p, x, y) in agents_snap
                     ],
                     "ball": {"x": ball_snap[0], "y": ball_snap[1]},

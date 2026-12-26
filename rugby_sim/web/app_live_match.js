@@ -39,16 +39,24 @@ async function startLiveMatch(homeTeamId, awayTeamId, seed, boxId, allowSubsFor,
 //   `_team_stats_json`-equivalent isn't wired into this flow yet.
 function startFriendlySpatialMatch(homeTeamId, awayTeamId, seed, manualControl) {
   document.getElementById("report").innerHTML = "";
+  return startSpatialModeMatch(
+    homeTeamId, awayTeamId, seed, manualControl,
+    "live-match-area", "spatial-controlled-friendly", renderFriendlySpatialFinishedReport,
+  );
+}
+
+// Phase 2 of the global engine switch: the same spatial-session wiring
+// Friendly match (above) pioneered, generalized so every other mode's own
+// "play a real match" button can reuse it with its own mount point/DOM-id
+// prefix/finished-callback instead of duplicating `startSpatialControlledSession`
+// call boilerplate per mode.
+function startSpatialModeMatch(homeTeamId, awayTeamId, seed, manualControl, mountId, idPrefix, onFinished, competitionKey) {
   return startSpatialControlledSession({
     seed: (seed === null || seed === undefined) ? Math.floor(Math.random() * 100000) : seed,
     home_team_id: homeTeamId,
     away_team_id: awayTeamId,
     manual_control: manualControl,
-  }, {
-    mountId: "live-match-area",
-    idPrefix: "spatial-controlled-friendly",
-    onFinished: renderFriendlySpatialFinishedReport,
-  });
+  }, {mountId, idPrefix, onFinished, competitionKey});
 }
 
 function renderFriendlySpatialFinishedReport(data) {
@@ -58,8 +66,23 @@ function renderFriendlySpatialFinishedReport(data) {
     <h3>Full time</h3>
     <p>${s.home_name} <strong>${s.score_home} - ${s.score_away}</strong> ${s.away_name}</p>
     <p class="muted">Spatial-engine Friendly matches don't have a full box-score report yet (Phase 1 of
-      the global engine switch) - only the final score is shown here. Switch to "Eski Motor" above for
+      the global engine switch) - only the final score is shown here. Switch to "Old Engine" above for
       the full stats report the old engine already gives.</p>`;
+}
+
+// Builds a `MatchResult`-shaped-enough object (just the fields every
+// existing mode's own `onFinished`/outcome handler actually reads:
+// `score_home`/`score_away`/`scoreline`) out of a finished spatial-session
+// `/state` payload, so Draft/Draft Cup's existing old-engine-shaped result
+// handling works unchanged against a spatial match too - mirrors
+// `MatchResult.scoreline()` in `engine/match_engine.py` exactly.
+function spatialStateToResultLike(data) {
+  const s = data.state;
+  return {
+    score_home: s.score_home,
+    score_away: s.score_away,
+    scoreline: `${s.home_name} ${s.score_home} - ${s.score_away} ${s.away_name}`,
+  };
 }
 
 // `allowSubsFor`: null/undefined = both sides can substitute (a single
@@ -204,7 +227,31 @@ function formArrowHtml(formLevel) {
   return `<div class="live-pitch-marker-form ${cls}">${double ? arrow + arrow : arrow}</div>`;
 }
 
-function liveTeamPitchHtml(side, state, subsAllowed, idPrefix) {
+// Momentum smiley - like form, a player's STARTING momentum is now also
+// rolled once at kickoff (same 5-tier bell curve, a separate RNG draw so it
+// can land on a different sign than form for the same player - a player may
+// carry personal momentum/mood into the match independent of anything that
+// happens in it). Unlike form, momentum then keeps moving in-match via real
+// events and decays back toward 0 on a clock (see `MOMENTUM_*` in
+// match_engine.py / `SpatialMatchState.momentum_level_for`). Same 5-tier
+// scale and "0 shows nothing MID-MATCH" convention as `formArrowHtml`,
+// reusing the exact same badge mechanism (a sibling child div inside the
+// marker/chip), not a new rendering system.
+// Pre-match, the rolled value is usually non-zero already (same as form) -
+// `showNeutral=true` just ensures a level-0 roll still shows the neutral
+// face instead of being hidden, mirroring form's pre-match visibility;
+// mid-match keeps the original "0 = hidden" behavior.
+const MOMENTUM_FACES = {"-2": "\u{1F623}", "-1": "\u{1F641}", "0": "\u{1F610}", "1": "\u{1F642}", "2": "\u{1F604}"};
+function momentumSmileyHtml(momentumLevel, showNeutral) {
+  const level = momentumLevel ?? 0;
+  if (!showNeutral && level === 0) return "";
+  const face = MOMENTUM_FACES[String(level)];
+  if (!face) return "";
+  const cls = level > 0 ? "momentum-up" : level < 0 ? "momentum-down" : "momentum-neutral";
+  return `<div class="live-pitch-marker-momentum ${cls}">${face}</div>`;
+}
+
+function liveTeamPitchHtml(side, state, subsAllowed, idPrefix, competitionKey) {
   const {lineup, bench} = previewLineupFor(state, side);
   const pending = pendingActionsFor(state, side);
   const serverIdByPosition = new Map(state[side].lineup.map(p => [p.position, p.id]));
@@ -247,6 +294,7 @@ function liveTeamPitchHtml(side, state, subsAllowed, idPrefix) {
         data-side="${side}" data-kind="onfield" data-position="${p.position}" data-id="${p.id}">
       ${hasKickedOff ? ratingBadgeHtml(p.live_rating) : ""}
       ${subsAllowed ? formArrowHtml(p.form_level) : ""}
+      ${subsAllowed ? momentumSmileyHtml(p.momentum_level, !hasKickedOff) : ""}
       ${cardBadge}
       <div class="live-pitch-marker-pos">${p.position}</div>
       <div class="live-pitch-marker-name">${p.name}</div>
@@ -255,7 +303,7 @@ function liveTeamPitchHtml(side, state, subsAllowed, idPrefix) {
   }).join("");
   const benchChips = bench.map(p => `
     <div class="live-bench-chip" draggable="${!!subsAllowed}" data-side="${side}" data-kind="bench" data-id="${p.id}">
-      ${subsAllowed ? formArrowHtml(p.form_level) : ""}${p.name}${subsAllowed ? ` <span class="muted">(${p.natural_position}, fit ${p.natural_fit.toFixed(1)}, condition ${p.condition.toFixed(0)})</span>` : ` <span class="muted">(${p.natural_position})</span>`}
+      ${subsAllowed ? formArrowHtml(p.form_level) : ""}${subsAllowed ? momentumSmileyHtml(p.momentum_level, !hasKickedOff) : ""}${p.name}${subsAllowed ? ` <span class="muted">(${p.natural_position}, fit ${p.natural_fit.toFixed(1)}, condition ${p.condition.toFixed(0)})</span>` : ` <span class="muted">(${p.natural_position})</span>`}
     </div>`).join("") || `<span class="muted">(no bench players left)</span>`;
   const pendingLine = pending.length
     ? `<p class="muted">${pending.length} unsaved change${pending.length > 1 ? "s" : ""} -
@@ -265,7 +313,7 @@ function liveTeamPitchHtml(side, state, subsAllowed, idPrefix) {
     : "";
   return `
     <div class="live-team-pitch" data-side="${side}">
-      <svg class="pitch-svg" viewBox="0 0 150 100">${pitchFrameSvg()}</svg>
+      <svg class="pitch-svg" viewBox="0 0 150 100">${pitchFrameSvg(competitionKey)}</svg>
       <div class="live-pitch-overlay" id="${idPrefix}-overlay">${markers}</div>
     </div>
     ${subsAllowed ? `<p class="muted">Drag a bench player onto a position to substitute, or drag one on-field player onto another to swap positions.</p>` : ""}
@@ -597,7 +645,7 @@ function renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTarg
     <h4>${logoImgHtml(name, 32)}${name}</h4>
     ${tacticsPickerHtml(`prematch-${side}`, name)}
     ${favoredPlayerPickerHtml(`prematch-${side}`, lineup)}
-    ${liveTeamPitchHtml(side, state, true, `prematch-${side}`)}`;
+    ${liveTeamPitchHtml(side, state, true, `prematch-${side}`, competitionKey)}`;
   box.innerHTML = `
     <h3>${state.home.name} v ${state.away.name}</h3>
     <p class="muted">Set tactics and, if you want, edit your starting lineup for the side(s) you
@@ -760,7 +808,7 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
         <button class="live-apply-tactics-btn" data-side="${side}">Apply tactics</button>
         <span class="muted" id="${playbackId}-tac-${side}-status"></span>
       </div>` : aiControlledPanelHtml(name)}
-    ${liveTeamPitchHtml(side, state, subsAllowed, `${playbackId}-${side}`)}
+    ${liveTeamPitchHtml(side, state, subsAllowed, `${playbackId}-${side}`, competitionKey)}
     ${liveLineupTable(side, lineup, bench, subsAllowed, subsUsed, maxSubs)}`;
   const teamManagementHtml = `
     ${tabGroupHtml(`${playbackId}-team-mgmt`, [
@@ -818,7 +866,7 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
     <div class="live-main-row">
       <div class="live-pitch-col">
         ${zoneBarHtml(`${playbackId}-zonebar`)}
-        ${pitchSvgHtml(`${playbackId}-pitch`)}
+        ${pitchSvgHtml(`${playbackId}-pitch`, competitionKey)}
       </div>
       <div class="live-events-col">
         <div id="${playbackId}-events" class="events"></div>
@@ -1858,11 +1906,20 @@ function pitchTenMetreX(nearHome) {
   const frac = 10 / 28;
   return ZONE_X.midfield + (twentyTwoX - ZONE_X.midfield) * frac;
 }
+// Maps "metres in from the nearest touchline" (0-35, half the real 70m
+// width) to this SVG's Y space, anchored at the actual drawn touchline
+// (`PITCH_PLAY_MARGIN` in from the true edge) rather than the old y=0 -
+// shared by the hash marks below and, via the identical formula,
+// `spatialLiveToViewY` (app_spatial_live.js) for the Spatial Engine's real
+// agent/ball positions, so both stay consistent with each other and with
+// where the touchline is actually drawn.
+function pitchTouchlineY(metresFromNearTouchline) {
+  return PITCH_PLAY_MARGIN + (metresFromNearTouchline / 70) * (100 - 2 * PITCH_PLAY_MARGIN);
+}
 function pitchHashMarksSvg() {
-  // Touchlines are y=0/100 (70m real width) - 5m/15m-from-touchline rows,
-  // mirrored on both sides (each `m` measured in from its OWN nearest
-  // touchline, not a single running coordinate).
-  const rows = [5, 15].flatMap(m => { const y = (m / 70) * 100; return [y, 100 - y]; });
+  // 5m/15m-from-touchline rows, mirrored on both sides (each `m` measured
+  // in from its OWN nearest touchline, not a single running coordinate).
+  const rows = [5, 15].flatMap(m => { const y = pitchTouchlineY(m); return [y, 100 - y]; });
   const xs = [
     ZONE_X.home_tryline, pitchLineX(5 / 22, true), ZONE_X.home_22, pitchTenMetreX(true),
     ZONE_X.midfield,
@@ -1876,15 +1933,101 @@ function pitchHashMarksSvg() {
   }
   return `<g>${ticks.join("")}</g>`;
 }
+// Stadium-style perimeter advertising boards along the top/bottom
+// touchlines only (not the dead-ball lines behind the try-lines, per the
+// user's own Football Manager reference) - thin tiled strips just inside
+// the pitch edge, drawn before the line markings/hash marks/goalposts
+// below so those stay crisply visible on top, and (at every call site)
+// before the player-dots `<g>` is appended, so dots always paint over the
+// boards.
+//
+// Revision: the first version cycled a fixed rotation of several
+// competitions' logos on EVERY screen regardless of context (so a Hall of
+// Fame Legends exhibition match showed Top 14/URC/Pro D2/... banners for no
+// reason - user-reported). Now the board shows the ONE specific real
+// tournament banner matching whatever match is actually being played,
+// tiled/repeated across the strip - exact banner artwork the user supplied
+// (hand-cropped into `PITCH_AD_BOARDS`, see `api_pitch_ad_boards`), not
+// logo+text composited live. `competitionKey` is the SAME key
+// `competitionCenterLogoSrc`/the scoreboard's center logo already resolves
+// (Tournament/Season's own `league_key`, Classic Matches' `rwc_<year>`/
+// `historical*` keys, etc.) - reusing `competitionLogoCodeForKey` here too
+// means Tournament/Season mode gets fully correct per-league boards for
+// free, with zero extra wiring beyond threading the same key one level
+// further down into `pitchFrameSvg`.
+//
+// Modes with no inherent single competition (Friendly/Draft/Draft Cup
+// between arbitrary squads, the Hall of Fame Legends/Dream Team exhibition,
+// the Extras highlights-reel demo) have no real tournament to show - these
+// pass a fixed, hand-picked key instead (`"hof"` for the Legends exhibition,
+// since that screen IS specifically the Hall of Fame matchup) or omit the
+// key entirely, falling back to `"international_test_matches"` - the one
+// competition code this project already treats as its generic no-specific-
+// competition catch-all (see `competition_logos.py`'s own docstring) - then
+// to `"world_rugby"` if even that banner isn't cached, matching
+// `competitionCenterLogoSrc`'s own fallback order.
+function pitchAdBoardSrcForKey(competitionKey) {
+  const boards = (typeof PITCH_AD_BOARDS !== "undefined" && PITCH_AD_BOARDS) || {};
+  const code = competitionKey && (competitionLogoCodeForKey(competitionKey) || competitionKey);
+  return (code && boards[code]) || boards.international_test_matches || boards.world_rugby || null;
+}
+let _pitchAdBoardPatternSeq = 0;
+function pitchAdBoardStripSvg(y, competitionKey, flip) {
+  const h = PITCH_AD_BOARD_HEIGHT;
+  const src = pitchAdBoardSrcForKey(competitionKey);
+  if (!src) return "";
+  // Tile width picked to roughly match these banners' own real aspect ratio
+  // (~13:1 to ~19:1 in the source sheets) at this strip's height, so a tile
+  // boundary doesn't fall mid-logo too often - `xMidYMid slice` (cover-fit,
+  // not stretch) on the tiled image absorbs the rest of the mismatch
+  // without any distortion.
+  const tileW = h * 15;
+  const patId = `pitch-ad-pat-${_pitchAdBoardPatternSeq++}`;
+  const patX = flip ? -(tileW / 2) : 0; // offsets top/bottom strips by half a tile so they don't look identically aligned
+  return `
+    <defs>
+      <pattern id="${patId}" x="${patX}" y="${y}" width="${tileW}" height="${h}" patternUnits="userSpaceOnUse">
+        <rect x="0" y="0" width="${tileW}" height="${h}" fill="#0d2a1a"/>
+        <image href="${src}" x="0" y="0" width="${tileW}" height="${h}" preserveAspectRatio="xMidYMid slice"/>
+      </pattern>
+    </defs>
+    <rect x="0" y="${y}" width="150" height="${h}" fill="url(#${patId})" class="pitch-ad-board"/>`;
+}
+// Ad boards sit flush at the true outer edge of the SVG ("en köşede
+// kalmalı", user feedback on the first version of this feature, which
+// instead moved the BOARDS inward and left the touchline implicit/
+// invisible - no visible change resulted since the margin band was still
+// plain pitch-field green on both sides of the invisible boundary). The
+// gap this project actually wants is between the touchline (now drawn
+// explicitly, see `pitchFrameSvg`'s `pitch-touchline` lines) and the ad
+// board - achieved by moving the TOUCHLINE (and, for the Spatial Engine,
+// every agent/ball position that can reach it - `spatialLiveToViewY` in
+// app_spatial_live.js) inward by `PITCH_AD_BOARD_TOUCHLINE_GAP`, not by
+// moving the board.
+const PITCH_AD_BOARD_HEIGHT = 3.4;
+const PITCH_AD_BOARD_TOUCHLINE_GAP = 3; // ~ one player marker's diameter (see `playerDotMarkup`'s r="1.5")
+// Distance from the true SVG edge (y=0/y=100) to the visible touchline -
+// the band the ad board + its gap occupy. Shared with `spatialLiveToViewY`
+// (app_spatial_live.js, loaded after this file) so the Spatial Engine's
+// real touchline-to-touchline agent/ball positions render inside the
+// touchline instead of underneath the ad board.
+const PITCH_PLAY_MARGIN = PITCH_AD_BOARD_HEIGHT + PITCH_AD_BOARD_TOUCHLINE_GAP;
+function pitchAdBoardsSvg(competitionKey) {
+  return `${pitchAdBoardStripSvg(0, competitionKey, false)}` +
+    `${pitchAdBoardStripSvg(100 - PITCH_AD_BOARD_HEIGHT, competitionKey, true)}`;
+}
 // The static field/lines, shared by every pitch diagram below - a 150x100
 // viewBox (see the coordinate-system comment above `ZONE_X`).
-function pitchFrameSvg() {
+function pitchFrameSvg(competitionKey) {
   const homeFive = pitchLineX(5 / 22, true), awayFive = pitchLineX(5 / 22, false);
   const homeTen = pitchTenMetreX(true), awayTen = pitchTenMetreX(false);
   return `
     <rect x="0" y="0" width="150" height="100" class="pitch-field"/>
     <rect x="0" y="0" width="${ZONE_X.home_tryline}" height="100" class="pitch-ingoal"/>
     <rect x="${ZONE_X.away_tryline}" y="0" width="${150 - ZONE_X.away_tryline}" height="100" class="pitch-ingoal"/>
+    ${pitchAdBoardsSvg(competitionKey)}
+    <line x1="0" y1="${PITCH_PLAY_MARGIN}" x2="150" y2="${PITCH_PLAY_MARGIN}" class="pitch-line pitch-touchline"/>
+    <line x1="0" y1="${100 - PITCH_PLAY_MARGIN}" x2="150" y2="${100 - PITCH_PLAY_MARGIN}" class="pitch-line pitch-touchline"/>
     <line x1="0" y1="0" x2="0" y2="100" class="pitch-line pitch-deadball"/>
     <line x1="150" y1="0" x2="150" y2="100" class="pitch-line pitch-deadball"/>
     <line x1="${ZONE_X.home_tryline}" y1="0" x2="${ZONE_X.home_tryline}" y2="100" class="pitch-line pitch-tryline"/>
@@ -1923,17 +2066,111 @@ function readableTextColor(hex) {
 // dot (e.g. gold for a try-celebrating agent, orange for one mid-walk-off/
 // walk-on during a substitution). Omitted by every caller that doesn't pass
 // it, so existing callers render byte-identical to before this was added.
+// `p.condition`/`p.formLevel` (both optional - every existing caller omits
+// them and gets byte-identical output to before): parity extras for the
+// Spatial Engine's live pitch view (`renderSpatialControlledMatch`), which
+// has no HTML-overlay marker like the Old Engine's `liveTeamPitchHtml` to
+// carry a name/form-arrow/condition-ring - these continuously-moving dots
+// are drawn as raw SVG, so the SAME information the Old Engine's marker
+// shows is rendered here as SVG primitives instead (a name label, a
+// form-arrow glyph using the same up/green-#2ecc71 vs. down/red-#e0503a
+// colors as `formArrowHtml`, and a condition-warning ring using the same
+// <40/<60 thresholds as `conditionWarningClass`) rather than reusing the
+// HTML marker verbatim, which an SVG `<g>` can't host directly.
 function playerDotMarkup(p, colors) {
   const color = p.isHome ? colors?.home : colors?.away;
   const fillStyle = color ? ` style="fill:${color}"` : "";
   const fallbackClass = color ? "" : (p.isHome ? " pitch-dot-home" : " pitch-dot-away");
   const highlightRing = p.highlightColor
     ? `<circle r="2.8" fill="none" stroke="${p.highlightColor}" stroke-width="0.6"/>` : "";
+  let conditionRing = "";
+  if (p.condition !== undefined && p.condition !== null && !p.highlightColor) {
+    if (p.condition < 40) conditionRing = `<circle r="2.6" fill="none" stroke="#e05030" stroke-width="0.4"/>`;
+    else if (p.condition < 60) conditionRing = `<circle r="2.6" fill="none" stroke="#e0a030" stroke-width="0.4"/>`;
+  }
+  const nameLabel = p.name
+    ? `<text y="3.6" text-anchor="middle" class="pitch-dot-name">${p.name}</text>` : "";
+  // Pre-match-only extra: "fit X.X - cond NN", matching the Old Engine's own
+  // `liveTeamPitchHtml` statLine text - only passed by the pre-match caller
+  // (`spatialDotsMarkup(..., {preMatch: true})`), so the already-crowded live
+  // view gains no new text (would only make the Phase 1-disclosed crowding
+  // problem worse there).
+  const statLine = p.fit !== undefined && p.fit !== null
+    ? `<text y="5.0" text-anchor="middle" class="pitch-dot-stat">fit ${p.fit.toFixed(1)} &middot; cond ${(p.condition ?? 100).toFixed(0)}</text>` : "";
+  // SVG-compatible twin of `ratingBadgeHtml` (which is `position:absolute`,
+  // not usable inside an SVG `<g>`) - same `matchRating10`/`sofascoreRatingColor`
+  // scale/tiering, rendered as a small filled circle + number instead of a div.
+  let ratingBadge = "";
+  if (p.rating !== undefined && p.rating !== null) {
+    const r = matchRating10(p.rating);
+    // Same CSS-outranks-presentation-attribute trap as the form arrow below:
+    // `.pitch-dot-home circle`/`.pitch-dot-away circle` (style.css) matches
+    // ANY circle inside the dot group, including this badge's, so a plain
+    // `fill="..."` attribute silently lost to the team color whenever the
+    // main dot falls back to those classes (unresolved team color). Using
+    // `style="fill:...""` instead wins over class-based rules, same as the
+    // main dot's own `fillStyle`.
+    ratingBadge = `<g transform="translate(2.0,-2.2)"><circle r="1.5" style="fill:${sofascoreRatingColor(r)}"/>` +
+      `<text y="0.5" text-anchor="middle" class="pitch-dot-rating">${r.toFixed(1)}</text></g>`;
+  }
+  // Color was previously set via an inline SVG `fill="..."` presentation
+  // attribute, which CSS always outranks - the general `.pitch-dot text {
+  // fill: #0a0f0d }` rule was silently winning over it, so every arrow
+  // rendered dark/black regardless of direction (the user's reported "oklar
+  // siyah olunca birbirine giriyor" bug) instead of the intended green/red.
+  // Fixed by using the SAME `form-up`/`form-down` classes (and the SAME
+  // #2ecc71/#e0503a colors) `formArrowHtml` already uses for the Old Engine's
+  // own marker, given real CSS specificity below instead of a losing
+  // presentation attribute.
+  let formGlyph = "";
+  if (p.formLevel) {
+    const up = p.formLevel > 0;
+    const arrow = up ? "\u25B2" : "\u25BC";
+    const cls = up ? "form-up" : "form-down";
+    formGlyph = `<text y="-2.6" text-anchor="middle" class="pitch-dot-form ${cls}">${Math.abs(p.formLevel) >= 2 ? arrow + arrow : arrow}</text>`;
+  }
+  // SVG-compatible twin of the pitch-marker momentum smiley above (see
+  // `momentumSmileyHtml`) - same tiers/faces, rendered as SVG text instead
+  // of an absolutely-positioned div (not usable inside an SVG `<g>`).
+  // `p.momentumShowNeutral` (pre-match only, see `spatialDotsMarkup`) shows
+  // the neutral face even at a level-0 roll, mirroring how form arrows are
+  // already visible pre-match - momentum is now rolled once at kickoff (same
+  // as form), so it's usually already non-zero, but without this flag a
+  // level-0 roll specifically would render nothing. Moved to top-left (was stacked directly under
+  // the dot at the same y as the name label, overlapping it) to mirror the
+  // rating badge's top-right placement instead.
+  let momentumGlyph = "";
+  const momentumLevel = p.momentumLevel ?? 0;
+  if (momentumLevel || p.momentumShowNeutral) {
+    const face = MOMENTUM_FACES[String(momentumLevel)];
+    if (face) {
+      momentumGlyph = `<g transform="translate(-2.0,-2.2)"><text y="0.5" text-anchor="middle" class="pitch-dot-momentum">${face}</text></g>`;
+    }
+  }
+  // Forwards cluster tightly at kickoff/breakdowns, where several name
+  // labels can visually overlap - a hover tooltip (native browser title,
+  // no extra markup/JS needed) keeps every player's full info reachable
+  // even when the on-screen label itself is crowded out.
+  // Live-match dots (Spatial Engine) now carry only `position`/`rating` -
+  // the name/condition tooltip above still makes sense for pre-match dots,
+  // but a live dot with no name shouldn't lose its hover tooltip entirely,
+  // so it falls back to "position - rating X.X" instead.
+  const title = p.name
+    ? `<title>${p.name} (${p.position})${p.condition !== undefined ? ` - condition ${p.condition.toFixed(0)}` : ""}</title>`
+    : (p.rating !== undefined && p.rating !== null
+      ? `<title>${p.position} - rating ${matchRating10(p.rating).toFixed(1)}</title>` : "");
   return `
     <g class="pitch-dot${fallbackClass}" transform="translate(${p.x},${p.y})">
+      ${title}
+      ${conditionRing}
       ${highlightRing}
       <circle r="2.2"${fillStyle}/>
       <text y="0.8" style="fill:${readableTextColor(color)}">${POSITION_ABBREV[p.position] || ""}</text>
+      ${formGlyph}
+      ${momentumGlyph}
+      ${ratingBadge}
+      ${nameLabel}
+      ${statLine}
     </g>`;
 }
 
@@ -1999,9 +2236,9 @@ function teamOfTournamentPitchHtml(rows, idPrefix) {
     </svg>`;
 }
 
-function pitchSvgHtml(id) {
+function pitchSvgHtml(id, competitionKey) {
   return `<svg class="pitch-svg" id="${id}" viewBox="0 0 150 100">
-    ${pitchFrameSvg()}
+    ${pitchFrameSvg(competitionKey)}
     <g id="${id}-dots"></g>
   </svg>`;
 }
@@ -2483,8 +2720,16 @@ function renderReport(data, targetId, startRevealed) {
     <td>${pct(s.try_conversion_rate)}</td>
     <td>${s.red_zone_tries ?? 0}/${s.red_zone_possessions ?? 0} (${pct(s.red_zone_efficiency)})</td></tr>`
   ).join("");
+  // Inline-table equivalent of `ratingBadgeHtml` (which is `position:
+  // absolute`, meant to sit pinned to a pitch marker's corner - not safe to
+  // reuse verbatim inside a plain <td>). Same `sofascoreRatingColor` tiering
+  // for visual consistency with the live rating badges, just laid out
+  // inline instead of absolutely-positioned.
+  const ratingCellHtml = r => (r === undefined || r === null)
+    ? "-"
+    : `<span class="rating-cell-badge" style="background:${sofascoreRatingColor(r)}">${r.toFixed(1)}</span>`;
   const performerRows = (data.top_performers || []).slice(0, 8).map(p => `
-    <tr><td>${p.name}</td><td>${p.team}</td><td>${p.performance_score}</td>
+    <tr><td>${p.name}</td><td>${p.team}</td><td>${ratingCellHtml(p.rating10)}</td>
     <td>${p.tries}</td><td>${p.carries}</td><td>${p.metres_gained}</td>
     <td>${p.tackles_made}/${p.tackles_missed}</td><td>${p.turnovers_won}</td></tr>`
   ).join("");
@@ -2545,8 +2790,8 @@ function renderReport(data, targetId, startRevealed) {
       <th>Try conversion</th><th>Red zone efficiency</th></tr>
       ${advancedStatRows}
     </table>
-    ${performerRows ? `<h3>Top performers (match performance score)</h3><table class="stats">
-      <tr><th>Player</th><th>Team</th><th>Score</th><th>Tries</th><th>Carries</th><th>Metres</th><th>Tackles made/missed</th><th>Turnovers won</th></tr>
+    ${performerRows ? `<h3>Top performers (match rating, 1-10)</h3><table class="stats">
+      <tr><th>Player</th><th>Team</th><th>Rating</th><th>Tries</th><th>Carries</th><th>Metres</th><th>Tackles made/missed</th><th>Turnovers won</th></tr>
       ${performerRows}
     </table>` : ""}
     ${injuryHtml}
@@ -2575,7 +2820,7 @@ function renderReport(data, targetId, startRevealed) {
   </table>`});
   if (performerRows) {
     reportTabs.push({id: `${playbackId}-tab-performers`, label: "Top performers", bodyHtml: `<table class="stats">
-      <tr><th>Player</th><th>Team</th><th>Score</th><th>Tries</th><th>Carries</th><th>Metres</th><th>Tackles made/missed</th><th>Turnovers won</th></tr>
+      <tr><th>Player</th><th>Team</th><th>Rating</th><th>Tries</th><th>Carries</th><th>Metres</th><th>Tackles made/missed</th><th>Turnovers won</th></tr>
       ${performerRows}
     </table>`});
   }

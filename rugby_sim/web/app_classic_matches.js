@@ -45,6 +45,7 @@ async function enterClassicMatchesMode() {
   // level is currently showing (see `startClassicMatch`'s own `navTo`).
   navTo("screen-classic-matches", "Classic Matches", () => {
     showScreen("screen-classic-matches");
+    renderActiveEngineNote();
     setClassicMatchListVisible(true);
     document.getElementById("classic-match-detail").innerHTML = "";
   });
@@ -260,6 +261,28 @@ function renderClassicMatchDraft(startRes) {
     try {
       const homeTeamId = focusIsHome ? classicFocusBuilder.teamId : auto.team_id;
       const awayTeamId = focusIsHome ? auto.team_id : classicFocusBuilder.teamId;
+      // Phase 2 of the global engine switch: a spatial-engine replay skips
+      // `decide_winner`/`weather`/`home_advantage`/`cheer_for` (none of
+      // those exist on this engine yet - same Phase 1 scope cut Friendly
+      // match already accepted) and grades through `completeClassicMatch`'s
+      // own `spatial_session_id` branch instead of `session_id`.
+      if (getSelectedEngine() === "spatial") {
+        await startSpatialModeMatch(
+          homeTeamId, awayTeamId, null, [focusIsHome ? "home" : "away"],
+          "classic-live-area", "spatial-controlled-classic",
+          (data) => {
+            document.getElementById("classic-live-area").innerHTML = `
+              <h3>Full time</h3>
+              <p>${data.state.home_name} <strong>${data.state.score_home} - ${data.state.score_away}</strong> ${data.state.away_name}</p>
+              <p class="muted">Spatial-engine matches don't have a full box-score report yet - objectives
+                that need stats this engine doesn't track yet will show as not met.</p>`;
+            completeClassicMatch(match.id, null, data.session_id);
+          },
+          classicLogoCode(match),
+        );
+        setStatus(status, "");
+        return;
+      }
       const state = await api("/api/match/live/start", {
         method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({
@@ -297,13 +320,13 @@ function classicObjectiveListHtml(items, passed) {
   return `<ul>${items.map(o => `<li>${passed ? "✓" : "✗"} ${o.description}</li>`).join("")}</ul>`;
 }
 
-async function completeClassicMatch(matchId, sessionId) {
+async function completeClassicMatch(matchId, sessionId, spatialSessionId) {
   const resultsBox = document.getElementById("classic-results-area");
   resultsBox.innerHTML = `<p class="muted">Grading against the real match's story...</p>`;
   try {
     const res = await api(`/api/classic_matches/${matchId}/complete`, {
       method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({session_id: sessionId}),
+      body: JSON.stringify(spatialSessionId ? {spatial_session_id: spatialSessionId} : {session_id: sessionId}),
     });
     resultsBox.innerHTML = `
       <h3>Result: ${starsHtml(res.stars, res.star_cap)} (real score: ${res.real_score})</h3>
@@ -1048,7 +1071,7 @@ function renderExperimentalMatch(data) {
   area.innerHTML = `
     <div id="experimental-3d-sb-wrap"></div>
     <p class="muted" id="experimental-3d-event-text"></p>
-    ${pitchSvgHtml("experimental-3d-pitch")}`;
+    ${pitchSvgHtml("experimental-3d-pitch", "hof")}`;
   const dotsGroup = document.getElementById("experimental-3d-pitch-dots");
   const sbWrapEl = document.getElementById("experimental-3d-sb-wrap");
 
@@ -1123,7 +1146,12 @@ async function startExperimentalLiveMatch() {
     const state = await api("/api/experimental/legends_vs_dreamteam/live/start", {
       method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({}),
     });
-    renderLiveMatchState(state, null, "experimental-3d-live-area", undefined, "experimental-3d-live-report", true);
+    // "hof" (Rugby Hall of Fame) - this screen IS specifically the fixed
+    // Hall of Fame Legends v World Rugby Dream Team exhibition, so the
+    // pitch ad boards show that one real banner, not a generic/rotating
+    // fallback (user-reported: previously showed every club league's name
+    // cycling, which made no sense for a non-club exhibition match).
+    renderLiveMatchState(state, null, "experimental-3d-live-area", undefined, "experimental-3d-live-report", true, "hof");
   } catch (e) {
     showError(box, "Error: " + (e.message || e));
   }

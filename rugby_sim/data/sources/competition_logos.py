@@ -38,7 +38,7 @@ from .wikipedia_squad import fetch_wikitext
 # national/international competition. Used only to pick which of
 # `CLUB_TOURNAMENT_DIR`/`NATIONAL_TOURNAMENT_DIR` a code's cached logo lives
 # in (see `web/logos`'s own national/club split).
-CLUB_COMPETITION_CODES = {"premiership", "top14", "urc", "super_rugby", "champions_cup", "challenge_cup"}
+CLUB_COMPETITION_CODES = {"premiership", "top14", "urc", "super_rugby", "champions_cup", "challenge_cup", "pro_d2", "currie_cup", "japan_league_one"}
 
 
 def _tournament_dir_for(competition_code: str) -> str:
@@ -95,6 +95,18 @@ COMPETITION_LOGO_PAGES: Dict[str, str] = {
     "super_rugby": "Super Rugby Pacific",
     "champions_cup": "European Rugby Champions Cup",
     "challenge_cup": "EPCR Challenge Cup",
+
+    # Pro D2 (France, 2nd tier) and Currie Cup (South Africa) - added
+    # alongside their own full club-league registration in
+    # `club_registry.py` - both confirmed live to have a real `logo =`
+    # field on their own competition-article infobox, same pipeline.
+    "pro_d2": "Pro D2",
+    "currie_cup": "Currie Cup",
+
+    # Japan Rugby League One - added alongside its own full club-league
+    # registration in `club_registry.py` - confirmed live to have a real
+    # `logo =` field on its own competition-article infobox, same pipeline.
+    "japan_league_one": "Japan Rugby League One",
 }
 
 # Codes whose `comp_<code>.png` is placed directly by hand (no Wikipedia

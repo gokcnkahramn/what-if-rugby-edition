@@ -11,7 +11,7 @@ from .match_state import SpatialMatchState
 from .player_agent import PlayerAgent
 
 
-def _agent_json(agent: PlayerAgent) -> dict:
+def _agent_json(agent: PlayerAgent, state: SpatialMatchState) -> dict:
     return {
         "player_name": agent.player.name,
         "position": agent.position.value,
@@ -24,6 +24,20 @@ def _agent_json(agent: PlayerAgent) -> dict:
         "max_speed_ms": round(agent.max_speed_ms, 2),
         "stamina": round(agent.stamina, 1),
         "condition": round(agent.condition, 1),
+        # UI parity with the Old Engine's own marker (`p.natural_fit` in
+        # `liveTeamPitchHtml`) - the player's 0-100 ability rating at the
+        # position they're CURRENTLY fulfilling (same `Player.rating_at`
+        # either engine already shares), not their in-match performance.
+        "natural_fit": round(agent.player.rating_at(agent.position), 1),
+        # Added for match-day form parity with the old engine's
+        # `formArrowHtml` indicator - rolled once per player at kickoff,
+        # see `player_agent.form_level`/`simulation.py`'s `_player_form`.
+        "form_level": agent.form_level,
+        # Momentum (see MOMENTUM_* in `match_engine.py`) - this agent's own
+        # live momentum PLUS their team's shared momentum, same -2..2 scale
+        # and smiley-badge treatment as `form_level`, but event-driven and
+        # decaying rather than rolled once (see `SpatialMatchState.momentum_level_for`).
+        "momentum_level": state.momentum_level_for(agent),
         "state": agent.state,
         "target": list(agent.target) if agent.target is not None else None,
         # Phase 7.5: True while this agent's walk-off/walk-on substitution
@@ -54,7 +68,7 @@ def match_state_to_json(state: SpatialMatchState) -> dict:
         "referee_name": state.referee.name,
         "referee_decisions": list(state.referee_decisions),
         "post_try_pending": state.post_try_pending,
-        "agents": [_agent_json(a) for a in state.agents],
+        "agents": [_agent_json(a, state) for a in state.agents],
         "ball": {
             "x": round(state.ball.x, 3),
             "y": round(state.ball.y, 3),

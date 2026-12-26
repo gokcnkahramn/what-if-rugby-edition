@@ -273,6 +273,20 @@ def _load_real_club_fixtures_from_rugby_data_repo(league_key: str, season: str) 
 #: "01"-"06" months actually belong to calendar year Y+1, not Y).
 _SPRING_MONTHS = {"01", "02", "03", "04", "05", "06"}
 
+#: Leagues whose `LEAGUE_SEASON_MONTHS` entry mixes spring and non-spring
+#: months WITHOUT the season actually wrapping a calendar year - confirmed
+#: live for Currie Cup: a real season never spans two calendar years (every
+#: season's fixtures land entirely within one year), but which specific
+#: March-September window is used genuinely DRIFTS year to year (2023 real
+#: season: March-June; 2024/2025: July-September) - the two month subsets
+#: just happen to straddle `_SPRING_MONTHS`'s boundary. Blindly applying the
+#: generic `wraps_year` heuristic below for this league wrongly fetched the
+#: following calendar year's bucket for any spring-month row, re-labelling
+#: real season "2023" fixtures (2023-03-10 to 2023-06-24) as season "2022"
+#: and leaving season "2023" itself empty - found while adding full
+#: historical-season coverage for Currie Cup/Pro D2/Japan Rugby League One.
+_NEVER_WRAPS_LEAGUES = {"currie_cup"}
+
 
 def load_real_club_fixtures(league_key: str, season: str) -> List[RealFixture]:
     """`season` names the year a league's season STARTS in (e.g. "2024" for
@@ -300,7 +314,10 @@ def load_real_club_fixtures(league_key: str, season: str) -> List[RealFixture]:
 
     start_year = int(season)
     months = LEAGUE_SEASON_MONTHS.get(league_key, set())
-    wraps_year = bool(months & _SPRING_MONTHS) and bool(months - _SPRING_MONTHS)
+    wraps_year = (
+        league_key not in _NEVER_WRAPS_LEAGUES
+        and bool(months & _SPRING_MONTHS) and bool(months - _SPRING_MONTHS)
+    )
 
     years_to_fetch = [str(start_year)]
     if wraps_year:

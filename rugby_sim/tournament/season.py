@@ -260,6 +260,13 @@ class SeasonSession:
     home_name: Optional[str] = None
     away_name: Optional[str] = None
     pending_result: Optional[MatchResult] = None
+    # Phase 2 of the global engine switch (mirrors `api_tournament.TournamentSession`'s
+    # own identically-named fields) - "old" | "spatial", plus the two bits
+    # of per-pause context the spatial branch needs at resume time that the
+    # old engine's own `LiveMatch`/`result` already carry themselves.
+    engine: str = "old"
+    pending_home_advantage_for: Optional[str] = None
+    pending_decide_winner: bool = False
     error: Optional[str] = None
     thread: Optional[threading.Thread] = None
     # Live progress of whichever block is currently running (same shape

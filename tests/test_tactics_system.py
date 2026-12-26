@@ -127,7 +127,12 @@ def test_kick_tendency_now_also_raises_real_box_kick_odds_not_just_zone_advance(
     home = _team("Home")
     away = _team("Away")
 
-    def count(tactics, seeds=150):
+    # 150 seeds used to be enough margin, but momentum's extra per-event RNG-
+    # stream perturbation (see MOMENTUM_LEVELS in match_engine.py) can nudge
+    # downstream rolls just enough to flip a thin-margin count at that sample
+    # size (163 vs 168 was observed) - 400 keeps the real, still one-sided
+    # effect (404 vs 419 and other checked samples) comfortably clear of that.
+    def count(tactics, seeds=400):
         total = 0
         for seed in range(seeds):
             r = MatchEngine(home, away, seed=seed, tactics=tactics).run()

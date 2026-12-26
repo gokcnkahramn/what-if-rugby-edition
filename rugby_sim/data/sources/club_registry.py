@@ -5,9 +5,86 @@ the rationale: one registry instead of scattering this across several dicts).
 
 Scope (per the approved "club rugby" plan): the 4 leagues this project
 already touches for the uncapped-player pool (`uncapped_pool.py`) -
-Premiership Rugby, Top 14, United Rugby Championship, Super Rugby Pacific.
-No other league, and no European cross-league competition (Champions Cup/
-Challenge Cup), is in scope.
+Premiership Rugby, Top 14, United Rugby Championship, Super Rugby Pacific -
+plus 3 later additions (see "Pro D2 and Currie Cup" and "Japan Rugby
+League One" sections below): Pro D2 (France, 2nd tier), Currie Cup (South
+Africa), and Japan Rugby League One. No other league, and no European
+cross-league competition (Champions Cup/Challenge Cup), is in scope.
+
+## Japan Rugby League One (added later, full league)
+
+Real `competition_id` `5aa5983c`, confirmed live via
+`fetch_season_fixture_index` to have genuine fixture-level and player-level
+box-score data for the 2023/2024/2025 seasons (comparable in completeness
+to an existing Tier-2 league like Top 14, confirmed by direct player-
+history sampling). 2024 (92 fixtures, 13 teams) is the most stable full
+season and is the primary season used; the real month window is
+December-June (`{"12","01","02","03","04","05","06"}`), NOT the Sept-June
+window every other tracked league here uses.
+
+Roster churn across the 3 confirmed seasons (all real, not guessed):
+Hanazono Kintetsu Liners (present 2023/2024) was relegated out after the
+2024 season - `last_season="2024"`. "Green Rockets Tokatsu" (2023) and
+"Urayasu D-Rocks" (2024+) are the SAME real club after a sponsor/brand
+rename, but the dataset tracks them under two genuinely different
+`dataset_team_id`s (`dd492cdf` vs `853d7117`) - same convention as Currie
+Cup's Griffons/Kavaliers above: two separate `ClubEntry` rows with
+`last_season="2023"`/`first_season="2024"` respectively, not one merged
+entry. The other 11 teams are stable across all 3 seasons.
+
+## Pro D2 and Currie Cup (added later, full leagues)
+
+Both already had a single scaffolding club each (Biarritz Olympique/
+Cheetahs) added earlier only to support their Challenge Cup participation -
+`pro_d2`'s/`currie_cup`'s own `competition_id`s (`91f4b76e`/`62772efd`) were
+therefore already known. Confirmed live via `fetch_season_fixture_index`
+across the 2023-2025 seasons: Pro D2 has NO real fixture data in this
+dataset before season "2024" (2023 and earlier return zero rows for
+`91f4b76e`) - "2024" (16 teams) and "2025" (18 teams, the larger roster
+reflecting mid-season promotion/relegation churn) are the only two real,
+usable seasons. Currie Cup has real data back to "2023" (8 teams each
+season, confirmed stable).
+
+Real month-range check (the ONLY way this was actually confirmed, not
+assumed from the already-tracked French/South African leagues' own
+windows): Pro D2 fixtures really do span the same Aug-June window Top 14
+already uses (no change needed there). Currie Cup's real fixture dates
+across all 3 confirmed seasons cluster in March-September - the OLD
+`LEAGUE_SEASON_MONTHS["currie_cup"]` entry (a Sept-June copy-paste from the
+European leagues, added when Currie Cup was only a single-club stat-sample
+bucket and this window was never actually exercised) was wrong and has been
+corrected below now that a real Currie Cup season needs to be generated.
+
+**Currie Cup squad-overlap handling**: 4 of the 8 real Currie Cup teams are
+second/development sides of a South African union ALREADY in the URC under
+a different brand - confirmed as genuinely distinct `team_id`s in the
+dataset (not duplicate references to the URC parent), so each gets its own
+separate `ClubEntry` with its own real identity and its own real roster,
+never sharing a `dataset_team_id` with its URC sibling: Blue Bulls (vs
+URC's "Bulls"), Golden Lions (vs URC's "Lions"), Sharks XV (vs URC's
+"Sharks"), Western Province (vs URC's "Stormers"). The other 4 Currie Cup
+teams (Cheetahs, Griquas, Pumas, and Griffons/Kavaliers depending on
+season) have no URC-affiliated sibling at all.
+
+Griffons (`146f85fa`) and Kavaliers (`f391b1d8`) occupy the SAME Currie Cup
+slot in different seasons, not two simultaneous teams - confirmed live:
+Griffons present 2023/2024, replaced by Kavaliers from 2025 onward (a real
+rebrand/restructure, not a guess) - `last_season="2024"`/`first_season=
+"2025"` reflect that.
+
+Pro D2's own 3 "yo-yo" clubs that also already have a Top 14 `ClubEntry`
+(Oyonnax, Brive, Vannes, Us Montauban - see "Historical clubs" above) get a
+SECOND `ClubEntry` each, under `league="pro_d2"`, with a different `code`
+(their Top 14 code is already taken) but the SAME real `dataset_team_id`/
+`wiki_page_title` as their existing Top 14 entry (same real club, just
+tracked once per league it was actually in that season) - season bounds
+set as the real confirmed complement of their Top 14 span, not guessed:
+Oyonnax (Top 14 only in 2023) excludes 2023 from its Pro D2 span; Brive
+(Top 14 through 2022) starts its Pro D2 span at 2023; Vannes (Top 14 2024+,
+confirmed OUT only in 2025) gets a Pro D2 span of exactly 2025; Us
+Montauban (Top 14 only in 2025, confirmed present in Pro D2's own "2024"
+season bucket) gets a Pro D2 span ending at 2024, matching its Top 14
+entry's exclusivity for 2025 rather than double-registering that season.
 
 ## How every field was found (confirmed live, not guessed)
 
@@ -235,17 +312,94 @@ CLUB_REGISTRY: List[ClubEntry] = [
     # -- Super Rugby Pacific: real, now-axed club (see module docstring) --
     ClubEntry("REB", "Melbourne Rebels", "super_rugby", "9d80e635", "Melbourne Rebels", "Melbourne Rebels", last_season="2024"),
 
-    # -- European-cup-only clubs - real Challenge Cup pool members whose own
-    # domestic competition is NONE of this project's 4 tracked leagues
-    # (confirmed live, 2026-12: all 3 DO have real, usable rugbydata
-    # player-level rosters - no Wikipedia fallback needed, unlike several
-    # Tier 2 unions). Each gets its OWN single-club "league" bucket (not
-    # folded into an existing one) since none of the 4 tracked leagues is
-    # its real domestic competition - `LEAGUE_COMPETITION_IDS`/
-    # `LEAGUE_SEASON_MONTHS` below carry a matching entry for each.
+    # -- Cheetahs' and Biarritz's own full leagues (Currie Cup/Pro D2) are
+    # defined further below, now that both are tracked as full leagues, not
+    # single-club buckets - these 2 entries stay here unchanged (nothing
+    # about their own registration needed to change).
     ClubEntry("CHE", "Cheetahs", "currie_cup", "578241c8", "Cheetahs", "Cheetahs (rugby union)"),
+    # -- Georgian Rugby: still a single-club bucket (Georgia's own domestic
+    # league isn't tracked by this project) - Black Lion's real domestic
+    # competition is NONE of the leagues above, so it keeps its own bucket.
     ClubEntry("BLL", "Black Lion", "georgia_rugby", "5180682b", "Black Lion", "Black Lion (rugby union)"),
     ClubEntry("BIA", "Biarritz Olympique", "pro_d2", "6cd4b046", "Biarritz Olympique", "Biarritz Olympique Pays Basque"),
+
+    # -- Pro D2 (France, 2nd tier) - competition_id 91f4b76e, real coverage
+    # confirmed live only for seasons 2024/2025 (see module docstring) --
+    ClubEntry("AGN", "SU Agen", "pro_d2", "19caba7a", "Agen", "SU Agen"),
+    ClubEntry("AUR", "Stade Aurillacois", "pro_d2", "8b3463f1", "Aurillac", "Stade Aurillacois"),
+    ClubEntry("BEZ", "AS Beziers Herault", "pro_d2", "893fa1ce", "Beziers", "AS Beziers Herault"),
+    # Confirmed absent from the real 2024 Pro D2 season, present from 2025
+    # (promoted in) - `first_season="2025"`.
+    ClubEntry("CAR", "US Carcassonne", "pro_d2", "44ca4302", "Carcassonne", "US Carcassonne", first_season="2025"),
+    ClubEntry("COL", "Colomiers Rugby", "pro_d2", "1e5397f3", "Colomiers", "Colomiers Rugby"),
+    ClubEntry("DAX", "US Dax", "pro_d2", "872c8a5f", "Dax", "US Dax"),
+    ClubEntry("GRE", "FC Grenoble", "pro_d2", "a52b46a5", "Grenoble", "FC Grenoble"),
+    ClubEntry("MDM", "Stade Montois", "pro_d2", "b5c8e8c1", "Mont De Marsan", "Stade Montois"),
+    # No usable Wikipedia page found live (the obvious "RC Nice" title is a
+    # DIFFERENT, defunct 2012 club, not today's real Pro D2 side; several
+    # other real-name guesses for the current club all failed to resolve) -
+    # left `wiki_page_title=None`, an honest gap, same convention as Moana
+    # Pasifika - the real rugbydata stats still carry this club's pool.
+    # Confirmed live: a full real 2024-25 Pro D2 season (29 fixtures, home
+    # and away legs against every other club), but essentially absent from
+    # the real 2025-26 season (only one stray Aug-2026 fixture recorded,
+    # consistent with relegation after 2024-25, not an in-progress gap) -
+    # `last_season="2024"`.
+    ClubEntry("NIC", "Nice", "pro_d2", "6292f070", "Nice", None, last_season="2024"),
+    ClubEntry("PRV", "Provence Rugby", "pro_d2", "ae6fad95", "Provence Rugby", "Provence Rugby"),
+    ClubEntry("SOY", "Soyaux Angouleme XV Charente", "pro_d2", "d5822444", "Soyaux Angouleme", "Soyaux Angoulême XV Charente"),
+    ClubEntry("NEV", "USON Nevers", "pro_d2", "acc26931", "Uso Nevers", "USON Nevers"),
+    ClubEntry("VAR", "Valence Romans Drome Rugby", "pro_d2", "e9266711", "Valence Romans", "Valence Romans Drôme Rugby"),
+
+    # -- Pro D2: the 2nd `ClubEntry` for each Top-14/Pro-D2 "yo-yo" club -
+    # same real club/dataset_team_id/wiki_page_title as its Top 14 entry
+    # above, a different `code` (its Top 14 code is already taken), season
+    # bounds confirmed live as the real complement of its Top 14 span (see
+    # module docstring's "Pro D2 and Currie Cup" section) --
+    ClubEntry("OYP", "Oyonnax", "pro_d2", "f16ac41b", "Oyonnax", "Oyonnax Rugby", excluded_seasons=("2023",)),
+    ClubEntry("BRP", "Brive", "pro_d2", "d416d837", "Brive", "CA Brive", first_season="2023"),
+    ClubEntry("VNP", "Vannes", "pro_d2", "2fd4e8bc", "Vannes", "RC Vannes", first_season="2025", last_season="2025"),
+    ClubEntry("MTP", "US Montauban", "pro_d2", "05746ea3", "Us Montauban", "US Montauban", last_season="2024"),
+
+    # -- Currie Cup (South Africa) - competition_id 62772efd, real coverage
+    # confirmed live for seasons 2023/2024/2025 (see module docstring) --
+    # 4 of these 8 are second/development sides of a URC-integrated union,
+    # confirmed as genuinely distinct dataset team_ids from their URC
+    # sibling (own code, own roster, never shared) - see module docstring.
+    ClubEntry("VBU", "Blue Bulls", "currie_cup", "97df87d6", "Blue Bulls", "Blue Bulls"),
+    ClubEntry("GLI", "Golden Lions", "currie_cup", "83a6ab83", "Golden Lions", "Golden Lions Rugby Union"),
+    ClubEntry("GRQ", "Griquas", "currie_cup", "1aada6ac", "Griquas", "Griquas (rugby union)"),
+    ClubEntry("PUM", "Pumas", "currie_cup", "54a398dc", "Pumas", "Pumas (Currie Cup)"),
+    ClubEntry("SHX", "Sharks XV", "currie_cup", "62fcb2d0", "Sharks Xv", "Sharks (rugby union)"),
+    ClubEntry("WPR", "Western Province", "currie_cup", "431b2c76", "Western Province", "Western Province (rugby union)"),
+    # Griffons/Kavaliers occupy the same real Currie Cup slot in different
+    # seasons (a real rebrand/restructure, confirmed live, not two
+    # simultaneous teams) - see module docstring.
+    ClubEntry("GRF", "Griffons", "currie_cup", "146f85fa", "Griffons", "Griffons (rugby union)", last_season="2024"),
+    # No usable Wikipedia page found live for "Kavaliers" specifically (the
+    # one plausible predecessor-brand guess, "SWD Eagles", doesn't even
+    # mention the name) - left `wiki_page_title=None`, honest gap.
+    ClubEntry("KAV", "Kavaliers", "currie_cup", "f391b1d8", "Kavaliers", None, first_season="2025"),
+
+    # -- Japan Rugby League One - competition_id 5aa5983c, real coverage
+    # confirmed live for seasons 2023/2024/2025 (see module docstring) --
+    ClubEntry("BRT", "Black Rams Tokyo", "japan_league_one", "4ec76284", "Blackrams Tokyo", "Black Rams Tokyo"),
+    ClubEntry("HKL", "Hanazono Kintetsu Liners", "japan_league_one", "f1274186", "Hanazono Kintetsu Liners", "Hanazono Kintetsu Liners", last_season="2024"),
+    ClubEntry("KKS", "Kobelco Kobe Steelers", "japan_league_one", "e9c9c61d", "Kobelco Kobe Steelers", "Kobelco Kobe Steelers"),
+    ClubEntry("KUB", "Kubota Spears", "japan_league_one", "191fadb7", "Kubota Spears", "Kubota Spears"),
+    ClubEntry("MHH", "Mie Honda Heat", "japan_league_one", "ad805c09", "Mie Honda Heat", "Mie Honda Heat"),
+    ClubEntry("MSD", "Mitsubishi Sagamihara Dynaboars", "japan_league_one", "e18eccaa", "Mitsubishi Sagamihara Dynaboars", "Mitsubishi Sagamihara DynaBoars"),
+    ClubEntry("SWK", "Saitama Wild Knights", "japan_league_one", "29dd316b", "Saitama Wild Knights", "Saitama Wild Knights"),
+    ClubEntry("SBR", "Shizuoka Blue Revs", "japan_league_one", "b523256e", "Shizuoka Bluerevs", "Shizuoka Blue Revs"),
+    ClubEntry("TSG", "Tokyo Sungoliath", "japan_league_one", "4148a077", "Tokyo Sungoliath", "Tokyo Sungoliath"),
+    ClubEntry("TBL", "Toshiba Brave Lupus Tokyo", "japan_league_one", "76441199", "Toshiba Brave Lupus Tokyo", "Toshiba Brave Lupus Tokyo"),
+    ClubEntry("TYV", "Toyota Verblitz", "japan_league_one", "94b19a71", "Toyota Verblitz", "Toyota Verblitz"),
+    ClubEntry("YCE", "Yokohama Canon Eagles", "japan_league_one", "a659d6d1", "Yokohama Canon Eagles", "Yokohama Canon Eagles"),
+    # Urayasu D-Rocks and Green Rockets Tokatsu are the same real club
+    # before/after a sponsor rename, tracked under 2 different dataset
+    # team_ids (see module docstring) - 2 separate entries, not 1 merged.
+    ClubEntry("URD", "Urayasu D-Rocks", "japan_league_one", "853d7117", "Urayasu D Rocks", "Urayasu D-Rocks", first_season="2024"),
+    ClubEntry("GRT", "Green Rockets Tokatsu", "japan_league_one", "dd492cdf", "Green Rockets Tokatsu", "Green Rockets Tokatsu", last_season="2023"),
 ]
 
 
@@ -285,6 +439,8 @@ LEAGUE_COMPETITION_IDS: Dict[str, List[str]] = {
     # Challenge Cup appearances, all included for a broader real stat
     # sample (same rationale as Black Lion above).
     "pro_d2": ["91f4b76e", "d0f3c9d2", "deb277b2"],
+    # Japan Rugby League One's own real competition_id (confirmed live).
+    "japan_league_one": ["5aa5983c"],
 }
 
 # Each league's real season window, as 2-digit month strings - confirmed live
@@ -300,17 +456,26 @@ LEAGUE_SEASON_MONTHS: Dict[str, Set[str]] = {
     "super_rugby": {"02", "03", "04", "05", "06"},
     "champions_cup": {"12", "01", "02", "03", "04", "05"},
     "challenge_cup": {"12", "01", "02", "03", "04", "05"},
-    # These 3 single-club "leagues" never have `load_real_club_fixtures`
-    # called on their OWN key directly (no second same-league club is
-    # registered to play against) - this entry only exists so the European-
-    # cup fixture-recovery loop above (which walks every key here) includes
-    # each of these 3 clubs in its "known real club" set. The actual month
-    # window used is each club's own real domestic season (Currie Cup/
-    # Pro D2 both run roughly the same Sept-June window the French/South
-    # African leagues already tracked here use).
-    "currie_cup": {"09", "10", "11", "12", "01", "02", "03", "04", "05", "06"},
+    # Currie Cup and Pro D2 are now full leagues (see module docstring) -
+    # these windows are real, confirmed live against actual fixture dates
+    # across the 2023-2025 seasons, not copy-pasted placeholders. Currie
+    # Cup's real window (March-September) is notably NOT the Sept-June
+    # window every European league here uses - an earlier placeholder entry
+    # wrongly assumed it was, but that was never exercised until Currie Cup
+    # became a full league. Pro D2's real window does match Top 14's own
+    # Aug-June window, confirmed live.
+    "currie_cup": {"03", "04", "05", "06", "07", "08", "09"},
+    # `georgia_rugby` is still a single-club bucket (see module docstring) -
+    # this entry only exists so the European-cup fixture-recovery loop
+    # above (which walks every key here) includes Black Lion in its "known
+    # real club" set. Its actual month window is irrelevant since
+    # `load_real_club_fixtures` is never called on this key directly.
     "georgia_rugby": {"09", "10", "11", "12", "01", "02", "03", "04", "05", "06"},
     "pro_d2": {"08", "09", "10", "11", "12", "01", "02", "03", "04", "05", "06"},
+    # Japan Rugby League One's real window (Dec-June) - confirmed live
+    # against actual fixture dates across the 2023-2025 seasons, notably
+    # NOT the Sept-June window every other tracked league here uses.
+    "japan_league_one": {"12", "01", "02", "03", "04", "05", "06"},
 }
 
 LEAGUE_DISPLAY_NAMES: Dict[str, str] = {
@@ -323,6 +488,7 @@ LEAGUE_DISPLAY_NAMES: Dict[str, str] = {
     "currie_cup": "Currie Cup",
     "georgia_rugby": "Georgian Rugby",
     "pro_d2": "Pro D2",
+    "japan_league_one": "Japan Rugby League One",
 }
 
 # Competitions that span MULTIPLE domestic leagues' clubs at once (as opposed

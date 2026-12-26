@@ -8,7 +8,40 @@ from typing import Optional, Tuple
 from rugby_sim.models.player import Player
 from rugby_sim.models.position import Position
 
+from rugby_sim.engine.match_engine import (
+    MOMENTUM_DECAY_WINDOW_MINUTES,
+    MOMENTUM_RATING_DELTA,
+    PLAYER_FORM_RATING_DELTA,
+)
+
+# Momentum (Phase 4 of the momentum/rating plan) - same cross-engine
+# single-source-of-truth precedent as `PLAYER_FORM_RATING_DELTA` above.
+# `clock_seconds` here is real match-time seconds (not minutes, unlike the
+# Old Engine's `self._minute`), so the decay window is converted once here.
+MOMENTUM_DECAY_WINDOW_S = MOMENTUM_DECAY_WINDOW_MINUTES * 60.0
+
 from .constants import DEFAULT_MAX_SPEED_MS, MAX_MAX_SPEED_MS, MIN_MAX_SPEED_MS
+
+# Fatigue -> speed curve (see `effective_max_speed_ms`). Pulled out as named
+# constants (mirrors `match_engine.py`'s `STAMINA_MIN_FACTOR`) so the
+# fatigue-impact calibration pass can tune them without touching the method
+# body - see `scripts/calibrate_fatigue_substitution.py`.
+STAMINA_SPEED_FLOOR_FACTOR = 0.7  # top speed at stamina=0
+STAMINA_SPEED_FACTOR_SPAN = 0.3  # 1.0 - STAMINA_SPEED_FLOOR_FACTOR, at stamina=100
+
+# Tried (this project's fatigue-impact calibration pass): also having
+# `form_adjusted` below soften skill-contest values by stamina, not just
+# movement speed, mirroring `match_engine.py`'s `live_rating_for`. Reverted -
+# a real, measured snowball risk: tired defenders get skill-penalized, which
+# makes them concede more and have to defend/chase even more, which tires
+# them further - at a severity that showed any statistically detectable
+# substitution effect (skill floor ~0.3-0.5), real test matches produced
+# 100+ point/106-point-margin blowouts (vs. this project's normal ~40-70
+# point-total range), an unacceptable realism regression. See
+# `scripts/calibrate_fatigue_substitution.py`'s history/this pass's report
+# for the full measurement. Left unimplemented pending a design that avoids
+# the feedback loop (e.g. damping the effect's compounding across a drive),
+# not a calibration-only fix.
 
 # Explicit, individually-unique support/defensive-line offsets per position.
 # NOTE: these must NOT be derived from the raw kickoff-formation y-coordinate
@@ -35,6 +68,52 @@ DEPTH_OFFSET_BY_POSITION: dict = {
     "Left Wing": 9.0, "Inside Centre": 6.0, "Outside Centre": 6.0, "Right Wing": 9.0,
     "Fullback": 12.0,
 }
+
+
+def form_adjusted(agent: "PlayerAgent", raw_value: float) -> float:
+    """Applies this agent's rolled per-match form (`agent.form_level`,
+    `PLAYER_FORM_LEVELS`) to a single skill-attribute value at the moment
+    it's read for a performance roll - mirrors `match_engine.py`'s own
+    `_form_adjusted`. Clamped to the same [1, 100] band every
+    `Attributes` field already lives in. Call this on the SPECIFIC
+    attribute(s)/derived skill value feeding a contest, never on a
+    selection comparison (who gets picked to act stays on the real,
+    unmodified attribute)."""
+    return max(1.0, min(
+        100.0,
+        raw_value + agent.form_level * PLAYER_FORM_RATING_DELTA + agent.momentum_level * MOMENTUM_RATING_DELTA,
+    ))
+
+
+def decay_momentum_level(current: int, decay_at: float, clock_seconds: float, window: float = MOMENTUM_DECAY_WINDOW_S) -> Tuple[int, float]:
+    """Shared decay math for both per-agent and team-wide momentum (mirrors
+    `MatchEngine._decay_momentum` exactly, just in match-clock seconds
+    instead of minutes) - unconditional, clock-based drain toward 0 every
+    `window` seconds, regardless of events. This is the anti-snowball
+    mechanism: see `MOMENTUM_*` in `match_engine.py` for the full
+    reasoning."""
+    while clock_seconds >= decay_at and current != 0:
+        current += 1 if current < 0 else -1
+        decay_at += window
+    if clock_seconds >= decay_at:
+        decay_at = clock_seconds + window
+    return current, decay_at
+
+
+def agent_momentum_level(agent: "PlayerAgent", clock_seconds: float) -> int:
+    """Applies any pending decay to `agent`'s own momentum (in place) and
+    returns its current value."""
+    current, decay_at = decay_momentum_level(agent.momentum_level, agent.momentum_decay_at_s, clock_seconds)
+    agent.momentum_level = current
+    agent.momentum_decay_at_s = decay_at
+    return current
+
+
+def bump_agent_momentum(agent: "PlayerAgent", delta: int, clock_seconds: float) -> None:
+    """A single trigger event moves this agent's own momentum by exactly
+    one tier, clamped at +-2 (see MOMENTUM_LEVELS in `match_engine.py`)."""
+    current = agent_momentum_level(agent, clock_seconds)  # applies pending decay first
+    agent.momentum_level = max(-2, min(2, current + delta))
 
 
 def derive_max_speed_ms(player: Player) -> float:
@@ -90,6 +169,25 @@ class PlayerAgent:
     # shared point or stacking into a single-file column.
     lane_offset: float = 0.0
     depth_offset: float = 0.0
+
+    # Per-match form level, rolled once by `SpatialSimulation.__init__` for
+    # every player (starters AND bench) - see `match_engine.PLAYER_FORM_LEVELS`
+    # (imported directly, same cross-engine precedent as `PENALTY_CHOICES` in
+    # `simulation.py`, so both engines share one source of truth for this).
+    # 0 = an ordinary day (the most common roll). Read by `form_adjusted`
+    # below at every skill-contest call site; never mutates `player.attributes`
+    # itself and is never used to decide WHICH player acts (kicker/jumper/etc
+    # selection always reads the real unmodified attribute).
+    form_level: int = 0
+
+    # Momentum (see MOMENTUM_* in `match_engine.py`, `agent_momentum_level`/
+    # `bump_agent_momentum` above) - unlike form, event-driven and decays
+    # over the match rather than being rolled once. `momentum_decay_at_s`
+    # is the next `clock_seconds` this agent's momentum is due to drain 1
+    # tier toward 0; both default to 0 and self-heal on first read (see
+    # `decay_momentum_level`'s own docstring).
+    momentum_level: int = 0
+    momentum_decay_at_s: float = 0.0
 
     # Round-4 fix: the carrier's advance target used to re-read its OWN
     # current y every tick (`target = (try_line_x, agent.y)`), so any small
@@ -164,8 +262,17 @@ class PlayerAgent:
     # means "no decision pending yet, roll on first contact-range tick".
     contact_decision_at: Optional[float] = None
 
+    # Injuries: a permanent, rest-of-match exclusion like `sent_off` above,
+    # but deliberately a separate field rather than reusing `sent_off` -
+    # that one carries card-specific semantics (a disciplinary act, reported
+    # and adapted differently from an injury) even though the removal effect
+    # on `is_active_at`/`active_agents_for` is identical.
+    injured: bool = False
+
     def is_active_at(self, clock_seconds: float) -> bool:
         if self.sent_off:
+            return False
+        if self.injured:
             return False
         if self.sin_bin_until is not None and clock_seconds < self.sin_bin_until:
             return False
@@ -176,7 +283,26 @@ class PlayerAgent:
         return True
 
     @classmethod
-    def from_player(cls, player: Player, position: Position, team_side: str, x: float, y: float) -> "PlayerAgent":
+    def from_player(
+        cls,
+        player: Player,
+        position: Position,
+        team_side: str,
+        x: float,
+        y: float,
+        form_level: int = 0,
+        momentum_level: int = 0,
+        clock_seconds: float = 0.0,
+    ) -> "PlayerAgent":
+        # `momentum_decay_at_s` must be set to a real FUTURE clock time here,
+        # not left at the dataclass default of 0.0 - otherwise the very first
+        # `agent_momentum_level()` read (e.g. the pre-match JSON payload, at
+        # `clock_seconds=0.0`) sees `clock_seconds >= decay_at` immediately
+        # true and decays the freshly-rolled value by a tier before anyone
+        # ever sees it. `clock_seconds` (match-clock seconds this agent
+        # actually enters play - 0.0 at kickoff, the real clock for a
+        # mid-match substitute) anchors the decay window to when the roll
+        # should actually start aging, not always to kickoff.
         return cls(
             player=player,
             position=position,
@@ -186,6 +312,9 @@ class PlayerAgent:
             max_speed_ms=derive_max_speed_ms(player),
             lane_offset=LANE_OFFSET_BY_POSITION.get(position.value, 0.0),
             depth_offset=DEPTH_OFFSET_BY_POSITION.get(position.value, 0.0),
+            form_level=form_level,
+            momentum_level=momentum_level,
+            momentum_decay_at_s=clock_seconds + MOMENTUM_DECAY_WINDOW_S,
         )
 
     def pos(self) -> Tuple[float, float]:
@@ -198,5 +327,7 @@ class PlayerAgent:
         rather than stopping dead; real fatigue-vs-performance curves are a
         later calibration concern (Phase 8).
         """
-        stamina_factor = 0.7 + 0.3 * max(0.0, min(100.0, self.stamina)) / 100.0
+        stamina_factor = STAMINA_SPEED_FLOOR_FACTOR + STAMINA_SPEED_FACTOR_SPAN * max(
+            0.0, min(100.0, self.stamina)
+        ) / 100.0
         return self.max_speed_ms * stamina_factor

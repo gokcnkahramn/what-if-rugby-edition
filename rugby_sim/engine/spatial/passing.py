@@ -19,7 +19,7 @@ import random
 from typing import List, Optional
 
 from .match_state import SpatialMatchState
-from .player_agent import PlayerAgent
+from .player_agent import PlayerAgent, form_adjusted
 from .player_states import PlayerState
 
 PASS_PRESSURE_RANGE_M = 4.5  # a defender this close counts as "pressuring" the carrier
@@ -98,7 +98,7 @@ KNOCK_ON_MAX_CHANCE = 0.025
 
 
 def knock_on_chance(receiver: PlayerAgent) -> float:
-    handling = receiver.player.attributes.handling
+    handling = form_adjusted(receiver, receiver.player.attributes.handling)
     chance = KNOCK_ON_BASE_CHANCE - handling * KNOCK_ON_HANDLING_SCALE
     return max(KNOCK_ON_MIN_CHANCE, min(KNOCK_ON_MAX_CHANCE, chance))
 

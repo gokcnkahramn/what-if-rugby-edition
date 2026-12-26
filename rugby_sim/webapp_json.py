@@ -92,21 +92,24 @@ def _match_json(result: MatchResult) -> dict:
             if ps.points > 0
         ],
         # Match stats/analysis system, item 14: a comprehensive "match
-        # performance" ranking (`PlayerMatchStats.performance_score`), not
-        # just scoring - a heavy-involvement non-scorer (carries, tackles,
-        # turnovers won) can show up here even with zero points, unlike
-        # `top_scorers` above.
+        # performance" ranking, not just scoring - a heavy-involvement
+        # non-scorer (carries, tackles, turnovers won) can show up here even
+        # with zero points, unlike `top_scorers` above. Exposed on the same
+        # 1-10 `rating10` scale as the live rating badges (`match_rating_for`)
+        # rather than the internal unscaled `performance_score` - the two
+        # are a monotonic transform of each other, so sorting/filtering on
+        # `rating10` here gives the identical ordering.
         "top_performers": [
             {
                 "name": ps.player.name, "team": ps.team,
-                "performance_score": round(ps.performance_score, 1),
+                "rating10": round(ps.rating10, 1),
                 "tries": ps.tries, "carries": ps.carries, "metres_gained": ps.metres_gained,
                 "defenders_beaten": ps.defenders_beaten,
                 "tackles_made": ps.tackles_made, "tackles_missed": ps.tackles_missed,
                 "turnovers_won": ps.turnovers_won,
             }
-            for ps in sorted(result.player_stats, key=lambda p: p.performance_score, reverse=True)
-            if ps.performance_score > 0
+            for ps in sorted(result.player_stats, key=lambda p: p.rating10, reverse=True)
+            if ps.rating10 > 6.0
         ][:10],
         "events": [
             {"minute": e.minute, "team": e.team, "text": e.text,
@@ -215,6 +218,12 @@ def _player_tournament_stats_json(s) -> dict:
         "matches_started": s.matches_started,
         "tries": s.tries, "conversions": s.conversions, "penalty_goals": s.penalty_goals,
         "points": s.points, "average_performance": s.average_performance,
+        # Real per-match 1-10 rating average (`PlayerTournamentStats.average_rating10`)
+        # - None when no rated match exists yet (e.g. every match this player
+        # started was played on the Spatial Engine, which has no per-player
+        # rating system), so the UI can show "not available" rather than a
+        # fabricated number.
+        "average_rating10": s.average_rating10, "matches_rated": s.matches_rated,
         "played_late_stage": s.played_late_stage,
     }
 
@@ -375,6 +384,16 @@ def _report_json(report: TournamentReport, availability=None, rankings=None, tea
         (s for s in report.player_stats_aggregate.values() if s.points > 0),
         key=lambda s: s.points, reverse=True,
     )[:15]
+    # Separate from `top_scorers` above (static ability + scoring bonus) -
+    # a real per-match 1-10 rating average, only for players who have at
+    # least one rated match (see `PlayerTournamentStats.average_rating10`).
+    # Naturally empty/short in a tournament played entirely on the Spatial
+    # Engine today (no per-player rating system there yet) rather than
+    # showing a fabricated ranking.
+    top_performers_rating = sorted(
+        (s for s in report.player_stats_aggregate.values() if s.average_rating10 is not None),
+        key=lambda s: s.average_rating10, reverse=True,
+    )[:15]
     return {
         "name": report.name,
         "results": [_match_summary_json(r) for r in report.results],
@@ -390,6 +409,7 @@ def _report_json(report: TournamentReport, availability=None, rankings=None, tea
         "champion": report.champion,
         "team_stats": [_team_tournament_stats_json(s) for s in report.team_stats.values()],
         "top_scorers": [_player_tournament_stats_json(s) for s in top_scorers],
+        "top_performers_rating": [_player_tournament_stats_json(s) for s in top_performers_rating],
         "team_of_tournament": [
             {"position": position.value, **_player_tournament_stats_json(s)}
             for position, s in report.team_of_tournament.items()
@@ -430,6 +450,7 @@ def _lineup_json(engine, team) -> list:
         {"position": pos.value, "condition": round(engine.condition_for(slot.player), 1),
          "live_rating": round(engine.match_rating_for(team, slot.player) * 10, 1),
          "form_level": engine.form_level_for(slot.player),
+         "momentum_level": engine.momentum_level_for(slot.player, team),
          **_player_json(slot.player)}
         for pos, slot in engine.active_lineup(team).items()
     ]
@@ -437,7 +458,8 @@ def _lineup_json(engine, team) -> list:
 
 def _bench_json(engine, team) -> list:
     return [
-        {"condition": round(engine.condition_for(p), 1), "form_level": engine.form_level_for(p), **_player_json(p)}
+        {"condition": round(engine.condition_for(p), 1), "form_level": engine.form_level_for(p),
+         "momentum_level": engine.momentum_level_for(p, team), **_player_json(p)}
         for p in engine.bench_for(team)
     ]
 
@@ -541,6 +563,22 @@ def _live_match_state_json(session_id: str, engine) -> dict:
     }
 
 
+def _spatial_session_live_match_json(session_id: str) -> dict:
+    """Phase 2 of the global engine switch: the spatial-engine equivalent of
+    `_live_match_state_json` above, for a Tournament/Season session whose
+    paused `my_team` fixture is being played on the Spatial Engine
+    (`session.engine == "spatial"`, see `api_tournament.py`/`api_season.py`'s
+    own `pause_hook`). Reuses `api_spatial_demo._session_state_json` (the
+    SAME shape `/api/spatial_demo/start`/`/state` already return) directly,
+    plus an explicit `engine`/`session_id` tag so the frontend
+    (`handleTournamentSessionState`/the season equivalent) knows to render
+    it via `resumeSpatialControlledSession` instead of `renderLiveMatchState`."""
+    from .api_spatial_demo import _SPATIAL_DEMO_SESSIONS, _session_state_json
+
+    sim = _SPATIAL_DEMO_SESSIONS[session_id]
+    return dict(_session_state_json(sim), engine="spatial", session_id=session_id)
+
+
 def _tournament_progress_json(instance) -> dict:
     """Live snapshot of an in-progress `Tournament`/`CustomTournament` -
     `current_stage`/`current_standings`/`current_pools`/`current_bracket`
@@ -583,11 +621,15 @@ def _tournament_session_state_json(session_id: str, session) -> dict:
     rankings_are_historical_neutral = bool(session.rankings is not None and not session.rankings.use_real_seed)
     progress = session.progress
     if session.status == "paused":
-        live = _LIVE_MATCHES[session.live_session_id]
+        live_match = (
+            _spatial_session_live_match_json(session.live_session_id)
+            if getattr(session, "engine", "old") == "spatial"
+            else _live_match_state_json(session.live_session_id, _LIVE_MATCHES[session.live_session_id])
+        )
         return {
             "session_id": session_id, "status": "paused",
             "home": session.home_name, "away": session.away_name,
-            "live_match": _live_match_state_json(session.live_session_id, live),
+            "live_match": live_match,
             "results_so_far": results_so_far, "progress": progress,
             "injury_report": injury_report, "card_report": card_report, "team_form": team_form,
             "rankings_are_historical_neutral": rankings_are_historical_neutral,
@@ -651,6 +693,15 @@ def _season_awards_json(session) -> dict:
     player_stats = aggregate_player_stats(_SeasonAsReport)
     team_of_season = pick_team_of_tournament(player_stats)
     player_of_season = pick_player_of_tournament(player_stats, _SeasonAsReport)
+    # Same real per-match 1-10 rating average as Tournament mode's own
+    # `top_performers_rating` (`_report_json`), fed every match across the
+    # whole chained season - see that field's own comment for why it can be
+    # shorter than the season's full roster (Spatial Engine matches don't
+    # produce a rating yet).
+    top_performers_rating = sorted(
+        (s for s in player_stats.values() if s.average_rating10 is not None),
+        key=lambda s: s.average_rating10, reverse=True,
+    )[:15]
     return {
         "team_of_season": [
             {"position": position.value, **_player_tournament_stats_json(s)}
@@ -659,6 +710,7 @@ def _season_awards_json(session) -> dict:
         "player_of_season": (
             _player_tournament_stats_json(player_of_season) if player_of_season else None
         ),
+        "top_performers_rating": [_player_tournament_stats_json(s) for s in top_performers_rating],
     }
 
 
@@ -703,10 +755,14 @@ def _season_state_json(session_id: str, session) -> dict:
         "transfer_log": session.transfer_log,
     }
     if session.status == "paused":
-        live = _LIVE_MATCHES[session.live_session_id]
+        live_match = (
+            _spatial_session_live_match_json(session.live_session_id)
+            if getattr(session, "engine", "old") == "spatial"
+            else _live_match_state_json(session.live_session_id, _LIVE_MATCHES[session.live_session_id])
+        )
         base.update({
             "home": session.home_name, "away": session.away_name,
-            "live_match": _live_match_state_json(session.live_session_id, live),
+            "live_match": live_match,
         })
     elif session.status == "transfer_window":
         base["transfer_window"] = session.pending_transfer_window

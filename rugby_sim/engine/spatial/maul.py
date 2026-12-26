@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import random
 
-from .player_agent import PlayerAgent
+from .player_agent import PlayerAgent, form_adjusted
 
 MAUL_DRIVE_GAIN_M = 1.5  # metres gained on a successful drive tick
 MAUL_MAX_TICKS_HELD = 3  # after this many unresolved drive ticks, forces a turnover (held up)
@@ -23,7 +23,10 @@ MAUL_MAX_TICKS_HELD = 3  # after this many unresolved drive ticks, forces a turn
 def _drive_power(agents: list[PlayerAgent]) -> float:
     if not agents:
         return 50.0
-    return sum(a.player.attributes.strength * 0.6 + a.player.attributes.fitness * 0.4 for a in agents) / len(agents)
+    return sum(
+        form_adjusted(a, a.player.attributes.strength * 0.6 + a.player.attributes.fitness * 0.4)
+        for a in agents
+    ) / len(agents)
 
 
 def resolve_maul_drive_tick(

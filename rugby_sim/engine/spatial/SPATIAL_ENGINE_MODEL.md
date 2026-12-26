@@ -396,6 +396,106 @@ above.
 **Not modeled**: blood-bin temporary replacements, HIA replacements — a
 substitution here is always a permanent 1-for-1 swap.
 
+## Injuries
+
+`injuries.py` reuses `match_engine.py`'s own injury taxonomy directly
+(`INJURY_SEVERITY_TIERS`, `INJURY_TYPES`, and the concussion return-to-play
+rule — a concussion never resolves to a same-match zero-layoff "knock",
+always re-rolled from the tiers that actually carry a lay-off) rather than
+inventing a second one — the real-world injury profile doesn't change with
+the engine simulating the contact.
+
+This engine has no "drive" concept, so there's no single
+`P_INJURY_PER_DRIVE` analogue to port verbatim. Instead the roll is gated at
+this engine's own recurring contact-resolution events: ruck resolution
+(`RUCK_INJURY_CHANCE`, the same per-resolution cadence the periodic card roll
+already piggybacks on), scrum resolution (`SCRUM_INJURY_CHANCE`), maul drive
+ticks (`MAUL_DRIVE_INJURY_CHANCE`, gated at `MAUL_DRIVE_INTERVAL_S`, not per
+animation frame), and open-field tackles (`TACKLE_INJURY_CHANCE`, rolled
+independently for both the tackler and the carrier — real contact involves
+both). At a ruck/scrum, the victim is a fatigue-weighted pick among the
+agents actually contesting it (`pick_fatigue_weighted_victim`, same
+weighting `match_engine.py`'s own `_apply_injury` uses: a more tired player
+is more likely to be the one who gets hurt, floored so even a fresh player
+keeps some chance); at a tackle, the victim is whichever of the two named
+participants the roll actually picks.
+
+On a triggered injury (`SpatialSimulation._apply_injury`): the agent is
+marked `PlayerAgent.injured = True` — a separate field from `sent_off`, even
+though both make `is_active_at()` return False, since an injury carries
+different reporting/adapter semantics than a disciplinary card — and the
+detail is appended to `SpatialMatchState.injuries` in a shape mirroring the
+old engine's `injury_details` (`clock`, `team`, `player`, `position`, `type`,
+`severity`, `layoff_matches`). If the team has bench cover left at that
+position, the replacement is routed through the EXACT SAME
+`_start_substitution_animation` walk-off/walk-on machinery
+`_maybe_tactical_sub`/`manual_substitute` already use (tagged
+`reason: "injury"` on the resulting substitution event, vs. `"fatigue"` for
+the existing automatic path) — no second substitution path was built. With
+no cover left, the agent is parked off the pitch immediately (same visual
+treatment `cards.py` gives a red card with no replacement), and the team
+plays the rest of the match a player down.
+
+Calibrated via `scripts/calibrate_spatial_injuries.py` against the old
+engine's own baseline rate (`P_INJURY_PER_DRIVE=0.012` × ~32 drives/match ×
+2 teams ≈ 0.7-1.3/match once its own fatigue multiplier is folded in) —
+measured at **1.08 injuries/match** over a 12-match sample at the landed
+constants (`TACKLE_INJURY_CHANCE=0.0009`, `RUCK_INJURY_CHANCE=0.0027`,
+`SCRUM_INJURY_CHANCE=0.004`, `MAUL_DRIVE_INJURY_CHANCE=0.0027`), inside the
+target band.
+
+**Not modeled**: injuries never feed back into `TournamentAvailability`
+layoff-tracking or any other mode's post-match bookkeeping yet — this is a
+single-match mechanic only, same scope boundary as every other spatial-engine
+mechanic until the `MatchResult` adapter (a separate, later piece of work)
+exists to carry `injury_details` out of a finished `SpatialSimulation`.
+
+## Match-day form
+
+Added for parity with `match_engine.py`'s own per-match "form" mechanic, at
+the user's explicit request after noticing the old engine's bench UI already
+had a form-arrow indicator (`formArrowHtml`, `app_live_match.js`) that this
+engine had no equivalent for.
+
+The `PLAYER_FORM_LEVELS = (-2, -1, 0, 1, 2)` / `PLAYER_FORM_WEIGHTS = (5, 20,
+50, 20, 5)` bell-curve roll and the `PLAYER_FORM_RATING_DELTA = 4` scale are
+imported directly from `match_engine.py` (same precedent as `simulation.py`
+already importing `PENALTY_CHOICES` from there) rather than duplicated, so
+both engines share one source of truth. `SpatialSimulation.__init__` rolls
+ONE level per player — starters AND bench, both sides — right after
+`self.rng = random.Random(seed)` and before anything else consumes the RNG
+stream, keyed by `id(player)` in `self._player_form`. A bench player isn't
+wrapped in a `PlayerAgent` until they actually come on, hence the `id()`
+keying rather than storing it on the agent from the start; `PlayerAgent`
+itself carries a `form_level: int` field (default 0), set from
+`self._player_form` at every `PlayerAgent.from_player(...)` call site (the
+initial starting XV and the substitution walk-on).
+
+`player_agent.form_adjusted(agent, raw_value)` applies `raw_value +
+agent.form_level * PLAYER_FORM_RATING_DELTA`, clamped to `[1, 100]` — mirrors
+`match_engine.py`'s own `_form_adjusted`. It is applied once, to each
+contest function's final blended skill value (not to every individual
+attribute read separately), at every performance-roll call site: tackling's
+`tackler_power`/`carrier_evasion_power`, scrum's `_pack_power`, lineout's
+`_best_jumper_power`, ruck's `_support_power`/`_jackal_power`, maul's
+`_drive_power`, kicking's chaser/receiver aerial contest, passing's
+`knock_on_chance`, and scoring's `goal_kick_success_chance`. It is
+deliberately **not** applied to discipline/foul-chance rolls (`_pack_discipline`,
+`resolve_scrum_foul`, `resolve_lineout_foul`, `resolve_ruck_defender_foul`) or
+to any *selection* decision (e.g. `scoring.best_kicker`'s `max()` over
+`goal_kicking`) — selection must always read the real, unmodified attribute;
+only the performance roll for whoever was already selected is form-adjusted.
+Same convention as the old engine.
+
+`form_level` is streamed per on-field agent in every snapshot
+(`snapshots.py`) and per bench player in the live-controlled session's
+`/state` payload (`api_spatial_demo.py`, via `sim._player_form`). The
+spatial demo's manager-controls panel (`app_spatial_demo.js`) shows it as a
+▲/▼ suffix (doubled for ±2) next to each player's name in the position and
+bench `<select>` options — a plain-text analogue of the old engine's colored
+arrow marker, since this panel's roster UI is `<option>` text rather than
+the old engine's drag-drop pitch markup.
+
 ## Tactics
 
 `team_tactics.py`'s `TacticalStance` has three axes (`attack_shape`,
@@ -529,6 +629,57 @@ real second rather than just polling more often. Deliberately doesn't touch
 `SIM_DT` or any duration constant measured in wall-clock seconds (e.g.
 `SUBSTITUTION_ANIM_DURATION_S`, `RUCK_PLACEHOLDER_DURATION_S`), so every
 other mechanic's timing is unaffected by the chosen speed.
+
+## Game-mode integration (the global engine switch)
+
+**Phase 1** wired the header's old-vs-spatial toggle (`app_engine_choice.js`)
+into Friendly match only: the human-played, human-watched match itself,
+mounted into a generalized `startSpatialControlledSession`/
+`renderSpatialControlledMatch` (`app_spatial_demo.js`) reused from the
+Extras tech-demo screen.
+
+**Phase 2** extended the same toggle into every other mode's own
+human-played fixture - Draft mode, Draft Cup's series, Classic Matches'
+replay, and (the architecturally hardest one) Tournament/Season mode's own
+`my_team` fixture, which is started and polled SERVER-SIDE (`pause_hook` in
+`api_tournament.py`/`api_season.py`), not by a frontend button click. Every
+AI-vs-AI auto-simmed fixture (every other fixture in a tournament/season,
+every Monte Carlo preview) stays on the old engine unconditionally,
+regardless of the switch - this was a deliberate, explicitly-scoped-out
+decision from Phase 1 that Phase 2 did not revisit.
+
+Two pieces of new infrastructure made this possible without duplicating the
+simulation itself:
+
+- **`engine/spatial/result_adapter.py`**: `spatial_result_to_match_result(sim)`
+  converts a finished `SpatialSimulation` into a real `engine.match_engine.MatchResult`
+  - `score_home`/`score_away`, `stats[team].tries`/`.yellow_cards`/`.red_cards`/
+  `.injuries` (counted from `sim.events`/`sim.state.cards`/`sim.state.injuries`),
+  `injured_players`/`carded_players`/`injury_details`/`card_details` (the
+  actual `Player` objects, looked up by name in `sim.state.agents`). Left
+  empty/unset on purpose: `events` (no `CommentaryEvent` text model here),
+  `player_stats`/`player_of_the_match` (no per-player scoring model yet),
+  `defensive_zone_interventions`. This is what lets `tournament/standings.py`'s
+  `add_result()` and `tournament/availability.py`'s `record_match()` - both
+  written only against `MatchResult`'s shape - accept a spatial-engine match
+  with zero changes to either file.
+- **`resolve_spatial_knockout_tie(result)`**: for a `decide_winner=True`
+  knockout fixture that comes out level, reuses the Old Engine's own
+  `MatchEngine._run_kicking_competition` place-kick-competition math
+  directly on the same two squads (a throwaway `MatchEngine` instance, never
+  `.run()`, just that one method) rather than building a second shootout
+  implementation or a full spatial extra-time simulation - a deliberately
+  scoped tie-break, not a real extra-time mechanic (the spatial engine still
+  has none of its own).
+
+Known Phase 2 limitations (every mode, same shape as Friendly's own Phase 1
+cuts): no full box-score report at full time for a spatial match in any
+mode (final score only); Classic Matches objectives that read a
+`TeamMatchStats` field the adapter doesn't populate, or any `player_stats`
+entry, simply can't be satisfied on the Spatial Engine (shown as an unmet
+objective, not a crash - there is no separate "not available" messaging per
+objective); no pre-match tactics picker outside Friendly match's own
+balanced-stance default.
 
 ## What's deliberately out of scope / not modeled at all
 

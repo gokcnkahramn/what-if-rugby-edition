@@ -25,7 +25,7 @@ import math
 import random
 from typing import Optional
 
-from .player_agent import PlayerAgent
+from .player_agent import PlayerAgent, form_adjusted
 
 SCRUM_PUT_IN_ADVANTAGE = 25.0
 SCRUM_LOSS_LOGISTIC_SCALE = 14.0
@@ -48,7 +48,7 @@ SCRUM_FOUL_TECHNIQUE_SCALE = 0.0008
 def _pack_power(forwards: list[PlayerAgent]) -> float:
     if not forwards:
         return 50.0
-    return sum(a.player.attributes.scrummaging for a in forwards) / len(forwards)
+    return sum(form_adjusted(a, a.player.attributes.scrummaging) for a in forwards) / len(forwards)
 
 
 def _pack_discipline(forwards: list[PlayerAgent]) -> float:

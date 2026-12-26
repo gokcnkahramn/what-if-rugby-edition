@@ -15,7 +15,7 @@ import random
 from typing import Optional
 
 from .constants import AWAY_TRY_LINE_X, HOME_TRY_LINE_X
-from .player_agent import PlayerAgent
+from .player_agent import PlayerAgent, form_adjusted
 
 TRY_POINTS = 5
 CONVERSION_POINTS = 2
@@ -86,7 +86,8 @@ def best_kicker(agents: list[PlayerAgent]) -> Optional[PlayerAgent]:
 
 
 def goal_kick_success_chance(kicker: PlayerAgent, distance_m: float) -> float:
-    base = GOAL_KICK_BASE_CHANCE + (kicker.player.attributes.goal_kicking / 100.0) * GOAL_KICK_ATTRIBUTE_WEIGHT
+    goal_kicking = form_adjusted(kicker, kicker.player.attributes.goal_kicking)
+    base = GOAL_KICK_BASE_CHANCE + (goal_kicking / 100.0) * GOAL_KICK_ATTRIBUTE_WEIGHT
     chance = base - max(0.0, distance_m - 10.0) * GOAL_KICK_DISTANCE_PENALTY_PER_M
     return max(GOAL_KICK_MIN_CHANCE, min(GOAL_KICK_MAX_CHANCE, chance))
 

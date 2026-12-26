@@ -100,13 +100,20 @@ async function enterFriendlyMode() {
 
   document.getElementById("mc-run").onclick = async () => {
     const status = document.getElementById("mc-status");
-    const n = parseInt(document.getElementById("mc-runs").value, 10) || 100;
-    setStatus(status, `simulating ${n} matches...`);
+    const engine = getSelectedEngine();
+    // Spatial-engine Monte Carlo is a real but much smaller-sample feature
+    // (see `spatial_monte_carlo.py`'s module docstring) - a full match
+    // costs ~40s even after optimization, so its own run-count cap (16,
+    // one-to-two parallel batches) is far below the Old Engine's (300).
+    const n = clampMonteCarloRuns(parseInt(document.getElementById("mc-runs").value, 10) || 100, engine);
+    setStatus(status, engine === "spatial"
+      ? `simulating ${n} matches on the Spatial Engine - this takes noticeably longer (~90s-3min)...`
+      : `simulating ${n} matches...`);
     document.getElementById("mc-report").innerHTML = "";
     try {
       const data = await api("/api/match/monte_carlo", {
         method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({home_team_id: homeBuilder.teamId, away_team_id: awayBuilder.teamId, n}),
+        body: JSON.stringify({home_team_id: homeBuilder.teamId, away_team_id: awayBuilder.teamId, n, engine}),
       });
       const mcBox = document.getElementById("mc-report");
       mcBox.innerHTML = monteCarloReportHtml(data, homeBuilder.name, awayBuilder.name);
@@ -121,6 +128,7 @@ async function enterFriendlyMode() {
 async function enterTournamentMode() {
   navTo("screen-tournament", "Tournament mode", () => {
     showScreen("screen-tournament");
+    renderActiveEngineNote();
     if (tournamentInitialized) renderTournamentTypePicker();
   });
   randomizeBackground();
@@ -284,6 +292,11 @@ async function boot() {
   } catch (e) {
     TROPHY_IMAGES = {}; // visual nicety, never blocks the app
   }
+  try {
+    PITCH_AD_BOARDS = (await api("/api/pitch_ad_boards")).boards || {};
+  } catch (e) {
+    PITCH_AD_BOARDS = {}; // visual nicety, never blocks the app
+  }
   // Draft Cup is a fictional trophy (the squads themselves are random, not
   // a real competition) - its artwork is a static file, not something
   // `/api/trophy_images` researches/fetches like every other entry here.
@@ -330,10 +343,9 @@ async function boot() {
     try {
       document.getElementById("report").innerHTML = "";
       // Phase 1 of the global engine switch (index.html's header toggle,
-      // app_engine_choice.js): Friendly match is the first (and so far only)
-      // mode wired to the "Spatial Motor" choice. Every other mode still
-      // always uses the old engine regardless of this setting until each is
-      // integrated in a later round.
+      // app_engine_choice.js) - Friendly match was the first mode wired to
+      // it; see `app_engine_choice.js`'s own header comment for which other
+      // modes Phase 2 later added.
       if (getSelectedEngine() === "spatial") {
         const manualControl = [];
         if (!homeIsAi) manualControl.push("home");

@@ -22,7 +22,7 @@ from __future__ import annotations
 import math
 import random
 
-from .player_agent import PlayerAgent
+from .player_agent import PlayerAgent, form_adjusted
 
 TACKLE_BREAK_LOGISTIC_SCALE = 10.0  # same shape as the vertical-slice prototype
 
@@ -78,12 +78,14 @@ def is_dangerous_tackle(defender: PlayerAgent, rng: random.Random) -> bool:
 
 def tackler_power(defender: PlayerAgent) -> float:
     attrs = defender.player.attributes
-    return attrs.tackling * 0.5 + attrs.tackle_technique * 0.3 + attrs.strength * 0.2
+    raw = attrs.tackling * 0.5 + attrs.tackle_technique * 0.3 + attrs.strength * 0.2
+    return form_adjusted(defender, raw)
 
 
 def carrier_evasion_power(carrier: PlayerAgent) -> float:
     attrs = carrier.player.attributes
-    return attrs.footwork * 0.4 + attrs.agility * 0.3 + attrs.strength * 0.3
+    raw = attrs.footwork * 0.4 + attrs.agility * 0.3 + attrs.strength * 0.3
+    return form_adjusted(carrier, raw)
 
 
 def resolve_tackle(carrier: PlayerAgent, defender: PlayerAgent, rng: random.Random) -> str:

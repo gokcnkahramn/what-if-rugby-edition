@@ -100,6 +100,15 @@ class PlayerTournamentStats:
     penalty_goals: int = 0
     played_late_stage: bool = False
     _performance_sum: float = 0.0
+    # Real per-match 1-10 rating (`PlayerMatchStats.rating10`), separate from
+    # the static-ability-based `average_performance` above. Only ever
+    # incremented for a match that actually produced `PlayerMatchStats` -
+    # today that's every Old Engine match; a Spatial Engine match's
+    # `MatchResult.player_stats` is empty (no per-player rating system there
+    # yet), so `matches_rated` stays below `matches_started` rather than
+    # crashing or silently mixing in a fabricated number.
+    _rating10_sum: float = 0.0
+    matches_rated: int = 0
 
     @property
     def points(self) -> int:
@@ -108,6 +117,12 @@ class PlayerTournamentStats:
     @property
     def average_performance(self) -> float:
         return round(self._performance_sum / self.matches_started, 1) if self.matches_started else 0.0
+
+    @property
+    def average_rating10(self) -> Optional[float]:
+        """None (not just 0.0) when no rated match exists yet, so a caller
+        can render "not available" instead of a misleading zero."""
+        return round(self._rating10_sum / self.matches_rated, 1) if self.matches_rated else None
 
 
 def _late_stage_player_keys(report) -> set:
@@ -175,6 +190,8 @@ def aggregate_player_stats(report) -> Dict[Tuple[str, int], PlayerTournamentStat
                     agg.conversions += ps.conversions
                     agg.penalty_goals += ps.penalty_goals
                     match_points = ps.points
+                    agg._rating10_sum += ps.rating10
+                    agg.matches_rated += 1
                 agg._performance_sum += player.rating_at(position) + match_points * POINTS_SCORE_WEIGHT
                 if key in late_stage_keys:
                     agg.played_late_stage = True

@@ -128,6 +128,7 @@ async function startSpatialControlledSession(body, opts) {
   spatialControlledIdPrefix = opts.idPrefix || "spatial-controlled";
   spatialControlledOnFinished = opts.onFinished || null;
   spatialControlledTacticsSourceId = opts.tacticsSourceId || "spatial-tactics-home";
+  spatialControlledCompetitionKey = opts.competitionKey;
 
   stopSpatialDemoPolling();
   if (typeof stopSpatialLiveHighlights === "function") stopSpatialLiveHighlights();
@@ -149,7 +150,50 @@ async function startSpatialControlledSession(body, opts) {
   spatialControlledSessionId = data.session_id;
   spatialControlledColors = resolveTeamColors(data.state.home_name, data.state.away_name);
   renderSpatialControlledMatch(data);
-  spatialControlledPollTimer = setInterval(pollSpatialControlledMatch, 150);
+  // UI parity: a genuinely fresh session (clock still at 0 - `/state` is
+  // the ONLY thing that ever advances the sim clock, see api_spatial_demo.py,
+  // so simply not polling yet keeps the match frozen at kickoff) shows the
+  // pre-match screen first (`renderSpatialControlledMatch` redirects to it
+  // via `isSpatialPreKickoffState`, mirroring the Old Engine's own
+  // `isPreKickoffState`/`renderLiveMatchState` pattern) - its own "Start
+  // match" button is what actually starts this poll loop. Don't start
+  // ticking the match before the user has seen/edited their lineup.
+  if (!isSpatialPreKickoffState(data)) {
+    spatialControlledPollTimer = setInterval(pollSpatialControlledMatch, 150);
+  }
+}
+
+// Phase 2 of the global engine switch: Tournament/Season mode's own
+// interactive `my_team` fixture is started SERVER-SIDE (`pause_hook` in
+// api_tournament.py/api_season.py, before the frontend ever sees it - the
+// session already exists in `api_spatial_demo._SPATIAL_DEMO_SESSIONS` the
+// moment the tournament/season `/start`-or-`/resume` response comes back
+// with a `live_match.engine === "spatial"` payload). This attaches to that
+// EXISTING session instead of calling `/api/spatial_demo/start` again
+// (which would silently create and poll a second, throwaway match) -
+// everything past that point (rendering/polling/manager controls) is
+// identical to `startSpatialControlledSession`.
+function resumeSpatialControlledSession(data, opts) {
+  opts = opts || {};
+  spatialControlledMountId = opts.mountId || "spatial-match-area";
+  spatialControlledIdPrefix = opts.idPrefix || "spatial-controlled";
+  spatialControlledOnFinished = opts.onFinished || null;
+  spatialControlledTacticsSourceId = opts.tacticsSourceId || "spatial-tactics-home";
+  spatialControlledCompetitionKey = opts.competitionKey;
+
+  stopSpatialDemoPolling();
+  if (typeof stopSpatialLiveHighlights === "function") stopSpatialLiveHighlights();
+  stopSpatialControlledMatch();
+
+  spatialControlledSessionId = data.session_id;
+  spatialControlledColors = resolveTeamColors(data.state.home_name, data.state.away_name);
+  renderSpatialControlledMatch(data);
+  // A re-attached session may genuinely already be mid-match (the user
+  // navigated away and back) - only withhold polling if it's REALLY still
+  // at kickoff, same check `startSpatialControlledSession` uses.
+  if (!isSpatialPreKickoffState(data)) {
+    spatialControlledPollTimer = setInterval(pollSpatialControlledMatch, 150);
+  }
 }
 
 function stopSpatialControlledMatch() {
@@ -182,6 +226,23 @@ function spatialControlledSetSpeed(speed) {
   }
 }
 
+// Mirrors `app_live_match.js`'s own `formArrowHtml` (text-only here since
+// the manager-controls panel below is plain `<option>` text, not markup).
+function formArrowText(formLevel) {
+  if (!formLevel) return "";
+  const arrow = formLevel > 0 ? "\u25B2" : "\u25BC";
+  return ` ${Math.abs(formLevel) >= 2 ? arrow + arrow : arrow}`;
+}
+
+// Text-only twin of `momentumSmileyHtml` (app_live_match.js), same reason
+// `formArrowText` exists: this panel's bring-off/bring-on pickers are plain
+// `<option>` text, not markup.
+function momentumSmileyText(momentumLevel) {
+  if (!momentumLevel) return "";
+  const face = MOMENTUM_FACES[String(momentumLevel)];
+  return face ? ` ${face}` : "";
+}
+
 async function spatialControlledCall(path, body) {
   if (!spatialControlledSessionId) return;
   try {
@@ -197,6 +258,29 @@ async function spatialControlledCall(path, body) {
   }
 }
 
+// UI-parity extra (plan: "Spatial Engine UI parity"): the Old Engine's
+// pre-match/mid-match pitch view always shows the bench as a visible chip
+// list below the pitch (`live-bench-chip`/`live-bench-chips`,
+// `liveTeamPitchHtml` in app_live_match.js), not just inside a dropdown.
+// Reuses those SAME classes (not a new style) so the home side's bench
+// looks identical here - the dropdown-based "Bring on" select stays the
+// actual interaction surface (drag-and-drop onto continuously-moving dots
+// isn't practical, see `spatialControlledControlsHtml`'s own comment);
+// this chip list is purely the visible-parity read of the same bench data.
+// Condition is always 100 for a benched player (an un-started agent has no
+// in-match fatigue yet, mirroring the Old Engine's own bench display before
+// that player has been subbed on).
+function spatialBenchChipsHtml(data) {
+  const bench = (data.bench && data.bench.home) || [];
+  if (!bench.length) return `<div class="live-bench-chips"><span class="muted">(no bench players left)</span></div>`;
+  const chips = bench.map(p => `
+    <div class="live-bench-chip">
+      ${formArrowHtml(p.form_level)}${p.name}
+      <span class="muted">(${p.natural_position}, fit ${(p.natural_fit ?? 0).toFixed(1)}, condition 100)</span>
+    </div>`).join("");
+  return `<div class="live-bench-chips">${chips}</div>`;
+}
+
 // Manager-controls panel: pause/resume, a mid-match tactics re-apply, a
 // manual substitution (on-field position -> a specific bench player) and a
 // manual position swap (two on-field positions) - functionally equivalent
@@ -206,12 +290,7 @@ async function spatialControlledCall(path, body) {
 // lineup/bench shape, not this engine's per-tick agent list).
 function spatialControlledControlsHtml(data) {
   const idp = spatialControlledIdPrefix;
-  const homeAgents = (data.state.agents || []).filter(a => a.team_side === "home");
-  const positionOptions = homeAgents
-    .map(a => `<option value="${a.position}">${a.position} - ${a.player_name}</option>`).join("");
-  const bench = (data.bench && data.bench.home) || [];
-  const benchOptions = bench
-    .map(p => `<option value="${p.id}">${p.name} (${p.natural_position})</option>`).join("");
+  const {positionOptions, benchOptions, bench} = spatialLineupOptionsHtml(data);
   const subsUsed = (data.subs_used && data.subs_used.home) || 0;
 
   const pending = data.pending_penalty;
@@ -248,7 +327,7 @@ function spatialControlledControlsHtml(data) {
       ${penaltyHtml}
       <div class="row" style="gap:8px; flex-wrap:wrap; align-items:flex-end;">
         <label class="tactics-axis"><span class="muted">Bring off</span>
-          <select id="${idp}-sub-off">${positionOptions}</select></label>
+          <select id="${idp}-sub-off" onchange="spatialControlledRefreshBenchRatings()">${positionOptions}</select></label>
         <label class="tactics-axis"><span class="muted">Bring on (bench, ${subsUsed}/8 used)</span>
           <select id="${idp}-sub-on">${benchOptions || "<option>(bench empty)</option>"}</select></label>
         <button type="button" onclick="spatialControlledSubstitute()" ${bench.length ? "" : "disabled"}>Substitute</button>
@@ -279,6 +358,15 @@ const SPATIAL_TACTICS_BANNER_MS = 4000;
 // `opts.tacticsSourceId` for a caller (e.g. Friendly match) that renders its
 // own tactics picker elsewhere on the page under a different id.
 let spatialControlledTacticsSourceId = "spatial-tactics-home";
+// Same `competitionKey` every Old Engine pitch screen already threads
+// through to `pitchFrameSvg` (Tournament/Season's real league key, Classic
+// Matches' `rwc_<year>`, etc.) - set via `opts.competitionKey` on
+// `startSpatialControlledSession`/`resumeSpatialControlledSession`, read by
+// `renderSpatialControlledMatch`'s own pitch SVGs below. `undefined` for
+// modes with no single real competition (Friendly/Draft/Draft Cup, the
+// Extras demo) - `pitchFrameSvg` already falls back to "international_test_matches"
+// for that case, same as the Old Engine.
+let spatialControlledCompetitionKey;
 
 function spatialControlledTacticsApply() {
   spatialControlledTacticsAppliedAt = Date.now();
@@ -301,10 +389,207 @@ function spatialControlledSwap() {
   spatialControlledCall("swap", {team: "home", position_a: a, position_b: b});
 }
 
+// UI parity: the ONLY thing that ever advances the sim's own clock is a
+// `/state` poll (`api_spatial_demo_state` steps the sim before responding -
+// `/start` itself never does) - so a session genuinely still at kickoff
+// (clock_seconds === 0, not finished) just hasn't been polled yet, mirroring
+// exactly what the Old Engine's own `isPreKickoffState` checks for
+// (`state.minute === 0 && no events`). Used by `renderSpatialControlledMatch`
+// to redirect to `renderSpatialPreMatchScreen` instead of the live view,
+// same single-entry-point pattern as `renderLiveMatchState`.
+function isSpatialPreKickoffState(data) {
+  return !data.finished && data.state.clock_seconds === 0;
+}
+
+// Shared by the pre-match screen (`renderSpatialPreMatchScreen`) and the
+// live manager-controls panel (`spatialControlledControlsHtml`) - both need
+// the exact same "position -> on-field player" / "bench player" `<option>`
+// lists, so this one builder is the only place that logic lives.
+function spatialLineupOptionsHtml(data) {
+  const homeAgents = (data.state.agents || []).filter(a => a.team_side === "home");
+  // "Bring off"/"Swap A/B" dropdown: fit+condition at the position the
+  // player is CURRENTLY occupying, already in the agent JSON (`natural_fit`)
+  // - no backend change needed for this side.
+  const positionOptions = homeAgents
+    .map(a => `<option value="${a.position}">${a.position} - ${a.player_name}` +
+      `${formArrowText(a.form_level)}${momentumSmileyText(a.momentum_level)} ` +
+      `(fit ${(a.natural_fit ?? 0).toFixed(1)}, cond ${Math.round(a.condition ?? 100)})</option>`).join("");
+  const bench = (data.bench && data.bench.home) || [];
+  // "Bring on" dropdown: fit+condition at the bench player's OWN natural
+  // position, plus a `data-ratings` JSON payload of their rating at every
+  // position - `spatialControlledRefreshBenchRatings` reads this to show the
+  // "effect at the position they'd occupy" once a "Bring off" slot is
+  // picked, since that's the one piece that depends on a DIFFERENT dropdown
+  // (which on-field position is being vacated).
+  const benchOptions = bench
+    .map(p => `<option value="${p.id}" data-ratings='${JSON.stringify(p.ratings_by_position || {})}'>` +
+      `${p.name} (${p.natural_position})${formArrowText(p.form_level)}${momentumSmileyText(p.momentum_level)} ` +
+      `(fit ${(p.natural_fit ?? 0).toFixed(1)}, cond ${Math.round(p.condition ?? 100)})</option>`).join("");
+  return {positionOptions, benchOptions, bench};
+}
+
+// Phase: "effect at the position they'd occupy" - re-labels every "Bring on"
+// option's trailing text with that bench player's rating AT the position
+// currently selected in "Bring off", instead of only showing their fixed
+// natural-position fit (set at render time by `spatialLineupOptionsHtml`).
+// Wired as the "Bring off" select's own onchange handler (both the live
+// manager panel and the pre-match lineup editor share the same element ids,
+// see `spatialControlledIdPrefix`), and also called once right after either
+// panel is rendered so the labels are correct before the user touches
+// anything.
+function spatialControlledRefreshBenchRatings() {
+  const idp = spatialControlledIdPrefix;
+  const offSelect = document.getElementById(`${idp}-sub-off`);
+  const onSelect = document.getElementById(`${idp}-sub-on`);
+  if (!offSelect || !onSelect) return;
+  const targetPosition = offSelect.value;
+  Array.from(onSelect.options).forEach(opt => {
+    let ratings = {};
+    try { ratings = JSON.parse(opt.dataset.ratings || "{}"); } catch { ratings = {}; }
+    const base = opt.dataset.baseLabel || (opt.dataset.baseLabel = opt.textContent);
+    const effect = ratings[targetPosition];
+    opt.textContent = effect !== undefined
+      ? `${base} - at ${targetPosition}: ${effect.toFixed(1)}` : base;
+  });
+}
+
+// Pre-match-only lineup editor: the same "Bring off/on" + "Swap A/B"
+// controls the live manager panel offers, minus the pause/resume/speed/
+// penalty sections that don't apply before kickoff. The underlying
+// `/substitute`/`/swap` endpoints don't care whether the clock has started,
+// so this reuses `spatialControlledSubstitute`/`spatialControlledSwap`
+// as-is - their response re-renders via `renderSpatialControlledMatch`,
+// which (since the clock is still 0) redirects straight back to this same
+// pre-match screen, same round-trip the Old Engine's own pre-match drag-drop
+// "Save team" does.
+function spatialPreMatchLineupHtml(data) {
+  const idp = spatialControlledIdPrefix;
+  const {positionOptions, benchOptions, bench} = spatialLineupOptionsHtml(data);
+  return `
+    <div class="tactics-panel">
+      <h5>Starting lineup</h5>
+      <div class="row" style="gap:8px; flex-wrap:wrap; align-items:flex-end;">
+        <label class="tactics-axis"><span class="muted">Bring off</span>
+          <select id="${idp}-sub-off" onchange="spatialControlledRefreshBenchRatings()">${positionOptions}</select></label>
+        <label class="tactics-axis"><span class="muted">Bring on (bench)</span>
+          <select id="${idp}-sub-on">${benchOptions || "<option>(bench empty)</option>"}</select></label>
+        <button type="button" onclick="spatialControlledSubstitute()" ${bench.length ? "" : "disabled"}>Substitute</button>
+      </div>
+      <div class="row" style="gap:8px; flex-wrap:wrap; align-items:flex-end; margin-top:8px;">
+        <label class="tactics-axis"><span class="muted">Swap A</span>
+          <select id="${idp}-swap-a">${positionOptions}</select></label>
+        <label class="tactics-axis"><span class="muted">Swap B</span>
+          <select id="${idp}-swap-b">${positionOptions}</select></label>
+        <button type="button" onclick="spatialControlledSwap()">Swap positions</button>
+      </div>
+    </div>`;
+}
+
+// Builds the static (non-animating) pitch markup for a given state snapshot
+// - shared by the pre-match screen (agents sit at their kickoff positions,
+// nothing is moving yet) and reused for the dot-enrichment fields
+// (name/condition/form) the same way the live view already does.
+// `preMatch=true` (only passed by `renderSpatialPreMatchScreen`, never by the
+// live view's own separate dot-building loop) turns on two pre-match-only
+// extras that would only add clutter to the already-crowded live view:
+// (1) a visible "fit X.X - cond NN" line per home-side dot, matching the Old
+// Engine's own pre-match marker (`natural_fit` was already in the backend
+// agent JSON - this was purely a missing frontend render); (2) ensuring a
+// level-0 momentum roll still shows the neutral face instead of being
+// hidden (momentum is now rolled once at kickoff, same as form, so it's
+// usually already non-zero pre-match - see `momentumSmileyHtml`'s own
+// comment for why a level-0 roll still needs this explicit opt-in).
+// Away-side stays fit/condition/form/momentum-free (AI-controlled, same
+// "don't show the opponent's training-ground numbers" convention as the Old
+// Engine's own marker, gated there via `liveTeamPitchHtml`'s `subsAllowed`) -
+// the Spatial Engine always has home=user-controlled, away=AI (`manual_control:
+// ["home"]` is the only pattern used anywhere for this engine), so `isHome` is
+// an accurate stand-in for "not AI-controlled" here. `live_rating` is excluded
+// from this gate on purpose - the user still wants to see the match rating for
+// both sides, only the opponent's training-ground intel (fit/condition/form/
+// momentum) should be hidden.
+function spatialDotsMarkup(s, colors, opts) {
+  const preMatch = !!(opts && opts.preMatch);
+  return (s.agents || []).map(a => {
+    const isHome = a.team_side === "home";
+    return playerDotMarkup(
+      {name: a.player_name, position: a.position, isHome,
+       x: spatialLiveToViewX(a.x), y: spatialLiveToViewY(a.y),
+       condition: isHome ? a.condition : undefined,
+       formLevel: isHome ? a.form_level : undefined,
+       momentumLevel: isHome ? a.momentum_level : undefined,
+       rating: a.live_rating,
+       momentumShowNeutral: preMatch && isHome,
+       fit: (preMatch && isHome) ? a.natural_fit : undefined}, colors,
+    );
+  }).join("");
+}
+
+// The pre-match stage for the Spatial Engine (UI-parity plan, Phase 1) -
+// mirrors the Old Engine's `renderPreMatchScreen` in content (team names,
+// tactics picker, a full pitch view with every starter's name/position/
+// condition/form, visible bench chips, a "Start match" action) using the
+// SAME underlying components where the architecture allows
+// (`tacticsPickerHtml`, `formArrowHtml`/`playerDotMarkup`, the
+// `live-bench-chip` styling) - the away side stays AI-controlled (same
+// existing single-side-managed scope as the live manager-controls panel),
+// and lineup edits go through the real `/substitute`/`/swap` endpoints
+// (`spatialPreMatchLineupHtml`) rather than a new editing mechanism.
+function renderSpatialPreMatchScreen(data) {
+  const idp = spatialControlledIdPrefix;
+  const area = document.getElementById(spatialControlledMountId);
+  const s = data.state;
+  const colors = spatialControlledColors || (spatialControlledColors = resolveTeamColors(s.home_name, s.away_name));
+  area.innerHTML = `
+    <h3>${s.home_name} v ${s.away_name}</h3>
+    <p class="muted">Set tactics and, if you want, edit your starting lineup (bring on a bench player, or
+      swap two on-field players), then kick off.</p>
+    <div class="row" style="align-items:flex-start; flex-wrap:wrap; gap:14px;">
+      <div id="${idp}-prematch-tactics" style="flex:1; min-width:280px;"></div>
+      <div style="flex:1; min-width:280px;">${aiControlledPanelHtml(s.away_name)}</div>
+    </div>
+    <svg class="pitch-svg" viewBox="0 0 150 100">${pitchFrameSvg(spatialControlledCompetitionKey)}<g>${spatialDotsMarkup(s, colors, {preMatch: true})}</g></svg>
+    ${spatialBenchChipsHtml(data)}
+    ${spatialPreMatchLineupHtml(data)}
+    <div class="row">
+      <button id="${idp}-prematch-start">Start match</button>
+      <span class="muted" id="${idp}-prematch-status"></span>
+    </div>`;
+  document.getElementById(`${idp}-prematch-tactics`).innerHTML =
+    tacticsPickerHtml(spatialControlledTacticsSourceId, s.home_name);
+  spatialControlledRefreshBenchRatings();
+  document.getElementById(`${idp}-prematch-start`).onclick = async () => {
+    const status = document.getElementById(`${idp}-prematch-status`);
+    setStatus(status, "kicking off...");
+    try {
+      const tactics = readTactics(spatialControlledTacticsSourceId);
+      if (Object.keys(tactics).length) {
+        await api(`/api/spatial_demo/${spatialControlledSessionId}/set_tactics`, {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({team: "home", tactics}),
+        });
+      }
+      // Don't re-render from this response - its clock is still 0 (neither
+      // `/set_tactics` nor `/start` ever ticks), so `renderSpatialControlledMatch`
+      // would just redirect straight back to this same pre-match screen. The
+      // first poll tick below is what actually advances the clock and shows
+      // the real live view.
+      await pollSpatialControlledMatch();
+      spatialControlledPollTimer = setInterval(pollSpatialControlledMatch, 150);
+    } catch (e) {
+      showError(status, "Error: " + e.message);
+    }
+  };
+}
+
 function renderSpatialControlledMatch(data) {
   const idp = spatialControlledIdPrefix;
   const area = document.getElementById(spatialControlledMountId);
   const s = data.state;
+  if (isSpatialPreKickoffState(data)) {
+    renderSpatialPreMatchScreen(data);
+    return;
+  }
   // Full time (see `finished` on the `/state` response, api_spatial_demo.py)
   // - stop polling and, if a caller gave us one (e.g. Friendly match), hand
   // off to its own "match finished" screen instead of continuing to render
@@ -344,9 +629,19 @@ function renderSpatialControlledMatch(data) {
     let highlightColor;
     if (a.celebrating) highlightColor = "#ffd700";
     else if (a.substituting) highlightColor = "#ff9800";
+    const isHome = a.team_side === "home";
+    // Phase: live-screen declutter - the user asked for ONLY the rating to
+    // show on live dots (name/fit/condition/form/momentum all made the
+    // ruck-cluster view unreadable, see the screenshot-driven request); all
+    // of that detail is still available pre-match (`spatialDotsMarkup`,
+    // untouched). Omitting `name`/`condition`/`formLevel`/`momentumLevel`
+    // here relies on `playerDotMarkup`'s own existing per-field gating to
+    // drop the name label/condition ring/form arrow/momentum glyph - position
+    // abbreviation and the rating badge are the only things it always draws.
     return playerDotMarkup(
-      {name: a.player_name, position: a.position, isHome: a.team_side === "home",
-       x: spatialLiveToViewX(a.x), y: spatialLiveToViewY(a.y), highlightColor}, colors,
+      {position: a.position, isHome,
+       x: spatialLiveToViewX(a.x), y: spatialLiveToViewY(a.y), highlightColor,
+       rating: a.live_rating}, colors,
     );
   }).join("");
   const ball = ballDotMarkup({x: spatialLiveToViewX(s.ball.x), y: spatialLiveToViewY(s.ball.y)});
@@ -390,7 +685,8 @@ function renderSpatialControlledMatch(data) {
     area.innerHTML = `
       <div id="${idp}-sb"></div>
       <p id="${idp}-status" class="muted"></p>
-      <svg id="${idp}-pitch" class="pitch-svg" viewBox="0 0 150 100">${pitchFrameSvg()}<g id="${idp}-dots"></g></svg>
+      <svg id="${idp}-pitch" class="pitch-svg" viewBox="0 0 150 100">${pitchFrameSvg(spatialControlledCompetitionKey)}<g id="${idp}-dots"></g></svg>
+      <div id="${idp}-bench"></div>
       <div id="${idp}-controls"></div>`;
   }
   const tacticsBannerActive = Date.now() - spatialControlledTacticsAppliedAt < SPATIAL_TACTICS_BANNER_MS;
@@ -402,6 +698,7 @@ function renderSpatialControlledMatch(data) {
     : `t=${s.clock_seconds.toFixed(0)}s, phase=${s.phase_of_play}`;
   document.getElementById(`${idp}-dots`).innerHTML = `${dots}${ball}${penaltySpot}${conversionSpot}`;
   document.getElementById(`${idp}-sb`).innerHTML = broadcastScoreboardHtml(sbCfg, `${idp}-sb-inner`);
+  document.getElementById(`${idp}-bench`).innerHTML = spatialBenchChipsHtml(data);
   if (!data.finished) updateSpatialControlledControls(data);
 }
 
@@ -436,6 +733,7 @@ function updateSpatialControlledControls(data) {
     const el = document.getElementById(id);
     if (el && [...el.options].some(o => o.value === preserved[id])) el.value = preserved[id];
   });
+  spatialControlledRefreshBenchRatings();
 }
 
 function stopSpatialDemoPolling() {

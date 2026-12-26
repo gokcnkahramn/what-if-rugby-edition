@@ -78,7 +78,7 @@ a path nested under a Windows username with accented letters).
   player can legitimately turn out on more than one squad - this is a
   "what if" sandbox, not an exclusive fantasy draft.
 - **Club rugby** - every mode above also works with real club squads
-  across 51 clubs in 4 leagues: **Premiership** (Bath, Bristol Bears,
+  across 88 clubs in 7 leagues: **Premiership** (Bath, Bristol Bears,
   Exeter Chiefs, Gloucester, Harlequins, Leicester Tigers, Newcastle Red
   Bulls, Northampton Saints, Sale Sharks, Saracens), **Top 14** (ASM
   Clermont Auvergne, Aviron Bayonnais, Bordeaux Begles, Castres Olympique,
@@ -89,7 +89,26 @@ a path nested under a Windows username with accented letters).
   Scarlets, Sharks, Stormers, Ulster, Zebre Parma), **Super Rugby
   Pacific** (ACT Brumbies, Blues, Chiefs, Crusaders, Fijian Drua,
   Highlanders, Hurricanes, Moana Pasifika, NSW Waratahs, Queensland Reds,
-  Western Force). Club Season mode adds a real transfer system on top: a
+  Western Force), **Pro D2** (Biarritz Olympique, SU Agen, Stade
+  Aurillacois, AS Beziers Herault, US Carcassonne, Colomiers Rugby, US
+  Dax, FC Grenoble, Stade Montois, Provence Rugby, Soyaux Angouleme XV
+  Charente, USON Nevers, Valence Romans Drome Rugby, Oyonnax, Brive,
+  Vannes), **Currie Cup** (Cheetahs, Blue Bulls, Golden Lions, Griquas,
+  Kavaliers, Pumas, Sharks XV, Western Province - four of these (Blue
+  Bulls, Golden Lions, Sharks XV, Western Province) are modeled as
+  separate club entries from their URC first-team counterparts (Bulls,
+  Lions, Sharks, Stormers), the real-world split between a union's URC
+  squad and its own, separately-rostered Currie Cup development side, not
+  a duplicate), and **Japan Rugby League One** (Black Rams Tokyo,
+  Hanazono Kintetsu Liners, Kobelco Kobe Steelers, Kubota Spears, Mie
+  Honda Heat, Mitsubishi Sagamihara Dynaboars, Saitama Wild Knights,
+  Shizuoka Blue Revs, Tokyo Sungoliath, Toshiba Brave Lupus Tokyo, Toyota
+  Verblitz, Yokohama Canon Eagles, Urayasu D-Rocks). All 3 are selectable
+  in Tournament mode too. Unlike the original 4 leagues, each of these 3
+  currently has only one real season loaded (Pro D2 2025, Currie Cup
+  2025, Japan Rugby League One 2024 - picked for having the most complete
+  real stats coverage), not the deeper multi-season history the original
+  4 have; see "Where fixtures and data come from" below. Club Season mode adds a real transfer system on top: a
   summer window and a mid-season "medical joker" window, counteroffer
   negotiation with a hard salary cap per league, AI clubs trading among
   themselves (not just with you), a live cap/depth-chart panel while
@@ -224,6 +243,14 @@ flowchart LR
 Every Wikipedia-sourced fixture list is scoped to exactly the one
 competition/season it was built for, and is meant to be retired once
 rugbydata's own dataset catches up with real coverage for that season.
+
+Pro D2, Currie Cup, and Japan Rugby League One (added after the table
+above was last measured) source both fixtures and rosters straight from
+**rugbydata** - the same path Super Rugby Pacific already uses, since
+none of these three is covered by the `transientlunatic/Rugby-Data`
+GitHub repo. Each currently has one real season loaded (whichever season
+rugbydata covers most completely for that league), not yet the fuller
+multi-season history the original 4 leagues have.
 
 ## A quick taste of the API
 
@@ -396,6 +423,56 @@ Dream Team), both inside bounds. So: scorelines stay realistic in magnitude
 across every data type tried; the open issue above is about win/loss
 predictability, not score blowouts.
 
+**By data-source tier** (`scripts/calibrate_by_data_source.py`): player
+attributes come from three tiers of real-data richness (see
+`rugby_sim/data/sources/ATTRIBUTE_MAPPING.md`) - Rugby08 (pre-2018
+historical/Legends ratings), 2022+ real rugbydata box-scores (current
+national/club rosters), and Wikipedia-only archetype estimates (Hong Kong,
+Zimbabwe - no real box-score stats at all). Only the 2022+ tier has a real
+recorded fixture to check predictions against; the other two have no real
+match this project tracks between those specific sides, so only cross-seed
+**agreement** (not accuracy) is measurable there:
+
+```mermaid
+xychart-beta
+    title "Monte Carlo win-rate accuracy, 2022+ real fixtures only (3 fixtures, small sample)"
+    x-axis ["Old Engine (21 seeds)", "Spatial Engine (3 seeds)"]
+    y-axis "Accuracy %" 0 --> 100
+    bar [34.9, 55.6]
+```
+
+Small-sample caveat: only 3 real fixtures, not a replacement for the
+152/31-fixture headline numbers above - just the same metric isolated to
+this one tier. For the two tiers with no ground truth, cross-seed
+winner-agreement was: Legends v Dream Team (Rugby08) 71% old / 80% spatial;
+Hong Kong v Zimbabwe (Wikipedia-only) 48% old / 60% spatial - both engines
+disagree across seeds noticeably more here than on the 2022+ sample, which
+reads as thinner/noisier underlying data rather than either engine being
+specifically broken on it.
+
+**Winner-variance re-check, after the match-day form mechanic**: re-ran the
+exact 31-fixture x 3-seed Spatial Engine check above now that the per-player
+match-day form mechanic (+/-8 rating points, see "Recent rules-compliance
+pass" below) exists. Result: barely moved. 2 of 31 fixtures now show seed
+disagreement (both already-close real fixtures), the other 29 are still a
+unanimous 3/3, and accuracy is flat at 46.2% (was 48.4%, within noise for
+this sample size):
+
+```mermaid
+xychart-beta
+    title "Spatial Engine: fixtures with any seed disagreement, out of 31"
+    x-axis ["Before form mechanic", "After form mechanic"]
+    y-axis "Fixtures" 0 --> 31
+    bar [0, 2]
+```
+
+Honest conclusion: the form mechanic is real (it moves individual player
+ratings every match) but +/-8 points on a handful of players isn't enough to
+flip most fixtures' outcome distribution - the Spatial Engine's winner is
+still driven almost entirely by relative squad strength, with only slightly
+more wiggle room in genuinely close matchups. The open question above (too
+little match-to-match randomness in WHO wins) stands.
+
 ## Two match engines, and how they compare
 
 This project now ships two complete match engines and is moving toward
@@ -413,11 +490,42 @@ letting every mode pick either one:
 
 A global **Old Engine / Spatial Engine** switch sits top-right on the main
 menu, with an **Extras** shortcut next to it (the engine-specific sandboxes
-and your Trophy Cabinet). So far only **Friendly match** actually plays
-through the Spatial Engine when selected; every other mode (and all
-AI-vs-AI background simulation - tournament/season fixture auto-sim, Monte
-Carlo previews) still always uses the Old Engine regardless of the switch,
-pending further integration work.
+and your Trophy Cabinet). Every mode where you play your own match now
+genuinely respects the switch - **Friendly match, Draft mode, Draft Cup,
+Classic Matches, and Tournament/Season mode's own paused fixture** all run
+through the Spatial Engine when selected, with the Spatial Engine's pre-match
+and live screens now showing the same information the Old Engine's always
+has (named positions, fit/condition, tactics, bench, a live 1-10 rating, a
+form-arrow badge, and the momentum badge below). All AI-vs-AI background
+simulation - every OTHER fixture in a tournament/season, and Monte Carlo
+previews on the Old Engine - still always runs on the Old Engine regardless
+of the switch; this is a permanent, intentional choice (a full Spatial match
+costs ~50x an Old Engine one, far too slow to run in bulk), not a gap. The
+Spatial Engine does have its own, much smaller-scale Monte Carlo "what-if"
+(8 runs by default, 16 max, a real multi-minute wait clearly shown in the
+UI) rather than the Old Engine's ~100 runs in well under 30 seconds.
+
+Every pitch view, either engine, every mode, now also renders purely
+cosmetic stadium-style advertising boards along the top/bottom touchlines
+via one shared function (`pitchFrameSvg`) - no gameplay effect, just
+matching the broadcast look real match footage has. Each screen shows the
+*specific* real banner for its own actual competition (e.g. a Six Nations
+fixture shows the Six Nations board, a Top 14 one the Top 14 board, a
+specific year's Classic Match shows that edition's own Rugby World Cup
+board), not a generic rotation - resolved through the same competition key
+the scoreboard's own center logo already uses. Modes with no single real
+competition (Friendly, Draft, Draft Cup, the Hall of Fame exhibition's own
+fixed banner aside) fall back to a generic "International Test Match"
+board. The boards sit flush at the pitch's true outer edge, with a visible
+touchline line and a real grass gap (about one player marker's width)
+between the touchline and the board, so a player near the touchline (e.g.
+a lineout throw-in) never renders on top of the banner artwork.
+
+Fit, condition, the form-arrow badge, and the momentum badge are only ever
+shown for a side you actually control - an AI-controlled opponent shows
+only name/position/match-rating, since that's the real limit of what a
+manager could know about the other side. Match rating itself stays visible
+for both sides (public, observable performance, not squad intel).
 
 **Head-to-head benchmark** (6 seeds x 5 matchup types, measured directly, no
 UI layer): on score-margin consistency the two engines are close overall
@@ -444,6 +552,43 @@ gap is genuine) with a damped attribute backfill for Legends - see
 Legends-vs-2026-Dream-Team matchup from blowouts as wide as 0-64 down to a
 realistic worst case of 0-33, while the Legends side still (honestly) loses
 every sampled seed.
+
+## Match ratings and momentum (both engines)
+
+**Match rating** - the live/post-match 1-10 badge (`PlayerMatchStats.rating10`,
+also what the post-match "Top performers" table and the new Tournament/Season
+"Top performers (match rating)" view now show, replacing a raw unscaled
+internal score) is built entirely from a player's own real recorded
+contributions (tries, carries, tackles, turnovers, missed tackles - defensive
+stats were weighted up so a real defensive shift moves a rating about as much
+as an attacking one does), plus a small, capped nudge from how the player's
+own team is currently doing on the scoreboard - a side pulling away trends
+its players up even on a quiet personal game, one collapsing trends down.
+Read-only and display-only; it never feeds back into any match probability.
+The Spatial Engine now has its own equivalent, reusing the same `rating10`
+dataclass so both engines' numbers mean the same thing - with an honestly
+disclosed gap: penalty-kick events and ruck/scrum/lineout turnovers aren't
+individually credited yet (no kicker/turnover-winner name is tracked for
+those specific event types in the spatial event log today), so those
+categories don't move the Spatial Engine's rating the way they do the Old
+Engine's.
+
+**Momentum** - a new, separate mechanic from the pre-existing "form" roll
+(±2 tiers, rolled once at kickoff, representing day-to-day attribute
+variation). Momentum is a 5-tier (-2 to +2) in-match system: scoring/
+conceding, a missed or made kick, a turnover won, or a card nudges a
+player's or team's momentum, shown as a smiley-face badge next to the
+existing form arrow. It also starts with its OWN random roll at kickoff
+(same bell-curve shape as form, rolled independently - a player can carry
+personal momentum into the match unrelated to anything that happens in it),
+then decays back toward neutral on a fixed clock (every 10 match-minutes)
+regardless of events, specifically so it can't snowball - an earlier attempt
+at making fatigue itself swing ratings this way was abandoned after real
+testing showed it either got diluted to nothing or spiralled into unrealistic
+blowouts; momentum's bounded, clock-based decay was designed to avoid both.
+The Old Engine also has a "discipline spiral" trigger (repeated penalties
+conceded dent momentum further); the Spatial Engine doesn't have this one yet
+(a disclosed, not-yet-built gap, not an oversight).
 
 ## Recent rules-compliance pass (both engines)
 

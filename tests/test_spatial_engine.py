@@ -15,6 +15,7 @@ from rugby_sim.models.attributes import Attributes
 from rugby_sim.models.player import Player
 from rugby_sim.engine.spatial.simulation import SpatialSimulation
 from rugby_sim.engine.spatial.constants import SIM_DT
+from rugby_sim.engine.spatial import injuries
 from rugby_sim.models.position import FORWARDS
 
 
@@ -350,3 +351,76 @@ def test_manual_penalty_side_pauses_for_a_pending_decision_and_resolving_resumes
     sim.resolve_pending_decision(choice)
     assert sim.pending_penalty is None
     assert sim.paused is False
+
+
+def test_injury_removes_agent_and_records_realistic_details(monkeypatch):
+    """Forces every injury gate to near-certain (rather than relying on a
+    real-rate roll inside a short test match) to exercise the actual
+    mechanism deterministically: `PlayerAgent.injured` gets set, the removal
+    is picked up by `is_active_at`, and `SpatialMatchState.injuries` records
+    a detail dict shaped like the old engine's own `injury_details`."""
+    monkeypatch.setattr(injuries, "TACKLE_INJURY_CHANCE", 1.0)
+    monkeypatch.setattr(injuries, "RUCK_INJURY_CHANCE", 1.0)
+    monkeypatch.setattr(injuries, "SCRUM_INJURY_CHANCE", 1.0)
+    monkeypatch.setattr(injuries, "MAUL_DRIVE_INJURY_CHANCE", 1.0)
+
+    home = _build_team("Home", ENGLAND_SAMPLE)
+    away = _build_team("Away", ENGLAND_SAMPLE)
+    sim = SpatialSimulation(home, away, seed=4)
+    ticks = int(120 / SIM_DT)
+    for _ in range(ticks):
+        sim.step()
+
+    assert sim.state.injuries, "near-certain injury chances must produce at least one injury in 120s"
+    detail = sim.state.injuries[0]
+    for key in ("clock", "team", "player", "position", "type", "severity", "layoff_matches"):
+        assert key in detail
+    assert detail["team"] in ("home", "away")
+
+    injured_agents = [a for a in sim.state.agents if a.injured]
+    assert injured_agents, "at least one on-field agent must carry the injured flag"
+    for agent in injured_agents:
+        assert agent.is_active_at(sim.state.clock_seconds) is False
+
+
+def test_injury_triggers_a_bench_replacement_when_cover_exists(monkeypatch):
+    monkeypatch.setattr(injuries, "RUCK_INJURY_CHANCE", 1.0)
+    monkeypatch.setattr(injuries, "TACKLE_INJURY_CHANCE", 1.0)
+
+    home = _build_team("Home", ENGLAND_SAMPLE, bench=True)
+    away = _build_team("Away", ENGLAND_SAMPLE, bench=True)
+    sim = SpatialSimulation(home, away, seed=5)
+    ticks = int(180 / SIM_DT)
+    for _ in range(ticks):
+        sim.step()
+
+    assert sim.state.injuries, "near-certain injury chances must produce at least one injury in 180s"
+    injury_subs = [e for e in sim.state.substitutions if e.get("reason") == "injury"]
+    assert injury_subs, "a team with bench cover must route the injury through the substitution machinery"
+
+    # Roster size must stay exactly 15/side even after the walk-off/walk-on
+    # animation completes - see `test_roster_integrity_over_a_full_match`'s
+    # own rationale for why this invariant matters.
+    for side in ("home", "away"):
+        full_roster = sim.state.agents_for(side)
+        assert len(full_roster) == 15, f"{side} roster size drifted after an injury substitution: {len(full_roster)}"
+
+
+def test_injury_with_no_bench_cover_leaves_the_team_a_player_down(monkeypatch):
+    monkeypatch.setattr(injuries, "RUCK_INJURY_CHANCE", 1.0)
+    monkeypatch.setattr(injuries, "TACKLE_INJURY_CHANCE", 1.0)
+
+    home = _build_team("Home", ENGLAND_SAMPLE, bench=False)
+    away = _build_team("Away", ENGLAND_SAMPLE, bench=False)
+    sim = SpatialSimulation(home, away, seed=6)
+    ticks = int(180 / SIM_DT)
+    for _ in range(ticks):
+        sim.step()
+
+    assert sim.state.injuries, "near-certain injury chances must produce at least one injury in 180s"
+    assert not any(e.get("reason") == "injury" for e in sim.state.substitutions), (
+        "no bench cover exists for either side in this test - an injury must not fabricate a substitution"
+    )
+    injured_side = sim.state.injuries[0]["team"]
+    active_count = len(sim.state.active_agents_for(injured_side))
+    assert active_count < 15, f"a team with no bench cover must play at least one player down after an injury, got {active_count} active"

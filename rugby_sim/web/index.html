@@ -145,6 +145,7 @@
 
 <div class="screen hidden" id="screen-classic-matches">
   <h2>Classic Matches</h2>
+  <p class="muted" id="classic-matches-engine-status"></p>
   <div id="classic-match-list-controls">
     <p class="muted">Pick a real, famous (or surprising) match below. You draft freely from the
       exact real player pool each side actually had that day - never locked to the real historical
@@ -166,6 +167,7 @@
 
 <div class="screen hidden" id="screen-season">
   <h2>Season mode</h2>
+  <p class="muted" id="season-engine-status"></p>
   <div class="row"><button id="season-restart-btn" type="button">Restart season</button></div>
   <div id="season-setup-area">
     <p class="muted">Pick a union and a real calendar year - this union's actual real tournaments
@@ -217,6 +219,7 @@
 
 <div class="screen hidden" id="screen-draft-pool">
   <h2>Draft mode - build the shared pool</h2>
+  <p class="muted" id="draft-engine-status"></p>
   <p class="muted">Mix in any combination of sources below - every real player across all of them
     joins ONE shared pool (no duplicates even if the same person appears twice), then both sides
     pick from that exact combined pool.</p>
@@ -295,7 +298,8 @@
   <div id="draft-report"></div>
 
   <h3 class="muted" style="margin-top:28px; border-top:1px solid var(--border); padding-top:14px;">Monte Carlo "what-if" comparison</h3>
-  <p class="muted">Run the same two lineups many times to see a real percentage distribution - match outcome, score, Player of the Match, and every stat - instead of a single simulated result.</p>
+  <p class="muted">Run the same two lineups many times to see a real percentage distribution - match outcome, score, Player of the Match, and every stat - instead of a single simulated result.
+    On the Spatial Engine this uses a much smaller sample (up to 16 runs, ~90s-3min) since each run costs far more wall-clock time - wider margin of error than the Old Engine's default.</p>
   <div class="match-controls">
     <label class="muted">Number of simulations: <input type="number" id="draft-mc-runs" value="100" min="1" max="300" style="width:90px"></label>
     <button id="draft-mc-run" disabled>Run Monte Carlo</button>
@@ -306,6 +310,7 @@
 
 <div class="screen hidden" id="screen-draft-cup">
   <h2>Draft Cup</h2>
+  <p class="muted" id="draft-cup-engine-status"></p>
   <div id="draft-cup-area"></div>
 </div>
 
@@ -344,7 +349,8 @@
   <div id="report"></div>
 
   <h3 class="muted" style="margin-top:28px; border-top:1px solid var(--border); padding-top:14px;">Monte Carlo "what-if" comparison</h3>
-  <p class="muted">Run the same two lineups many times to see a real percentage distribution - match outcome, score, Player of the Match, and every stat - instead of a single simulated result.</p>
+  <p class="muted">Run the same two lineups many times to see a real percentage distribution - match outcome, score, Player of the Match, and every stat - instead of a single simulated result.
+    On the Spatial Engine this uses a much smaller sample (up to 16 runs, ~90s-3min) since each run costs far more wall-clock time - wider margin of error than the Old Engine's default.</p>
   <div class="match-controls">
     <label class="muted">Number of simulations: <input type="number" id="mc-runs" value="100" min="1" max="300" style="width:90px"></label>
     <button id="mc-run" disabled>Run Monte Carlo</button>
@@ -354,6 +360,7 @@
 </div>
 
 <div class="screen hidden" id="screen-tournament">
+  <p class="muted" id="tournament-engine-status"></p>
   <div id="tournament-section"></div>
 </div>
 

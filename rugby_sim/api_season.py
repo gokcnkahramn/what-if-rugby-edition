@@ -310,6 +310,29 @@ def _run_season_session(session: SeasonSession, squad_player_ids: Dict[str, List
 
     def pause_hook(home_name, away_name, home_team, away_team, match_seed, initial_condition=None, decide_winner=False,
                    home_advantage_for=None):
+        if session.engine == "spatial":
+            from .api_spatial_demo import _SPATIAL_DEMO_SESSIONS
+            from .engine.spatial.simulation import SpatialSimulation
+
+            sim = SpatialSimulation(home_team, away_team, seed=match_seed)
+            my_side = "home" if session.my_team == home_name else "away" if session.my_team == away_name else None
+            sim.manual_penalty_sides = {my_side} if my_side else set()
+            live_session_id = uuid.uuid4().hex
+            _SPATIAL_DEMO_SESSIONS[live_session_id] = sim
+            session.live_session_id = live_session_id
+            session.home_name, session.away_name = home_name, away_name
+            session.pending_home_advantage_for = home_advantage_for
+            session.pending_decide_winner = decide_winner
+            session.status = "paused"
+            instance = holder.get("instance")
+            if instance is not None:
+                session.progress = _season_progress_json(instance)
+            session.resume_event.clear()
+            session.state_changed.set()
+            if session_id is not None:
+                _save_season_checkpoint(session_id, session, squad_player_ids, seed, tactics, favored_player)
+            session.resume_event.wait()
+            return session.pending_result
         live_session_id = _start_live_match(
             home_team, away_team, match_seed, initial_condition, decide_winner=decide_winner,
             tactics=my_team_tactics, decision_teams=[session.my_team] if session.my_team else None,
@@ -603,6 +626,11 @@ def api_season_start():
         state_changed=threading.Event(), resume_event=threading.Event(),
         transfer_log=body.get("transfer_log", []) + ai_transfer_moves,
         roster_overrides=ai_roster_overrides,
+        # Phase 2 of the global engine switch - same meaning/scope as
+        # `api_tournament.TournamentSession.engine`: only `my_team`'s own
+        # paused fixture is affected, every auto-simmed fixture stays old
+        # engine regardless.
+        engine="spatial" if body.get("engine") == "spatial" else "old",
     )
     _SEASON_SESSIONS[session_id] = session
 
@@ -637,12 +665,25 @@ def api_season_resume(session_id: str):
     if session.status != "paused":
         return jsonify({"error": f"season session {session_id} is not paused (status: {session.status})"}), 400
 
-    live = _LIVE_MATCHES.get(session.live_session_id)
-    if live is None or not live.is_finished():
-        return jsonify({"error": "the live match for this pause point hasn't finished yet - "
-                                  "use /api/match/live/.../continue (and .../substitute) to finish it first"}), 400
+    if session.engine == "spatial":
+        from .api_spatial_demo import FULL_MATCH_SECONDS, _SPATIAL_DEMO_SESSIONS
+        from .engine.spatial.result_adapter import resolve_spatial_knockout_tie, spatial_result_to_match_result
 
-    session.pending_result = live.result
+        sim = _SPATIAL_DEMO_SESSIONS.get(session.live_session_id)
+        if sim is None or sim.state.clock_seconds < FULL_MATCH_SECONDS:
+            return jsonify({"error": "the live match for this pause point hasn't finished yet - "
+                                      "keep polling /api/spatial_demo/.../state until it reports finished"}), 400
+        result = spatial_result_to_match_result(sim, home_advantage_for=session.pending_home_advantage_for)
+        if session.pending_decide_winner:
+            resolve_spatial_knockout_tie(result)
+        session.pending_result = result
+        del _SPATIAL_DEMO_SESSIONS[session.live_session_id]
+    else:
+        live = _LIVE_MATCHES.get(session.live_session_id)
+        if live is None or not live.is_finished():
+            return jsonify({"error": "the live match for this pause point hasn't finished yet - "
+                                      "use /api/match/live/.../continue (and .../substitute) to finish it first"}), 400
+        session.pending_result = live.result
     session.state_changed.clear()
     session.resume_event.set()
     session.state_changed.wait()

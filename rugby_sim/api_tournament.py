@@ -12,6 +12,7 @@ it.
 from __future__ import annotations
 
 import threading
+import uuid
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
@@ -180,6 +181,11 @@ class TournamentSession:
     live_session_id: Optional[str] = None
     home_name: Optional[str] = None
     away_name: Optional[str] = None
+    # Only used by the spatial-engine branch of `pause_hook`/the resume
+    # endpoint - the old-engine `LiveMatch` already carries this on its own
+    # `result.home_advantage_for`, built at `/resume` time from this instead.
+    pending_home_advantage_for: Optional[str] = None
+    pending_decide_winner: bool = False
     pending_result: Optional[MatchResult] = None
     report: Optional[TournamentReport] = None
     error: Optional[str] = None
@@ -208,6 +214,15 @@ class TournamentSession:
     # entirely for a `kind == "real_club"` tournament rather than show a
     # club a national-team-formula number that isn't real.
     team_kind: str = "nation"
+    # Phase 2 of the global engine switch (index.html's header toggle,
+    # app_engine_choice.js): "old" | "spatial" - set once at
+    # `/api/tournament/start` from the request body's `engine` field, read
+    # by `pause_hook`/`_tournament_session_state_json`/the resume endpoint
+    # to know which session registry (`_LIVE_MATCHES` vs
+    # `api_spatial_demo._SPATIAL_DEMO_SESSIONS`) `live_session_id` lives in.
+    # Auto-simmed fixtures are completely unaffected either way - only the
+    # one fixture `my_team` actually plays goes through this.
+    engine: str = "old"
 
 
 _TOURNAMENT_SESSIONS: Dict[str, TournamentSession] = {}
@@ -281,11 +296,37 @@ def _run_tournament_session(session: TournamentSession, kind: str, body: dict,
 
     tactics = {my_team: body["tactics"]} if my_team and body.get("tactics") else None
     favored_players = {my_team: body["favored_player"]} if my_team and body.get("favored_player") else None
+    # Phase 2 of the global engine switch: set once, read by `pause_hook`
+    # below (and `_tournament_session_state_json`) - every OTHER fixture in
+    # this tournament is auto-simmed with `MatchEngine` regardless, same as
+    # before this round, only `my_team`'s own paused fixture is affected.
+    session.engine = "spatial" if body.get("engine") == "spatial" else "old"
 
     holder: dict = {}
 
     def pause_hook(home_name, away_name, home_team, away_team, seed, initial_condition=None, decide_winner=False,
                    home_advantage_for=None):
+        if session.engine == "spatial":
+            from .api_spatial_demo import _SPATIAL_DEMO_SESSIONS
+            from .engine.spatial.simulation import SpatialSimulation
+
+            sim = SpatialSimulation(home_team, away_team, seed=seed)
+            my_side = "home" if my_team == home_name else "away" if my_team == away_name else None
+            sim.manual_penalty_sides = {my_side} if my_side else set()
+            live_session_id = uuid.uuid4().hex
+            _SPATIAL_DEMO_SESSIONS[live_session_id] = sim
+            session.live_session_id = live_session_id
+            session.home_name, session.away_name = home_name, away_name
+            session.pending_home_advantage_for = home_advantage_for
+            session.pending_decide_winner = decide_winner
+            session.status = "paused"
+            instance = holder.get("instance")
+            if instance is not None:
+                session.progress = _tournament_progress_json(instance)
+            session.resume_event.clear()
+            session.state_changed.set()
+            session.resume_event.wait()
+            return session.pending_result
         live_session_id = _start_live_match(
             home_team, away_team, seed, initial_condition, decide_winner=decide_winner,
             tactics=tactics, decision_teams=[my_team] if my_team else None,
@@ -436,12 +477,25 @@ def api_tournament_resume(session_id: str):
     if session.status != "paused":
         return jsonify({"error": f"tournament session {session_id} is not paused (status: {session.status})"}), 400
 
-    live = _LIVE_MATCHES.get(session.live_session_id)
-    if live is None or not live.is_finished():
-        return jsonify({"error": "the live match for this pause point hasn't finished yet - "
-                                  "use /api/match/live/.../continue (and .../substitute) to finish it first"}), 400
+    if session.engine == "spatial":
+        from .api_spatial_demo import FULL_MATCH_SECONDS, _SPATIAL_DEMO_SESSIONS
+        from .engine.spatial.result_adapter import resolve_spatial_knockout_tie, spatial_result_to_match_result
 
-    session.pending_result = live.result
+        sim = _SPATIAL_DEMO_SESSIONS.get(session.live_session_id)
+        if sim is None or sim.state.clock_seconds < FULL_MATCH_SECONDS:
+            return jsonify({"error": "the live match for this pause point hasn't finished yet - "
+                                      "keep polling /api/spatial_demo/.../state until it reports finished"}), 400
+        result = spatial_result_to_match_result(sim, home_advantage_for=session.pending_home_advantage_for)
+        if session.pending_decide_winner:
+            resolve_spatial_knockout_tie(result)
+        session.pending_result = result
+        del _SPATIAL_DEMO_SESSIONS[session.live_session_id]
+    else:
+        live = _LIVE_MATCHES.get(session.live_session_id)
+        if live is None or not live.is_finished():
+            return jsonify({"error": "the live match for this pause point hasn't finished yet - "
+                                      "use /api/match/live/.../continue (and .../substitute) to finish it first"}), 400
+        session.pending_result = live.result
     session.state_changed.clear()
     session.resume_event.set()
     session.state_changed.wait()

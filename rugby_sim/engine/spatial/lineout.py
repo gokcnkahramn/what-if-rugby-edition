@@ -18,7 +18,7 @@ import math
 import random
 from typing import Optional
 
-from .player_agent import PlayerAgent
+from .player_agent import PlayerAgent, form_adjusted
 
 LINEOUT_THROWER_ADVANTAGE = 10.0
 LINEOUT_LOSS_LOGISTIC_SCALE = 14.0
@@ -41,10 +41,10 @@ def _best_jumper_power(agents: list[PlayerAgent], throwing: bool) -> float:
     if not agents:
         return 50.0
     if throwing:
-        thrower_skill = max(a.player.attributes.lineout_throwing for a in agents)
-        jumper_skill = max(a.player.attributes.lineout_jumping for a in agents)
+        thrower_skill = max(form_adjusted(a, a.player.attributes.lineout_throwing) for a in agents)
+        jumper_skill = max(form_adjusted(a, a.player.attributes.lineout_jumping) for a in agents)
         return thrower_skill * 0.4 + jumper_skill * 0.6
-    return max(a.player.attributes.lineout_jumping for a in agents)
+    return max(form_adjusted(a, a.player.attributes.lineout_jumping) for a in agents)
 
 
 def resolve_lineout_foul(

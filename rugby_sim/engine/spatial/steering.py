@@ -58,10 +58,17 @@ def separation(agent_x: float, agent_y: float, others: list, radius: float = 4.0
     tapering smoothly to zero at `radius`, same as before.
     """
     fx = fy = 0.0
+    radius_sq = radius * radius
     for ox, oy in others:
         dx, dy = agent_x - ox, agent_y - oy
-        dist = math.hypot(dx, dy)
-        if 0.0 < dist < radius:
+        dist_sq = dx * dx + dy * dy
+        # Cheap squared-distance reject before the expensive sqrt below -
+        # with a 4.0m/1.2m radius against ~30 agents spread over a full
+        # pitch, most pairs are out of range most of the time, so this
+        # skips the sqrt call for the common case without changing the
+        # result for any in-range pair (same math.hypot value as before).
+        if 0.0 < dist_sq < radius_sq:
+            dist = math.hypot(dx, dy)
             safe_dist = max(dist, 0.3)
             push = (1.0 / safe_dist - 1.0 / radius) * strength
             fx += (dx / dist) * push

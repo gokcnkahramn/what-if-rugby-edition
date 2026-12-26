@@ -239,6 +239,15 @@ select, input[type=text], input[type=number] {
   .pitch-svg { max-height: 50vh; }
 }
 .pitch-field { fill: #1d3a26; }
+/* Perimeter advertising boards (top/bottom touchlines only) - see
+   `pitchAdBoardsSvg`/`pitchAdBoardStripSvg` in app_live_match.js. Each
+   strip is a single real per-competition banner image (`PITCH_AD_BOARDS`),
+   tiled via an SVG `<pattern>` - no separate text/logo compositing here
+   (the banner artwork already has its own text baked in), so there's no
+   dedicated CSS class to style beyond the `<rect>` itself. Drawn before the
+   line markings so hash marks/try-lines/22m lines stay visible on top, and
+   before the player-dots `<g>` at every call site so dots always paint
+   over them. */
 
 /* One-off banner (new) shown when a human-controlled side's own red card/
    injury just hard-stopped play early - see `stopped_for_incident`. */
@@ -274,6 +283,13 @@ select, input[type=text], input[type=number] {
   border-radius: 8px; color: #10201a; font-size: 10px; font-weight: 700;
   display: flex; align-items: center; justify-content: center; padding: 0 3px;
 }
+/* Same Sofascore-style color tiering as `.live-pitch-marker-rating`, but
+   laid out inline for use inside a plain table cell (post-match "Top
+   performers" table) rather than pinned absolutely to a pitch marker. */
+.rating-cell-badge {
+  display: inline-block; min-width: 24px; padding: 1px 6px; border-radius: 8px;
+  color: #10201a; font-size: 12px; font-weight: 700; text-align: center;
+}
 /* FIFA-style per-match form arrow (new) - pinned to the OPPOSITE corner
    from the rating badge so the two never overlap. Green up = trending
    better than their own normal day, red down = trending worse (see
@@ -284,6 +300,12 @@ select, input[type=text], input[type=number] {
 .live-pitch-marker-form.form-up { color: #2ecc71; }
 .live-pitch-marker-form.form-down { color: #e0503a; }
 .live-bench-chip .live-pitch-marker-form { position: static; display: inline-block; margin-right: 3px; }
+/* Momentum smiley (new) - event-driven and decaying, unlike the static form
+   arrow above (see `MOMENTUM_*` in match_engine.py / `momentumSmileyHtml`).
+   Pinned to the bottom-left corner so it never overlaps the rating badge
+   (top-right) or the form arrow (top-left). */
+.live-pitch-marker-momentum { position: absolute; bottom: -8px; left: -6px; font-size: 11px; line-height: 1; }
+.live-bench-chip .live-pitch-marker-momentum { position: static; display: inline-block; margin-right: 3px; }
 /* Drag feedback (new): the marker directly under the dragged item gets a
    highlighted outline; the whole OTHER team's pitch is dimmed for the
    duration of the drag, since a swap/substitute only ever happens within
@@ -336,6 +358,11 @@ select, input[type=text], input[type=number] {
 .pitch-halfway { stroke: rgba(232, 241, 236, 0.55); }
 .pitch-tryline { stroke: var(--accent); stroke-width: 0.6; }
 .pitch-deadball { stroke: rgba(232, 241, 236, 0.5); stroke-dasharray: 1 1.2; }
+/* The real touchline - drawn inset from the SVG's true edge by
+   `PITCH_PLAY_MARGIN` (app_live_match.js) so there's a visible boundary
+   between play and the perimeter ad-board strip, with real grass gap
+   between this line and the board itself. */
+.pitch-touchline { stroke: rgba(232, 241, 236, 0.6); stroke-width: 0.5; }
 .pitch-fivemetre, .pitch-tenmetre { stroke-dasharray: 1.4 1.4; }
 /* Short perpendicular ticks at 5m/15m from each touchline, at every real
    line's x position - the real law "hash marks" used for scrum/lineout/
@@ -352,6 +379,38 @@ select, input[type=text], input[type=number] {
 .pitch-dot text {
   font-size: 1.7px; text-anchor: middle; fill: #0a0f0d; font-weight: 700;
   pointer-events: none;
+}
+/* Spatial Engine pitch-parity extras (see `playerDotMarkup`'s `p.name`/
+   `p.formLevel`) - these sit OUTSIDE the dot circle (name below, form arrow
+   above), so they need their own color/size rather than the in-circle
+   position-abbreviation rule above; `fill` is set here (not just inline on
+   the element) because a CSS declaration always wins over an SVG
+   presentation attribute, and the rule above would otherwise force every
+   text node in a `.pitch-dot` to its dark `#0a0f0d`. */
+.pitch-dot text.pitch-dot-name {
+  font-size: 1.35px; font-weight: 600; fill: #e8f1ec;
+  paint-order: stroke; stroke: #0a0f0d; stroke-width: 0.45px;
+}
+/* `fill` set per up/down class, not inline, so it actually beats the
+   `.pitch-dot text { fill: #0a0f0d }` rule above - an SVG presentation
+   attribute (what this used to be, `fill="..."` directly on the element)
+   loses to ANY matching CSS rule regardless of selector specificity, so the
+   old approach silently rendered every arrow dark/black (the user's
+   reported "oklar siyah olunca birbirine giriyor" bug) instead of the
+   intended green/red - same colors as `.live-pitch-marker-form`'s own
+   `.form-up`/`.form-down` classes, for visual consistency with the Old
+   Engine's own marker. */
+.pitch-dot text.pitch-dot-form { font-size: 2.0px; font-weight: 700; }
+.pitch-dot text.pitch-dot-form.form-up { fill: #2ecc71; }
+.pitch-dot text.pitch-dot-form.form-down { fill: #e0503a; }
+.pitch-dot text.pitch-dot-rating { font-size: 1.3px; font-weight: 700; fill: #fff; }
+.pitch-dot text.pitch-dot-momentum { font-size: 2.0px; }
+/* Pre-match-only "fit X.X - cond NN" line (see `playerDotMarkup`'s
+   `p.fit`) - same muted/outlined treatment as `.pitch-dot-name` so it reads
+   clearly against the pitch regardless of which jersey color sits behind it. */
+.pitch-dot text.pitch-dot-stat {
+  font-size: 1.15px; fill: #b9ccc2;
+  paint-order: stroke; stroke: #0a0f0d; stroke-width: 0.3px;
 }
 .team-of-tournament-marker text {
   font-size: 2.3px; text-anchor: middle; fill: var(--text);

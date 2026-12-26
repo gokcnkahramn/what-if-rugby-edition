@@ -13,6 +13,7 @@ the simulator never needs the network to run once a union has been pulled.
 from __future__ import annotations
 
 import os
+import time
 import urllib.request
 import uuid
 from functools import lru_cache
@@ -63,7 +64,33 @@ def _write_atomic(path: Path, data: bytes) -> None:
     new one, never a partial one."""
     tmp_path = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     tmp_path.write_bytes(data)
-    os.replace(tmp_path, path)
+    _replace_with_retry(tmp_path, path)
+
+
+def _replace_with_retry(tmp_path: Path, path: Path, attempts: int = 10) -> None:
+    """`os.replace` onto an existing file is atomic on POSIX even while a
+    reader has it open - but on Windows, replacing a file raises
+    `PermissionError` (WinError 5, "Erişim engellendi") for as long as ANY
+    process holds an open handle on the destination. Tournament mode's
+    concurrent auto-draft (many clubs fetching player/team parquets on
+    separate threads at once, see `_write_atomic`'s own docstring) means
+    another thread's `pd.read_parquet(cache_file)` a few lines below can
+    momentarily hold that handle right when this thread tries to replace
+    the same path - confirmed live (Premiership auto-draft, Bristol Bears'
+    player cache). The lock is only ever held for the instant of that read,
+    so a short retry loop clears it without the caller ever seeing the
+    error; if the destination appears mid-loop (another thread's own
+    replace already landed the same bytes), drop this thread's now-redundant
+    tmp file instead of still racing to replace it."""
+    for attempt in range(attempts):
+        try:
+            os.replace(tmp_path, path)
+            return
+        except PermissionError:
+            if attempt == attempts - 1:
+                tmp_path.unlink(missing_ok=True)
+                raise
+            time.sleep(0.05 * (attempt + 1))
 
 
 def _fetch_parquet(relative_url: str, use_cache: bool = True) -> Optional[pd.DataFrame]:
@@ -175,7 +202,7 @@ def fetch_season_fixture_index(season: str) -> Optional[pd.DataFrame]:
     # in the same season can race to build this combined cache at once.
     tmp_path = combined_cache.with_name(f"{combined_cache.name}.{uuid.uuid4().hex}.tmp")
     combined.to_parquet(tmp_path, engine="pyarrow")
-    os.replace(tmp_path, combined_cache)
+    _replace_with_retry(tmp_path, combined_cache)
     return combined
 
 

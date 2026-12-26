@@ -19,6 +19,7 @@ let NAME_TO_CODE = {};  // real nation name (incl. historical aliases) -> code
 let TEAM_COLORS = {};   // code -> real primary jersey hex color (data/sources/team_colors.py)
 let COMPETITION_LOGOS = {}; // competition code -> "/logos/comp_<code>.png" (data/sources/competition_logos.py)
 let TROPHY_IMAGES = {}; // trophy catalog id -> "/logos/trophy_<id>.png" (data/sources/trophy_images.py) - a REAL trophy photo, not a crest
+let PITCH_AD_BOARDS = {}; // competition code (same space as COMPETITION_LOGOS) or "<code>_alt" -> "/logos/.../adboard_<id>.png" (see api_pitch_ad_boards)
 
 // Maps a tournament-type card / real-fixture key to the competition-logo
 // code it should show (see `competition_logos.COMPETITION_LOGO_PAGES`) -

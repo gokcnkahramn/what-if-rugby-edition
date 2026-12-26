@@ -44,7 +44,10 @@ from .team_logos import CLUB_TROPHY_DIR, NATIONAL_TROPHY_DIR, _ensure_png, _fetc
 # Same national/club split `competition_logos.py` uses for its own
 # tournament logos, applied here to trophy photos - see `web/logos`'s own
 # national/club directory split.
-CLUB_TROPHY_CODES = {"premiership", "top14", "urc", "super_rugby", "champions_cup", "challenge_cup"}
+CLUB_TROPHY_CODES = {
+    "premiership", "top14", "urc", "super_rugby", "champions_cup", "challenge_cup",
+    "pro_d2", "currie_cup", "japan_league_one",
+}
 
 
 def _trophy_dir_for(trophy_id: str) -> str:
@@ -79,6 +82,15 @@ TROPHY_IMAGE_FILES: Dict[str, Optional[str]] = {
     # `season.py`'s nations_championship/autumn_nations_series fallback
     # relationship), so it's the same real trophy, not a placeholder.
     "autumn_nations_series": None,
+    # Hand-sourced by the user (official photos), no Commons equivalent
+    # confirmed - Pro D2 has no single uniquely-named trophy (the champion
+    # is simply the playoff final winner, per research), Currie Cup is the
+    # physical cup itself.
+    "pro_d2": None,
+    "currie_cup": None,
+    # Hand-sourced by the user - Japan Rugby League One's real trophy is
+    # a physical cup awarded to the playoff final winner.
+    "japan_league_one": None,
 }
 
 

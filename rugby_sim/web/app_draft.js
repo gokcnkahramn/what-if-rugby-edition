@@ -39,7 +39,7 @@ function draftDepthChartHtml(chart) {
 }
 
 async function enterDraftMode() {
-  navTo("screen-draft-pool", "Draft mode", () => showScreen("screen-draft-pool"));
+  navTo("screen-draft-pool", "Draft mode", () => { showScreen("screen-draft-pool"); renderActiveEngineNote(); });
   randomizeBackground();
   renderDraftPoolScreen();
 }
@@ -441,10 +441,20 @@ async function finishDraftIntoBuild(state) {
       // gets a "Substitute..." control, never the AI's auto-drafted one
       // (same convention as the interactive tournament's own matches) -
       // unless "watch only" is checked, in which case neither side does.
-      await startLiveMatch(
-        draftHumanBuilder.teamId, draftAiTeamId, seed, "draft-live-match-area", watchOnly ? "none" : "home", "draft-report", undefined,
-        watchOnly ? [] : [draftHumanBuilder.name],
-      );
+      // Phase 2 of the global engine switch: Draft mode's own played match
+      // now honors the header toggle too, same branch Friendly match
+      // (app_navigation.js) pioneered in Phase 1.
+      if (getSelectedEngine() === "spatial") {
+        await startSpatialModeMatch(
+          draftHumanBuilder.teamId, draftAiTeamId, seed, watchOnly ? [] : ["home"],
+          "draft-live-match-area", "spatial-controlled-draft", renderDraftSpatialFinishedReport,
+        );
+      } else {
+        await startLiveMatch(
+          draftHumanBuilder.teamId, draftAiTeamId, seed, "draft-live-match-area", watchOnly ? "none" : "home", "draft-report", undefined,
+          watchOnly ? [] : [draftHumanBuilder.name],
+        );
+      }
       setStatus(status, "");
     } catch (e) {
       showError(status, "Error: " + e.message);
@@ -453,13 +463,16 @@ async function finishDraftIntoBuild(state) {
 
   document.getElementById("draft-mc-run").onclick = async () => {
     const status = document.getElementById("draft-mc-status");
-    const n = parseInt(document.getElementById("draft-mc-runs").value, 10) || 100;
-    setStatus(status, `simulating ${n} matches...`);
+    const engine = getSelectedEngine();
+    const n = clampMonteCarloRuns(parseInt(document.getElementById("draft-mc-runs").value, 10) || 100, engine);
+    setStatus(status, engine === "spatial"
+      ? `simulating ${n} matches on the Spatial Engine - this takes noticeably longer (~90s-3min)...`
+      : `simulating ${n} matches...`);
     document.getElementById("draft-mc-report").innerHTML = "";
     try {
       const data = await api("/api/match/monte_carlo", {
         method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({home_team_id: draftHumanBuilder.teamId, away_team_id: draftAiTeamId, n}),
+        body: JSON.stringify({home_team_id: draftHumanBuilder.teamId, away_team_id: draftAiTeamId, n, engine}),
       });
       const mcBox = document.getElementById("draft-mc-report");
       mcBox.innerHTML = monteCarloReportHtml(data, draftHumanBuilder.name, draftAiTeamName);
@@ -469,6 +482,16 @@ async function finishDraftIntoBuild(state) {
       showError(status, "Error: " + e.message);
     }
   };
+}
+
+function renderDraftSpatialFinishedReport(data) {
+  const s = data.state;
+  document.getElementById("draft-live-match-area").innerHTML = "";
+  document.getElementById("draft-report").innerHTML = `
+    <h3>Full time</h3>
+    <p>${s.home_name} <strong>${s.score_home} - ${s.score_away}</strong> ${s.away_name}</p>
+    <p class="muted">Spatial-engine matches don't have a full box-score report yet - only the final score
+      is shown here. Switch to "Old Engine" above for the full stats report.</p>`;
 }
 
 function updateDraftRunButton() {

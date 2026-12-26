@@ -27,7 +27,7 @@ let seasonDraftPoolHandle = null; // {addPlayerToPool} - lets a late-accepted ne
 let seasonAiSquadMode = "real"; // "real" | "random" - how AI clubs' squads are built, draft mode only
 
 async function enterSeasonMode() {
-  navTo("screen-season", "Season mode", () => showScreen("screen-season"));
+  navTo("screen-season", "Season mode", () => { showScreen("screen-season"); renderActiveEngineNote(); });
   randomizeBackground();
   if (seasonInitialized) return;
   seasonInitialized = true;
@@ -140,7 +140,10 @@ async function enterSeasonMode() {
           // AI-AI transfer market still runs on top server-side.
           const state = await api("/api/season/start", {
             method: "POST", headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({team_kind: "club", club_code: clubCode, year, my_team: seasonNation, squad_mode: "original"}),
+            body: JSON.stringify({
+              team_kind: "club", club_code: clubCode, year, my_team: seasonNation, squad_mode: "original",
+              engine: getSelectedEngine(),
+            }),
           });
           seasonSessionId = state.session_id;
           renderSeasonBlocksList(state, clubCode, seasonNation);
@@ -530,6 +533,7 @@ function renderSeasonDraftArea(planData, nationCode, year) {
         nation_code: nationCode, year, my_team: seasonNation,
         squad_player_ids: {[seasonNation]: squadIds},
       };
+      body.engine = getSelectedEngine();
       const state = await api("/api/season/start", {
         method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify(body),
@@ -675,6 +679,15 @@ function handleSeasonSessionState(state) {
         + playerTournamentStatsTable(state.team_of_season, true);
       awardsHtml += collapsibleHtml("season-team-of-season", "Team of the Season", totHtml, true);
     }
+    if (state.top_performers_rating && state.top_performers_rating.length) {
+      // Same real per-match 1-10 rating average as Tournament mode's own
+      // "Top performers (match rating)" tab, here across the whole chained
+      // season - see `playerRatingStatsTable`'s own comment.
+      const ratingHtml = `<p class="muted">Real per-match 1-10 rating average across the whole season -
+        only counts matches that actually produced a rating (Old Engine matches today).</p>
+        ${playerRatingStatsTable(state.top_performers_rating)}`;
+      awardsHtml += collapsibleHtml("season-top-performers-rating", "Top performers (match rating)", ratingHtml, false);
+    }
     if (awardsHtml) {
       const awardsBox = document.createElement("div");
       awardsBox.innerHTML = awardsHtml;
@@ -741,6 +754,33 @@ function handleSeasonSessionState(state) {
   const competitionKey = !currentBlock ? undefined
     : currentBlock.kind === "historical_world_cup" ? "world_cup"
     : currentBlock.key;
+  // Phase 2 of the global engine switch: same branch as Tournament mode's
+  // `handleTournamentSessionState` - `pause_hook` (api_season.py) already
+  // started this fixture on whichever engine the header toggle chose.
+  if (state.live_match && state.live_match.engine === "spatial") {
+    const continueSeason = (data) => {
+      liveArea.innerHTML = `
+        <h3>Full time</h3>
+        <p>${data.state.home_name} <strong>${data.state.score_home} - ${data.state.score_away}</strong> ${data.state.away_name}</p>
+        <p class="muted">Spatial-engine matches don't have a full box-score report yet - only the final
+          score counts toward the season.</p>
+        <div class="row"><button id="season-continue-btn">Continue season</button></div>`;
+      document.getElementById("season-continue-btn").onclick = async () => {
+        setStatus(status, "continuing season...");
+        try {
+          const next = await api(`/api/season/${state.session_id}/resume`, {method: "POST"});
+          handleSeasonSessionState(next);
+        } catch (e) {
+          showError(status, "Error: " + e.message);
+        }
+      };
+    };
+    resumeSpatialControlledSession(state.live_match, {
+      mountId: "season-live-area", idPrefix: "spatial-controlled-season", onFinished: continueSeason,
+      competitionKey,
+    });
+    return;
+  }
   renderLiveMatchState(state.live_match, (finishedState) => {
     // Same fix as Tournament mode's "Continue tournament" button - insert
     // at the top of the finished report, not after its (potentially long)

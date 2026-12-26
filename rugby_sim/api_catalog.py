@@ -193,6 +193,41 @@ def api_trophy_images():
     return jsonify({"images": available})
 
 
+@bp.get("/api/pitch_ad_boards")
+def api_pitch_ad_boards():
+    """Which real per-competition stadium ad-board banner strips are cached
+    and ready to serve at `/logos/<national|club>/adboards/adboard_<id>.png`.
+    These are hand-cropped from 2 reference sheets the user supplied (33
+    banners total: 19 international + 9 club leagues + 5 "(Alternate)" club
+    variants) - no fetch/generation pipeline, just a static directory scan,
+    same "missing id just means no board for it" convention as every other
+    logo endpoint here. `id` reuses the SAME competition codes
+    `competition_logos.py`'s `COMPETITION_LOGO_PAGES`/`HAND_SOURCED_LOGO_CODES`
+    already use (so the frontend can resolve a match's `competitionKey` the
+    exact same way `competitionCenterLogoSrc` does), plus `<id>_alt` for the
+    5 alternate club variants which have no other use in this project."""
+    import os
+
+    from .data.sources.competition_logos import CLUB_COMPETITION_CODES
+    from .data.sources.team_logos import LOGO_DIR
+
+    national_dir = os.path.join(LOGO_DIR, "national", "adboards")
+    club_dir = os.path.join(LOGO_DIR, "club", "adboards")
+    available = {}
+    for tournament_dir, url_prefix in ((national_dir, "national/adboards"), (club_dir, "club/adboards")):
+        if not os.path.isdir(tournament_dir):
+            continue
+        for filename in os.listdir(tournament_dir):
+            if not (filename.startswith("adboard_") and filename.endswith(".png")):
+                continue
+            path = os.path.join(tournament_dir, filename)
+            if os.path.getsize(path) <= 0:
+                continue
+            board_id = filename[len("adboard_"):-len(".png")]
+            available[board_id] = f"/logos/{url_prefix}/{filename}"
+    return jsonify({"boards": available, "club_codes": sorted(CLUB_COMPETITION_CODES)})
+
+
 @bp.get("/api/backgrounds")
 def api_backgrounds():
     """Which blurred-background stadium photos are cached and ready to

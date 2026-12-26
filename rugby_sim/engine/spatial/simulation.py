@@ -25,11 +25,16 @@ import math
 import random
 from typing import Optional
 
-from rugby_sim.engine.match_engine import PENALTY_CHOICES
+from rugby_sim.engine.match_engine import (
+    MOMENTUM_LEVELS,
+    PENALTY_CHOICES,
+    PLAYER_FORM_LEVELS,
+    PLAYER_FORM_WEIGHTS,
+)
 from rugby_sim.models.position import FORWARDS, Position
 from rugby_sim.models.team import Team
 
-from . import cards, kicking, lineout, maul, passing, ruck, scoring, scrum, spatial_awareness, tackling, utility_ai
+from . import cards, injuries, kicking, lineout, maul, passing, ruck, scoring, scrum, spatial_awareness, tackling, utility_ai
 from .ball import Ball, BallFlightState
 from .constants import (
     AWAY_TRY_LINE_X,
@@ -43,7 +48,7 @@ from .constants import (
 )
 from .formations import starting_positions
 from .match_state import PhaseOfPlay, SpatialMatchState
-from .player_agent import PlayerAgent
+from .player_agent import PlayerAgent, bump_agent_momentum
 from .player_states import PlayerState
 from .referee import Referee
 from .steering import arrive, heading_from_velocity, separation
@@ -263,6 +268,41 @@ class SpatialSimulation:
         self.home = home
         self.away = away
         self.rng = random.Random(seed)
+
+        # Added in the recent rules-compliance follow-up, parity with
+        # `match_engine.py`'s own per-match "form" mechanic: ONE roll per
+        # player (starters AND bench, both sides), before anything else reads
+        # `self.rng` - a player's day-to-day form is decided the instant the
+        # match starts, same as the old engine, and is never re-rolled.
+        # Keyed by `id(player)` (mirrors `match_engine.py`'s `_player_form`)
+        # since bench players aren't wrapped in a `PlayerAgent` until they
+        # actually come on.
+        self._player_form: dict[int, int] = {}
+        # Rolled momentum (user request: mirrors form's own rationale - a
+        # player may carry personal momentum/mood into kickoff independent
+        # of anything in THIS match, same bell-curve shape as form but a
+        # separate RNG draw so the two can land on opposite signs for the
+        # same player). In-match events/decay (see `player_agent.py`'s
+        # `bump_agent_momentum`/`agent_momentum_level`) continue to modify
+        # this starting value exactly as already built - only the pre-kickoff
+        # initialization changes here.
+        self._player_momentum: dict[int, int] = {}
+        for team in (home, away):
+            for slot in team.lineup.starters.values():
+                self._player_form[id(slot.player)] = self.rng.choices(
+                    PLAYER_FORM_LEVELS, weights=PLAYER_FORM_WEIGHTS, k=1
+                )[0]
+                self._player_momentum[id(slot.player)] = self.rng.choices(
+                    MOMENTUM_LEVELS, weights=PLAYER_FORM_WEIGHTS, k=1
+                )[0]
+            for bench_player in team.lineup.bench:
+                self._player_form[id(bench_player)] = self.rng.choices(
+                    PLAYER_FORM_LEVELS, weights=PLAYER_FORM_WEIGHTS, k=1
+                )[0]
+                self._player_momentum[id(bench_player)] = self.rng.choices(
+                    MOMENTUM_LEVELS, weights=PLAYER_FORM_WEIGHTS, k=1
+                )[0]
+
         self._home_stance = build_stance(home_tactics)
         self._away_stance = build_stance(away_tactics)
         self.state = self._build_initial_state()
@@ -316,7 +356,12 @@ class SpatialSimulation:
                         "SpatialSimulation requires a fully validated Lineup."
                     )
                 x, y = layout[position]
-                agents.append(PlayerAgent.from_player(slot.player, position, side, x, y))
+                form_level = self._player_form.get(id(slot.player), 0)
+                momentum_level = self._player_momentum.get(id(slot.player), 0)
+                agents.append(PlayerAgent.from_player(
+                    slot.player, position, side, x, y,
+                    form_level=form_level, momentum_level=momentum_level,
+                ))
 
         ball = Ball(x=HALFWAY_X, y=35.0)
 
@@ -659,6 +704,21 @@ class SpatialSimulation:
                     }
                 )
                 tackler.tackle_cooldown_ticks = TACKLE_COOLDOWN_TICKS_AFTER_ATTEMPT
+                # Open-field contact is where most real injuries happen -
+                # roll independently for both players actually in the
+                # collision (regardless of outcome: foul play is still
+                # contact), before branching on the tackle's own outcome.
+                for participant in (tackler, carrier):
+                    if participant.is_active_at(self.state.clock_seconds) and injuries.maybe_roll_injury(
+                        self.rng, injuries.TACKLE_INJURY_CHANCE
+                    ):
+                        self._apply_injury(participant)
+                # `_apply_injury` may have just put either agent mid
+                # walk-off-animation (`sub_animation_until`/`target` set to
+                # the exit point) - the outcome branches below must not
+                # clobber that by resetting `.state`/`.target` on an injured
+                # participant, so every direct mutation of `carrier`/
+                # `tackler` from here on is guarded by `.is_active_at(...)`.
                 if outcome == "foul_play":
                     # Dangerous/high tackle: penalty to the carrier's team
                     # (reusing the same penalty-kick machinery as the offside
@@ -675,6 +735,7 @@ class SpatialSimulation:
                         self.state.cards.append(card_event)
                         self.events.append({"type": "card", "t": self.state.clock_seconds, **card_event})
                         self.state.referee.log(self.state, "card", **card_event)
+                        self.state.bump_team_momentum(tackler.team_side, -1)
                     self.state.referee.log(
                         self.state, "penalty_dangerous_tackle", team=carrier.team_side, tackler=tackler.player.name
                     )
@@ -683,10 +744,12 @@ class SpatialSimulation:
                 if outcome == "tackled":
                     self.state.phase_of_play = PhaseOfPlay.RUCK
                     self.state.ruck_started_at = self.state.clock_seconds
-                    carrier.state = PlayerState.HOLDING_POSITION
-                    carrier.target = carrier.pos()
-                    tackler.state = PlayerState.HOLDING_POSITION
-                    tackler.target = tackler.pos()
+                    if carrier.is_active_at(self.state.clock_seconds):
+                        carrier.state = PlayerState.HOLDING_POSITION
+                        carrier.target = carrier.pos()
+                    if tackler.is_active_at(self.state.clock_seconds):
+                        tackler.state = PlayerState.HOLDING_POSITION
+                        tackler.target = tackler.pos()
                     self._assign_ruck_joiners(carrier, tackler)
                     self._enforce_ruck_offside_line(carrier)
                 elif outcome == "maul_formed":
@@ -696,7 +759,8 @@ class SpatialSimulation:
                     # the cooldown above stops this same defender from
                     # instantly re-resolving another attempt next tick while
                     # still in contact range.
-                    tackler.state = PlayerState.DRIFTING
+                    if tackler.is_active_at(self.state.clock_seconds):
+                        tackler.state = PlayerState.DRIFTING
 
         return self.state
 
@@ -748,15 +812,14 @@ class SpatialSimulation:
         # making capture instant/guaranteed the way full exclusion did -
         # same-team spacing (crowded support lines, ruck queues) is
         # unaffected.
-        others_same_team = []
-        others_opponent = []
-        for other in self.state.agents:
-            if other is agent:
-                continue
-            if other.team_side == agent.team_side:
-                others_same_team.append((other.x, other.y))
-            else:
-                others_opponent.append((other.x, other.y))
+        # List comprehensions over manual append (CPython has dedicated
+        # bytecode for the former) - same two lists, same live positions,
+        # purely a speed change (this loop + `separation()`'s pairwise
+        # distance checks are this engine's single largest per-tick cost,
+        # confirmed via cProfile: ~86% of a full match's wall-clock time).
+        agent_side = agent.team_side
+        others_same_team = [(o.x, o.y) for o in self.state.agents if o is not agent and o.team_side == agent_side]
+        others_opponent = [(o.x, o.y) for o in self.state.agents if o.team_side != agent_side]
         sep_x, sep_y = separation(agent.x, agent.y, others_same_team)
         opp_x, opp_y = separation(agent.x, agent.y, others_opponent, radius=1.2, strength=4.0)
         sep_x, sep_y = sep_x + opp_x, sep_y + opp_y
@@ -937,6 +1000,12 @@ class SpatialSimulation:
             }
         )
 
+        # Momentum trigger (see MOMENTUM_* in `match_engine.py`): a named
+        # breakdown turnover win is per-player, not team-wide - mirrors the
+        # Old Engine's jackal-flanker trigger.
+        if result["outcome"] == "turnover" and result.get("jackal") is not None:
+            bump_agent_momentum(result["jackal"], +1, self.state.clock_seconds)
+
         # Phase 6.95: the periodic (non-foul-specific) card roll - mirrors
         # match_engine.py's once-per-drive roll against the defending team;
         # a ruck resolution is this engine's closest recurring analogue to a
@@ -952,8 +1021,13 @@ class SpatialSimulation:
                 self.state.cards.append(card_event)
                 self.events.append({"type": "card", "t": self.state.clock_seconds, **card_event})
                 self.state.referee.log(self.state, "card", **card_event)
+                self.state.bump_team_momentum(defending_side, -1)
 
         self._maybe_tactical_sub()
+        # Same recurring-contact-event cadence as the card roll just above -
+        # see `injuries.py`'s own module docstring for why ruck resolution is
+        # this engine's chosen "drive boundary" analogue.
+        self._maybe_injure_from_pool(attacking_agents + defending_agents, injuries.RUCK_INJURY_CHANCE)
 
         if result["infringement"]:
             self.state.referee.log(
@@ -1181,6 +1255,9 @@ class SpatialSimulation:
 
         result = scrum.resolve_scrum_contest(put_in_forwards, other_forwards, self.rng)
         winning_side = put_in_side if result["outcome"] == "won_put_in" else other_side
+        # Same recurring-contact-event injury roll as `_resolve_ruck` - front
+        # row-heavy scrum engagement carries its own, separately-tuned risk.
+        self._maybe_injure_from_pool(put_in_forwards + other_forwards, injuries.SCRUM_INJURY_CHANCE)
 
         self.events.append(
             {
@@ -1372,6 +1449,10 @@ class SpatialSimulation:
         defending_forwards = [a for a in self.state.active_agents_for(defending_side) if a.position in FORWARDS]
 
         result = maul.resolve_maul_drive_tick(attacking_forwards, defending_forwards, self.rng)
+        # Same recurring-contact-event injury roll as `_resolve_ruck`/
+        # `_resolve_scrum` - gated at `MAUL_DRIVE_INTERVAL_S`, not per tick
+        # (see the `_step` dispatch that calls this method).
+        self._maybe_injure_from_pool(attacking_forwards + defending_forwards, injuries.MAUL_DRIVE_INJURY_CHANCE)
         self.state.maul_drive_ticks_done += 1
         self.state.maul_last_drive_at = self.state.clock_seconds
 
@@ -1710,6 +1791,12 @@ class SpatialSimulation:
 
         self.state.referee.log(self.state, "try", team=scoring_side, scorer=carrier.player.name)
 
+        # Momentum trigger (see MOMENTUM_* in `match_engine.py`): scoring
+        # side swings up, conceding side swings down.
+        conceding_side = "away" if scoring_side == "home" else "home"
+        self.state.bump_team_momentum(scoring_side, +1)
+        self.state.bump_team_momentum(conceding_side, -1)
+
         end_at = self.state.clock_seconds + CELEBRATION_DURATION_S
         self._start_celebration(scoring_side, carrier, end_at)
 
@@ -1826,6 +1913,9 @@ class SpatialSimulation:
                 "score_away": self.state.score_away,
             }
         )
+        # Momentum trigger (see MOMENTUM_* in `match_engine.py`): per-kicker,
+        # not team-wide - mirrors the Old Engine's own conversion trigger.
+        bump_agent_momentum(kicker, +1 if success else -1, self.state.clock_seconds)
 
     def _maybe_tactical_sub(self) -> None:
         """Phase 7: AI-side tactical/fatigue substitution, rolled once per
@@ -1865,7 +1955,9 @@ class SpatialSimulation:
             self._subs_used[team_side] += 1
             self._start_substitution_animation(team_side, tired, replacement_player)
 
-    def _start_substitution_animation(self, team_side: str, outgoing: PlayerAgent, replacement_player) -> None:
+    def _start_substitution_animation(
+        self, team_side: str, outgoing: PlayerAgent, replacement_player, reason: str = "fatigue",
+    ) -> None:
         """Phase 7.5 / 7.19: begin the walk-off - the outgoing agent is
         re-targeted toward the nearest corner flag (physically steered there
         by the existing `_move_agent`/`arrive()` machinery, over however long
@@ -1912,6 +2004,7 @@ class SpatialSimulation:
                 "start_at": self.state.clock_seconds,
                 "end_at": walk_off_end_at,
                 "out_stamina": round(outgoing.stamina, 1),
+                "reason": reason,
             }
         )
 
@@ -1948,6 +2041,9 @@ class SpatialSimulation:
                 vacated_point = record["vacated_point"]
                 incoming = PlayerAgent.from_player(
                     record["replacement_player"], outgoing.position, record["team"], exit_point[0], exit_point[1],
+                    form_level=self._player_form.get(id(record["replacement_player"]), 0),
+                    momentum_level=self._player_momentum.get(id(record["replacement_player"]), 0),
+                    clock_seconds=self.state.clock_seconds,
                 )
                 incoming.target = vacated_point
                 walk_on_distance = math.dist(exit_point, vacated_point)
@@ -1976,12 +2072,69 @@ class SpatialSimulation:
                 "out": outgoing.player.name,
                 "in": incoming.player.name,
                 "position": record["position"],
-                "reason": "fatigue",
+                "reason": record["reason"],
                 "out_stamina": record["out_stamina"],
             }
             self.events.append(event)
             self.state.substitutions.append(event)
         self.state.substitution_animations = still_in_progress
+
+    def _maybe_injure_from_pool(self, candidates, chance: float) -> None:
+        """Rolls a single injury against a fatigue-weighted pick from
+        `candidates` (reuses `injuries.pick_fatigue_weighted_victim`, same
+        weighting `match_engine.py`'s `_apply_injury` uses). A no-op if the
+        roll misses or the pool is empty - called once per contact-resolution
+        event (ruck/scrum/maul-drive-tick), this engine's own recurring
+        analogues to the old engine's once-per-drive roll."""
+        active = [a for a in candidates if a.is_active_at(self.state.clock_seconds)]
+        if not active or not injuries.maybe_roll_injury(self.rng, chance):
+            return
+        victim = injuries.pick_fatigue_weighted_victim(self.rng, active)
+        if victim is not None:
+            self._apply_injury(victim)
+
+    def _apply_injury(self, agent: PlayerAgent) -> None:
+        """Marks `agent` permanently out for the rest of the match (same
+        exclusion effect as a red card, but recorded/reported separately -
+        see `PlayerAgent.injured`) and, if the team has bench cover left at
+        that position, routes a replacement through the EXACT SAME
+        walk-off/walk-on substitution machinery `_maybe_tactical_sub`/
+        `manual_substitute` already use, rather than inventing a second
+        substitution path. No cover left -> the team plays a player down for
+        the rest of the match, same real-law consequence as a red card with
+        no replacement."""
+        team_side = agent.team_side
+        severity, injury_type, layoff_matches = injuries.roll_injury_details(self.rng)
+        agent.injured = True
+
+        detail = {
+            "clock": self.state.clock_seconds,
+            "team": team_side,
+            "player": agent.player.name,
+            "position": agent.position.value,
+            "type": injury_type,
+            "severity": severity,
+            "layoff_matches": layoff_matches,
+        }
+        self.state.injuries.append(detail)
+        self.events.append({"type": "injury", "t": self.state.clock_seconds, **detail})
+        self.state.referee.log(self.state, "injury", **detail)
+
+        bench = self._bench[team_side]
+        if bench and self._subs_used[team_side] < MAX_SUBS_PER_TEAM:
+            replacement_player = max(bench, key=lambda p: p.rating_at(agent.position))
+            bench.remove(replacement_player)
+            self._subs_used[team_side] += 1
+            self._start_substitution_animation(team_side, agent, replacement_player, reason="injury")
+        else:
+            # No cover left - park the agent off the pitch immediately
+            # (same visual treatment `cards.py` gives a red card with no
+            # replacement), since there's no incoming player to animate a
+            # walk-on for.
+            agent.state = PlayerState.HOLDING_POSITION
+            agent.x = -10.0
+            agent.y = cards.SIN_BIN_Y
+            agent.target = agent.pos()
 
     def manual_substitute(self, team_side: str, position: Position, bench_player) -> bool:
         """Phase 7.9c: the "pause, make a substitution" manager control -
@@ -2203,6 +2356,13 @@ class SpatialSimulation:
                     "score_away": self.state.score_away,
                 }
             )
+
+            # Momentum trigger (see MOMENTUM_* in `match_engine.py`):
+            # per-kicker, not team-wide - mirrors the Old Engine's own
+            # penalty-goal trigger. `kicker` can be `None` on an empty
+            # active-agents list; nothing to bump in that case.
+            if kicker is not None:
+                bump_agent_momentum(kicker, +1 if success else -1, self.state.clock_seconds)
 
             if success:
                 self._restart_after_score(other_side)

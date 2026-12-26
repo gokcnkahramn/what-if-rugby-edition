@@ -212,14 +212,38 @@ def api_classic_matches_complete(match_id: str):
         return jsonify({"error": f"unknown classic match {match_id}"}), 404
 
     body = request.get_json(force=True)
-    session_id = body.get("session_id")
-    engine = _LIVE_MATCHES.get(session_id)
-    if engine is None:
-        return jsonify({"error": f"unknown live match session {session_id}"}), 404
-    if not engine.is_finished():
-        return jsonify({"error": "this live match hasn't finished yet"}), 400
+    # Phase 2 of the global engine switch: a spatial-engine replay sends
+    # `spatial_session_id` instead of `session_id` (see
+    # `api_spatial_demo._SPATIAL_DEMO_SESSIONS` - a separate registry from
+    # the old engine's own `_LIVE_MATCHES`) - converted through the same
+    # `MatchResult` adapter Tournament/Season mode use, so every objective
+    # below runs unchanged against either engine's result. Objectives that
+    # read a stat the spatial engine doesn't track yet (e.g. per-player
+    # `PlayerMatchStats`, several `TeamMatchStats` fields) simply can't be
+    # satisfied - `result.player_stats` stays empty and `result.stats[team]`
+    # only has the fields the adapter actually populates (tries/cards/
+    # injuries) - same honest "didn't happen" failure as any other unmet
+    # objective, not a crash.
+    spatial_session_id = body.get("spatial_session_id")
+    if spatial_session_id is not None:
+        from .api_spatial_demo import FULL_MATCH_SECONDS, _SPATIAL_DEMO_SESSIONS
+        from .engine.spatial.result_adapter import spatial_result_to_match_result
 
-    result = engine.result
+        sim = _SPATIAL_DEMO_SESSIONS.get(spatial_session_id)
+        if sim is None:
+            return jsonify({"error": f"unknown spatial match session {spatial_session_id}"}), 404
+        if sim.state.clock_seconds < FULL_MATCH_SECONDS:
+            return jsonify({"error": "this live match hasn't finished yet"}), 400
+        result = spatial_result_to_match_result(sim)
+    else:
+        session_id = body.get("session_id")
+        engine = _LIVE_MATCHES.get(session_id)
+        if engine is None:
+            return jsonify({"error": f"unknown live match session {session_id}"}), 404
+        if not engine.is_finished():
+            return jsonify({"error": "this live match hasn't finished yet"}), 400
+        result = engine.result
+
     progress = _load_classic_progress()
     mode = progress["mode"]
     star_cap = 3 if mode == "3" else 5

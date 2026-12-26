@@ -549,6 +549,23 @@ PLAYER_FORM_WEIGHTS = (5, 20, 50, 20, 5)  # sums to 100 - a plain bell curve, no
 # they are).
 PLAYER_FORM_RATING_DELTA = 4
 
+# Momentum (Phase 4 of the momentum/rating plan): unlike form (rolled once
+# at kickoff), momentum is event-driven and temporary - a team/player doing
+# well right now trends up, doing badly trends down, and it drains back to
+# neutral on its own if nothing keeps happening. Same 5-tier shape as form
+# for UI/naming consistency, but a SMALLER per-tier delta (half of form's)
+# since this is meant to be a live nudge on top of form, not a replacement
+# for it - both are additive, independently bounded, never multiplicative.
+MOMENTUM_LEVELS = (-2, -1, 0, 1, 2)
+MOMENTUM_RATING_DELTA = 2
+# Unconditional clock-based decay (not event-conditional) is the whole
+# anti-snowball mechanism here: every this-many match-minutes, momentum
+# drains 1 tier toward 0 REGARDLESS of whether anything happened - so even
+# a team on an uninterrupted scoring streak can only ever sit at the +-2
+# ceiling, and a quiet team always drifts back to neutral. See
+# `_decay_momentum`.
+MOMENTUM_DECAY_WINDOW_MINUTES = 10
+
 # Thresholds for `team_tactical_identity` below - same [-1, 1] scale
 # `MatchEngine._kick_tendency` already uses live, mid-match (see that
 # method's own docstring); these just name three bands of it for display.
@@ -731,6 +748,15 @@ class PlayerMatchStats:
     tackles_missed: int = 0
     defenders_beaten: int = 0
     turnovers_won: int = 0
+    # Live snapshot of this player's OWN team's scoreline differential
+    # (own score - opponent score) at the moment of the last score event,
+    # kept in step by `MatchEngine._sync_score_diff_to_player_stats` (called
+    # from the single `_event` score-mutation chokepoint) and seeded at
+    # entry-creation time by `_credit` - not computed from `self`, since a
+    # plain per-player dataclass has no engine/live-score reference of its
+    # own. Feeds `rating10`'s team-match-state term; never read by any
+    # contest-resolution/probability code (output-only, display purposes).
+    team_score_diff: int = 0
 
     @property
     def performance_score(self) -> float:
@@ -747,11 +773,16 @@ class PlayerMatchStats:
         slots routine shots shouldn't alone outweigh a real game-breaking
         act or a heavy tackling/carrying shift (this was previously
         inflating whichever player held the kicking job, almost always the
-        fly-half, regardless of their actual game impact that day)."""
+        fly-half, regardless of their actual game impact that day).
+        Defensive weights (`tackles_made`/`turnovers_won`) were raised
+        (1.0->1.5, 2.0->2.5) so a genuine defensive shift can move a rating
+        about as much as an attacking one - previously defense was a weak
+        signal next to carrying/scoring, which is why ratings barely moved
+        for forwards/defensive specialists."""
         return (
             self.tries * 10 + self.conversions * 1 + self.penalty_goals * 2 + self.drop_goals * 3
             + self.carries * 0.5 + self.metres_gained * 0.2 + self.defenders_beaten * 1.0
-            + self.tackles_made * 1.0 - self.tackles_missed * 0.5 + self.turnovers_won * 2.0
+            + self.tackles_made * 1.5 - self.tackles_missed * 0.5 + self.turnovers_won * 2.5
         )
 
     @property
@@ -761,18 +792,24 @@ class PlayerMatchStats:
     @property
     def rating10(self) -> float:
         """A FIFA/Sofascore-style live match rating (1-10, one decimal once
-        rounded for display) built ENTIRELY from `performance_score` above -
-        i.e. entirely from what this player has actually done (or failed to
-        do) in THIS match so far. Deliberately never touches the player's
-        underlying ability/`rating_at(position)` - a bench-quality player
-        having a great match-day shift rates exactly as high as a star
-        having the same shift, and a star having a quiet/error-strewn game
-        rates exactly as low as anyone else would. 6.0 is the neutral
-        baseline (an anonymous, uneventful game so far - nothing good or
-        bad has happened for this player yet), moved up or down purely by
-        real recorded contributions (tries, carries, tackles, turnovers,
-        missed tackles, ...)."""
-        return max(0.0, min(10.0, 6.0 + self.performance_score * 0.12))
+        rounded for display) built from `performance_score` above (this
+        player's own real recorded contributions - tries, carries, tackles,
+        turnovers, missed tackles, ...) PLUS a small team-match-state term
+        from `team_score_diff` (how far ahead/behind this player's own team
+        currently is). Deliberately never touches the player's underlying
+        ability/`rating_at(position)` - a bench-quality player having a
+        great match-day shift rates exactly as high as a star having the
+        same shift. 6.0 is the neutral baseline (an anonymous, level,
+        uneventful game so far), moved up or down by real contributions and
+        nudged further by the team's own run of play - a player on a side
+        pulling away trends up even on a quiet personal box score, and one
+        on a side collapsing trends down, same as a real match-rating site
+        docking/crediting a whole team's defenders when the scoreline swings
+        hard. Capped at +/-1.5 (a 20+ point swing already saturates it) so
+        this nudge can matter but never dominates personal performance -
+        comparable in size to about one try's worth of `performance_score`."""
+        scoreline_component = max(-1.0, min(1.0, self.team_score_diff / 20.0)) * 1.5
+        return max(0.0, min(10.0, 6.0 + self.performance_score * 0.12 + scoreline_component))
 
     @property
     def pom_score(self) -> float:
@@ -1033,6 +1070,19 @@ class MatchEngine:
         # already has a real form value, no separate assignment needed at
         # every injury/tactical-sub call site) the moment `start()` runs.
         self._player_form: Dict[int, int] = {}
+        # Momentum (see MOMENTUM_* above) - team-wide state keyed by team
+        # name, player-specific state keyed by id(player) (same keying
+        # convention as `_stamina`/`_player_form`). `_*_decay_at` tracks the
+        # next match-minute each entity's momentum is due to drain 1 tier
+        # toward 0, lazily applied (via `_decay_momentum`) whenever that
+        # entity's momentum is next read or changed - equivalent to running
+        # on a real clock since `self._minute` only ever moves forward.
+        self._team_momentum: Dict[str, int] = {home.name: 0, away.name: 0}
+        self._team_momentum_decay_at: Dict[str, int] = {
+            home.name: MOMENTUM_DECAY_WINDOW_MINUTES, away.name: MOMENTUM_DECAY_WINDOW_MINUTES,
+        }
+        self._player_momentum: Dict[int, int] = {}
+        self._player_momentum_decay_at: Dict[int, int] = {}
 
     # ------------------------------------------------------------------
     # Public API
@@ -1088,6 +1138,16 @@ class MatchEngine:
         exposed publicly so the UI can show it directly (a FIFA-style "how
         is this player trending today" up/down arrow), not re-derive it."""
         return self._form_level(player)
+
+    def momentum_level_for(self, player: Player, team: Team) -> int:
+        """This player's own live momentum PLUS their team's shared
+        momentum (see MOMENTUM_* above), combined and bounded the same -2..2
+        way form is - exposed for the UI's smiley badge, same pattern as
+        `form_level_for`. Unlike form, this is live/event-driven and decays
+        over time, so it keeps changing throughout the match."""
+        return self._clamp(
+            self._player_momentum_level(player) + self._team_momentum_level(team), -2, 2
+        )
 
     def _stamina_factor(self, player: Player) -> float:
         condition = self.condition_for(player)
@@ -1227,9 +1287,13 @@ class MatchEngine:
             for slot in team.lineup.starters.values():
                 self._stamina[id(slot.player)] = self._initial_condition.get(id(slot.player), 100.0)
                 self._player_form[id(slot.player)] = self._roll_form_level()
+                self._player_momentum[id(slot.player)] = self._roll_momentum_level()
+                self._player_momentum_decay_at[id(slot.player)] = MOMENTUM_DECAY_WINDOW_MINUTES
             for p in team.lineup.bench:
                 self._stamina[id(p)] = self._initial_condition.get(id(p), 100.0)
                 self._player_form[id(p)] = self._roll_form_level()
+                self._player_momentum[id(p)] = self._roll_momentum_level()
+                self._player_momentum_decay_at[id(p)] = MOMENTUM_DECAY_WINDOW_MINUTES
 
         for team in (self.home, self.away):
             self._match_kicker[team.name] = self._pick_match_kicker(team)
@@ -1441,6 +1505,27 @@ class MatchEngine:
         self.start()
         return self.finish()
 
+    def _current_score_diff_for(self, team: Team) -> int:
+        """This team's own score minus its opponent's, right now - 0 before
+        kickoff/`self.result` exists. Read-only helper for `rating10`'s
+        team-match-state term, never consulted by any probability code."""
+        if self.result is None:
+            return 0
+        return (
+            self.result.score_home - self.result.score_away if team is self.home
+            else self.result.score_away - self.result.score_home
+        )
+
+    def _sync_score_diff_to_player_stats(self) -> None:
+        """Keeps every already-tracked player's `team_score_diff` in step
+        with the live scoreline - called once per score event from `_event`
+        (the single score-mutation chokepoint), not per rating lookup."""
+        if self.result is None or not self._player_stats:
+            return
+        diff = self.result.score_home - self.result.score_away
+        for (team_name, _pid), ps in self._player_stats.items():
+            ps.team_score_diff = diff if team_name == self.home.name else -diff
+
     def _credit(self, team: Team, player, **increments) -> None:
         # Keyed by (team, player identity), not just player identity: the
         # exact same Player object can legitimately appear in both lineups
@@ -1450,6 +1535,7 @@ class MatchEngine:
         ps = self._player_stats.get(key)
         if ps is None:
             ps = PlayerMatchStats(player=player, team=team.name)
+            ps.team_score_diff = self._current_score_diff_for(team)
             self._player_stats[key] = ps
         for field_name, amount in increments.items():
             setattr(ps, field_name, getattr(ps, field_name) + amount)
@@ -1595,6 +1681,12 @@ class MatchEngine:
             for slot in slots
         ]
         base = sum(values) / len(values) if values else 50.0
+        # Team-wide momentum (see MOMENTUM_* above): added AFTER averaging,
+        # as a flat shift applied equally to the whole group - this is what
+        # keeps it from being diluted the way a single player's divergence
+        # would be (adding the same constant to every value then averaging
+        # is mathematically identical to averaging then adding it once).
+        base += self._team_momentum_level(team) * MOMENTUM_RATING_DELTA
 
         # Position-specific card/injury impact (match-engine-depth Phase
         # 14): a flat team-wide `_active_card_penalty` already applies
@@ -2520,6 +2612,7 @@ class MatchEngine:
             if jackal_flanker is not None:
                 self._apply_phase_involvement_stamina(jackal_flanker)
                 self._credit(defending, jackal_flanker, turnovers_won=1)
+                self._bump_player_momentum(jackal_flanker, +1)
                 jackal_text = f"{jackal_flanker.name} jackals over the ball"
             else:
                 jackal_text = f"{defending.name} jackal over the ball"
@@ -2997,6 +3090,9 @@ class MatchEngine:
 
         duration = MATCH_MINUTES if is_red else 10
         self._carded[team.name].append(minute + duration)
+        # Momentum trigger (see MOMENTUM_* above): a card is a team-wide
+        # setback regardless of card color.
+        self._bump_team_momentum(team, -1)
 
         if is_red:
             result.stats[team.name].red_cards += 1
@@ -3023,6 +3119,15 @@ class MatchEngine:
     def _roll_form_level(self) -> int:
         return self.rng.choices(PLAYER_FORM_LEVELS, weights=PLAYER_FORM_WEIGHTS, k=1)[0]
 
+    def _roll_momentum_level(self) -> int:
+        """A player's rolled starting-momentum level (see `MOMENTUM_LEVELS`
+        above) - same 5-tier bell-curve shape as `_roll_form_level`, but a
+        separate RNG draw: a player may carry some personal momentum/mood
+        into kickoff independent of anything in this specific match (same
+        rationale as day-to-day form), and the two should be able to land
+        on opposite signs for the same player, not move together."""
+        return self.rng.choices(MOMENTUM_LEVELS, weights=PLAYER_FORM_WEIGHTS, k=1)[0]
+
     def _form_level(self, player: Player) -> int:
         return self._player_form.get(id(player), 0)
 
@@ -3033,7 +3138,57 @@ class MatchEngine:
         used for WHO gets picked for a role (best kicker, best jumper,
         etc. are all still picked on their real, unmodified rating) - only
         for how well that already-chosen individual performs today."""
-        return self._clamp(raw_value + self._form_level(player) * PLAYER_FORM_RATING_DELTA, 1, 100)
+        return self._clamp(
+            raw_value
+            + self._form_level(player) * PLAYER_FORM_RATING_DELTA
+            + self._player_momentum_level(player) * MOMENTUM_RATING_DELTA,
+            1, 100,
+        )
+
+    def _decay_momentum(self, current: int, decay_at: int, minute: int) -> Tuple[int, int]:
+        """Shared decay math for both team and player momentum (see
+        MOMENTUM_* above): drains `current` 1 tier toward 0 every
+        `MOMENTUM_DECAY_WINDOW_MINUTES`, UNCONDITIONALLY - this runs
+        regardless of whether any trigger event has fired, which is what
+        makes momentum provably non-snowballing (unlike the reverted
+        fatigue-skill experiment, whose penalty only ever compounded and
+        never drained on its own)."""
+        while minute >= decay_at and current != 0:
+            current += 1 if current < 0 else -1
+            decay_at += MOMENTUM_DECAY_WINDOW_MINUTES
+        if minute >= decay_at:
+            decay_at = minute + MOMENTUM_DECAY_WINDOW_MINUTES
+        return current, decay_at
+
+    def _team_momentum_level(self, team: Team) -> int:
+        current, decay_at = self._decay_momentum(
+            self._team_momentum[team.name], self._team_momentum_decay_at[team.name], self._minute,
+        )
+        self._team_momentum[team.name] = current
+        self._team_momentum_decay_at[team.name] = decay_at
+        return current
+
+    def _bump_team_momentum(self, team: Team, delta: int) -> None:
+        """A single trigger event moves momentum by exactly one tier,
+        clamped at +-2 - it can never stack multiple shifts from one event
+        or push past the ceiling/floor (see MOMENTUM_LEVELS above)."""
+        current = self._team_momentum_level(team)  # applies any pending decay first
+        self._team_momentum[team.name] = int(self._clamp(current + delta, -2, 2))
+
+    def _player_momentum_level(self, player: Player) -> int:
+        key = id(player)
+        current, decay_at = self._decay_momentum(
+            self._player_momentum.get(key, 0),
+            self._player_momentum_decay_at.get(key, MOMENTUM_DECAY_WINDOW_MINUTES),
+            self._minute,
+        )
+        self._player_momentum[key] = current
+        self._player_momentum_decay_at[key] = decay_at
+        return current
+
+    def _bump_player_momentum(self, player: Player, delta: int) -> None:
+        current = self._player_momentum_level(player)
+        self._player_momentum[id(player)] = int(self._clamp(current + delta, -2, 2))
 
     def _pick_match_kicker(self, team: Team) -> Player:
         """Picks this match's designated goal-kicker for `team` - weighted
@@ -3165,6 +3320,10 @@ class MatchEngine:
         stats.tries += 1
         scorer = forced_scorer if forced_scorer is not None else self._pick_try_scorer(team)
         self._credit(team, scorer, tries=1)
+        # Momentum trigger (see MOMENTUM_* above): scoring team swings up,
+        # conceding team swings down - a single tier each, team-wide.
+        self._bump_team_momentum(team, +1)
+        self._bump_team_momentum(self.away if team is self.home else self.home, -1)
         if snipe:
             text = f"TRY! {scorer.name} ({team.name}) sniffs out a gap and snipes over from close range - a sharp individual read, not a team move."
         elif individual_flavor is not None:
@@ -3184,13 +3343,22 @@ class MatchEngine:
             stats.conversions += 1
             self._credit(team, kicker, conversions=1)
             result.events.append(self._event(minute, team, f"{kicker.name} slots the conversion.", result, add_score=(team, 2)))
+            self._bump_player_momentum(kicker, +1)
         else:
             result.events.append(self._event(minute, team, f"{kicker.name}'s conversion drifts wide.", result))
+            self._bump_player_momentum(kicker, -1)
 
     def _score_penalty_chance(self, attacking: Team, defending: Team, minute: int, result: MatchResult, via: str = "foul"):
         conceded_by = defending
         stats_conceded = result.stats[conceded_by.name]
         stats_conceded.penalties_conceded += 1
+        # Momentum trigger (see MOMENTUM_* above): a discipline-spiral dip
+        # every 3rd penalty conceded this match - an honest approximation
+        # of "3+ consecutive" using the running total already tracked here
+        # (this project doesn't track a true consecutive-without-break
+        # streak), capped the same as every other momentum trigger.
+        if stats_conceded.penalties_conceded % 3 == 0:
+            self._bump_team_momentum(conceded_by, -1)
         # Referee system (match-engine-depth Phase 13): named, distinct
         # infringement reasons - not every general-play penalty is the
         # same vague "at the breakdown" foul.
@@ -3305,8 +3473,10 @@ class MatchEngine:
             stats_atk.penalty_goals += 1
             self._credit(attacking, kicker, penalty_goals=1)
             result.events.append(self._event(minute, attacking, f"{kicker.name} kicks the penalty.", result, add_score=(attacking, 3)))
+            self._bump_player_momentum(kicker, +1)
         else:
             result.events.append(self._event(minute, attacking, f"{kicker.name}'s penalty attempt is off target.", result))
+            self._bump_player_momentum(kicker, -1)
 
     def resolve_pending_decision(self, choice: str) -> None:
         """Applies a decision-team manager's choice for the currently
@@ -3333,6 +3503,7 @@ class MatchEngine:
                 result.score_home += pts
             else:
                 result.score_away += pts
+            self._sync_score_diff_to_player_stats()
         return CommentaryEvent(
             minute=minute, team=team.name, text=text,
             score_home=result.score_home, score_away=result.score_away,

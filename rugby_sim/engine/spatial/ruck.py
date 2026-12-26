@@ -20,7 +20,7 @@ import math
 import random
 from typing import Optional
 
-from .player_agent import PlayerAgent
+from .player_agent import PlayerAgent, form_adjusted
 
 RUCK_TURNOVER_LOGISTIC_SCALE = 12.0
 # Real rucks are won by the attacking team the large majority of the time
@@ -66,13 +66,13 @@ def resolve_ruck_defender_foul(jackal: Optional[PlayerAgent], rng: random.Random
 def _support_power(agent: PlayerAgent) -> float:
     """How well this attacker protects/clears out the ball at the ruck."""
     a = agent.player.attributes
-    return a.strength * 0.4 + a.fitness * 0.3 + a.positioning * 0.3
+    return form_adjusted(agent, a.strength * 0.4 + a.fitness * 0.3 + a.positioning * 0.3)
 
 
 def _jackal_power(agent: PlayerAgent) -> float:
     """How well this defender contests/steals the ball at the ruck."""
     a = agent.player.attributes
-    return a.strength * 0.35 + a.tackling * 0.35 + a.game_intelligence * 0.3
+    return form_adjusted(agent, a.strength * 0.35 + a.tackling * 0.35 + a.game_intelligence * 0.3)
 
 
 def _nearest(agent: PlayerAgent, candidates: list[PlayerAgent]) -> Optional[PlayerAgent]:

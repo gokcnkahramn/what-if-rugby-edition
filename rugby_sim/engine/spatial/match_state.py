@@ -7,6 +7,7 @@ from enum import Enum
 from typing import Dict, List, Optional
 
 from .ball import Ball
+from .player_agent import agent_momentum_level, decay_momentum_level
 from .player_agent import PlayerAgent
 from .referee import Referee
 
@@ -160,6 +161,12 @@ class SpatialMatchState:
     # red (Law 19.2) - mirrors `MatchEngine._yellow_history`.
     yellow_history: Dict[str, set] = field(default_factory=lambda: {"home": set(), "away": set()})
 
+    # Team-wide momentum (see MOMENTUM_* in `match_engine.py`) - mirrors the
+    # Old Engine's `MatchEngine._team_momentum`/`_team_momentum_decay_at`,
+    # just keyed "home"/"away" instead of by team name.
+    team_momentum: Dict[str, int] = field(default_factory=lambda: {"home": 0, "away": 0})
+    team_momentum_decay_at: Dict[str, float] = field(default_factory=lambda: {"home": 0.0, "away": 0.0})
+
     agents: List[PlayerAgent] = field(default_factory=list)
     ball: Ball = field(default_factory=Ball)
     # Phase 6.96: present from kickoff (assigned a real name in
@@ -181,3 +188,26 @@ class SpatialMatchState:
         joiners, defensive line, receiver pools, overlap counting, kickers,
         chasers, the per-tick decision loop) means this, not the raw 15."""
         return [a for a in self.agents_for(team_side) if a.is_active_at(self.clock_seconds)]
+
+    def team_momentum_level(self, team_side: str) -> int:
+        """Applies any pending decay to `team_side`'s momentum (in place)
+        and returns its current value - mirrors
+        `MatchEngine._team_momentum_level`."""
+        current, decay_at = decay_momentum_level(
+            self.team_momentum[team_side], self.team_momentum_decay_at[team_side], self.clock_seconds,
+        )
+        self.team_momentum[team_side] = current
+        self.team_momentum_decay_at[team_side] = decay_at
+        return current
+
+    def bump_team_momentum(self, team_side: str, delta: int) -> None:
+        current = self.team_momentum_level(team_side)  # applies pending decay first
+        self.team_momentum[team_side] = max(-2, min(2, current + delta))
+
+    def momentum_level_for(self, agent: PlayerAgent) -> int:
+        """`agent`'s own live momentum PLUS their team's shared momentum,
+        combined and bounded -2..2 - mirrors `MatchEngine.momentum_level_for`,
+        exposed for the UI's smiley badge alongside `form_level`."""
+        own = agent_momentum_level(agent, self.clock_seconds)
+        team = self.team_momentum_level(agent.team_side)
+        return max(-2, min(2, own + team))

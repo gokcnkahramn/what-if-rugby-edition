@@ -18,7 +18,7 @@ import random
 from typing import List, Optional
 
 from .match_state import SpatialMatchState
-from .player_agent import PlayerAgent
+from .player_agent import PlayerAgent, form_adjusted
 
 KICK_OWN_TERRITORY_THRESHOLD_M = 45.0  # kicker must be within this of their own try line
 KICK_PRESSURE_RANGE_M = 8.0  # a defender this close counts as pressuring the kicker
@@ -161,8 +161,8 @@ def resolve_kick_recovery(
     nearest_chaser = min(kicking_side_chasers, key=lambda a: math.hypot(a.x - landing_point[0], a.y - landing_point[1])) if kicking_side_chasers else None
     nearest_receiver = min(receiving_side_agents, key=lambda a: math.hypot(a.x - landing_point[0], a.y - landing_point[1])) if receiving_side_agents else None
 
-    chaser_power = nearest_chaser.player.attributes.aerial if nearest_chaser is not None else 0.0
-    receiver_power = nearest_receiver.player.attributes.aerial if nearest_receiver is not None else 50.0
+    chaser_power = form_adjusted(nearest_chaser, nearest_chaser.player.attributes.aerial) if nearest_chaser is not None else 0.0
+    receiver_power = form_adjusted(nearest_receiver, nearest_receiver.player.attributes.aerial) if nearest_receiver is not None else 50.0
 
     chaser_advantage = KICK_CHASER_ADVANTAGE + KICK_STYLE_CHASER_ADVANTAGE_DELTA.get(kick_style, 0.0)
     diff = chaser_power - receiver_power - chaser_advantage

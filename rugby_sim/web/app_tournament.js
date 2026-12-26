@@ -67,6 +67,9 @@ const LEAGUE_TOURNAMENT_ENTRIES = [
   {id: "super_rugby", title: "Super Rugby Pacific", logoKey: "super_rugby", clubLeague: "super_rugby"},
   {id: "champions_cup", title: "European Champions Cup", logoKey: "champions_cup", clubLeague: "champions_cup"},
   {id: "challenge_cup", title: "EPCR Challenge Cup", logoKey: "challenge_cup", clubLeague: "challenge_cup"},
+  {id: "pro_d2", title: "Pro D2", logoKey: "pro_d2", clubLeague: "pro_d2"},
+  {id: "currie_cup", title: "Currie Cup", logoKey: "currie_cup", clubLeague: "currie_cup"},
+  {id: "japan_league_one", title: "Japan Rugby League One", logoKey: "japan_league_one", clubLeague: "japan_league_one"},
 ];
 
 async function setupTournamentUI() {
@@ -1220,6 +1223,7 @@ function renderTournamentRunArea(params) {
     }
     const myTeam = document.getElementById("t-my-team").value || null;
     body.my_team = myTeam;
+    body.engine = getSelectedEngine();
     setStatus(status, "starting tournament...");
     setSetupSectionsVisible(false);
     try {
@@ -1514,6 +1518,37 @@ function handleTournamentSessionState(state, status, myTeam) {
     banner.innerHTML = `<h3>Now playing: ${stageLabel} - ${state.home} v ${state.away}</h3>`;
   }
   setStatus(status, `Your match (${stageLabel}): ${state.home} v ${state.away} - play it out below.`);
+  // Phase 2 of the global engine switch: `pause_hook` (api_tournament.py)
+  // already started this fixture on whichever engine the header toggle
+  // chose when the tournament was launched - `live_match.engine` says
+  // which. The spatial branch attaches to that already-running session
+  // (`resumeSpatialControlledSession`, NOT `startSpatialControlledSession`
+  // - this match was started server-side, not by this screen) instead of
+  // the old engine's `renderLiveMatchState`.
+  if (state.live_match && state.live_match.engine === "spatial") {
+    const continueTournament = (data) => {
+      liveArea.innerHTML = `
+        <h3>Full time</h3>
+        <p>${data.state.home_name} <strong>${data.state.score_home} - ${data.state.score_away}</strong> ${data.state.away_name}</p>
+        <p class="muted">Spatial-engine matches don't have a full box-score report yet - only the final
+          score counts toward the tournament.</p>
+        <div class="row"><button id="t-continue-after-my-match">Continue tournament</button></div>`;
+      document.getElementById("t-continue-after-my-match").onclick = async () => {
+        setStatus(status, "continuing tournament...");
+        try {
+          const next = await api(`/api/tournament/${state.session_id}/resume`, {method: "POST"});
+          handleTournamentSessionState(next, status, myTeam);
+        } catch (e) {
+          showError(status, "Error: " + e.message);
+        }
+      };
+    };
+    resumeSpatialControlledSession(state.live_match, {
+      mountId: "tournament-live-area", idPrefix: "spatial-controlled-tournament", onFinished: continueTournament,
+      competitionKey: currentTournamentLogoKey(),
+    });
+    return;
+  }
   renderLiveMatchState(state.live_match, (finishedState) => {
     // Match just finished - renderLiveMatchState rendered its full-time
     // scoreline/events/stats into #tournament-live-area itself (the explicit
@@ -1595,6 +1630,22 @@ function playerTournamentStatsTable(rows, showPosition) {
     ${body}</table>`;
 }
 
+// Separate from `playerTournamentStatsTable` above (that one's "Avg
+// performance" is a static ability-plus-scoring heuristic) - this is the
+// real per-match 1-10 rating average (`average_rating10`), only populated
+// for players with at least one rated match (`matches_rated` > 0 - today
+// that means at least one Old Engine match; the Spatial Engine has no
+// per-player rating system yet, see the plan this implements).
+function playerRatingStatsTable(rows) {
+  const body = rows.map(s => `
+    <tr><td>${logoImgHtml(s.team, 18)}${s.name}</td><td>${s.team}</td><td>${s.position || ""}</td>
+    <td>${s.average_rating10 === null || s.average_rating10 === undefined ? "-" : s.average_rating10}</td>
+    <td>${s.matches_rated}</td></tr>`).join("");
+  return `<table class="stats">
+    <tr><th>Player</th><th>Team</th><th>Position</th><th>Avg rating (1-10)</th><th>Rated matches</th></tr>
+    ${body}</table>`;
+}
+
 async function showMatchDetail(matchId, targetId) {
   const box = document.getElementById(targetId);
   if (!box) return;
@@ -1659,6 +1710,13 @@ function renderTournamentReport(report) {
   }
   if (report.top_scorers && report.top_scorers.length) {
     finalTabs.push({id: "final-top-scorers", label: "Tournament top scorers", bodyHtml: playerTournamentStatsTable(report.top_scorers, false)});
+  }
+  if (report.top_performers_rating && report.top_performers_rating.length) {
+    const ratingHtml = `<p class="muted">Real per-match 1-10 rating average, separate from "Avg performance" above -
+      only counts matches that actually produced a rating (Old Engine matches today; the
+      Spatial Engine has no per-player rating system yet, see README).</p>
+      ${playerRatingStatsTable(report.top_performers_rating)}`;
+    finalTabs.push({id: "final-top-performers-rating", label: "Top performers (match rating)", bodyHtml: ratingHtml});
   }
   if (report.team_of_tournament && report.team_of_tournament.length) {
     const totHtml = `<p class="muted">Best average performance per starting slot across every match played -

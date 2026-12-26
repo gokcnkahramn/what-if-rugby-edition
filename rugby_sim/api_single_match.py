@@ -25,6 +25,9 @@ from .models import Player, Position, Team
 from .tournament.monte_carlo import (
     DEFAULT_MONTE_CARLO_RUNS, MAX_MONTE_CARLO_RUNS, aggregate_monte_carlo, run_monte_carlo_matches,
 )
+from .tournament.spatial_monte_carlo import (
+    DEFAULT_SPATIAL_MONTE_CARLO_RUNS, MAX_SPATIAL_MONTE_CARLO_RUNS, run_spatial_monte_carlo_matches,
+)
 from .webapp_json import _live_match_state_json, _match_json
 from .webapp_state import _PLAYER_BY_ID, _TEAMS, _dedupe_players_by_name, _register
 
@@ -154,19 +157,29 @@ def api_match_monte_carlo():
     scoreline spread, who was Player of the Match and how often, and every
     real per-team stat's own distribution. `n` (optional, default
     `DEFAULT_MONTE_CARLO_RUNS`) is clamped to `MAX_MONTE_CARLO_RUNS`
-    server-side regardless of what's requested."""
+    server-side regardless of what's requested.
+
+    `engine: "spatial"` (optional, default "old") runs the SAME comparison
+    on `SpatialSimulation` instead - a real but much smaller-sample feature
+    (see `spatial_monte_carlo.py`'s module docstring for why), so `n` is
+    clamped to `MAX_SPATIAL_MONTE_CARLO_RUNS` on that path instead."""
     body = request.get_json(force=True)
     home = _TEAMS.get(body["home_team_id"])
     away = _TEAMS.get(body["away_team_id"])
     if home is None or away is None:
         return jsonify({"error": "unknown team_id - build both teams first"}), 400
-    n = int(body.get("n", DEFAULT_MONTE_CARLO_RUNS))
-    n = max(1, min(n, MAX_MONTE_CARLO_RUNS))
     tactics = body.get("tactics")
     seed_start = int(body.get("seed_start", 0))
 
     try:
-        results = run_monte_carlo_matches(home, away, n, seed_start=seed_start, tactics=tactics)
+        if body.get("engine") == "spatial":
+            n = int(body.get("n", DEFAULT_SPATIAL_MONTE_CARLO_RUNS))
+            n = max(1, min(n, MAX_SPATIAL_MONTE_CARLO_RUNS))
+            results = run_spatial_monte_carlo_matches(home, away, n, seed_start=seed_start, tactics=tactics)
+        else:
+            n = int(body.get("n", DEFAULT_MONTE_CARLO_RUNS))
+            n = max(1, min(n, MAX_MONTE_CARLO_RUNS))
+            results = run_monte_carlo_matches(home, away, n, seed_start=seed_start, tactics=tactics)
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
 

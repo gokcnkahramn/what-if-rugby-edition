@@ -18,7 +18,7 @@ let draftCupMatchIndex = 1;
 const DRAFT_CUP_SERIES_LENGTH = 4;
 
 async function enterDraftCupMode() {
-  navTo("screen-draft-cup", "Draft Cup", () => showScreen("screen-draft-cup"));
+  navTo("screen-draft-cup", "Draft Cup", () => { showScreen("screen-draft-cup"); renderActiveEngineNote(); });
   randomizeBackground();
   draftCupSessionId = null;
   draftCupHumanTeamId = null;
@@ -255,11 +255,31 @@ function playDraftCupMatch() {
   document.getElementById("draft-cup-series-report").innerHTML = "";
   document.getElementById("draft-cup-series-outcome").innerHTML = "";
   const opponentTeamId = draftCupOpponentTeamIds[draftCupMatchIndex - 1];
-  startLiveMatch(
-    draftCupHumanTeamId, opponentTeamId, null,
-    "draft-cup-series-live-area", "home", "draft-cup-series-report", undefined, undefined,
-    onDraftCupMatchFinished,
-  );
+  // Phase 2 of the global engine switch: same branch as Friendly/Draft mode.
+  // Draft Cup's `onDraftCupMatchFinished` expects an old-engine-shaped
+  // `state.result` ({score_home, score_away, scoreline}) - a finished
+  // spatial session's own `data.state` is reshaped into that via
+  // `spatialStateToResultLike` before being handed over, so the series
+  // win/loss logic below doesn't need to know which engine just ran.
+  if (getSelectedEngine() === "spatial") {
+    startSpatialModeMatch(
+      draftCupHumanTeamId, opponentTeamId, null, ["home"],
+      "draft-cup-series-live-area", "spatial-controlled-draft-cup",
+      (data) => {
+        document.getElementById("draft-cup-series-live-area").innerHTML = "";
+        document.getElementById("draft-cup-series-report").innerHTML = `
+          <p class="muted">Spatial-engine matches don't have a full box-score report yet - only the final
+            score counts toward the series.</p>`;
+        onDraftCupMatchFinished({result: spatialStateToResultLike(data)});
+      },
+    );
+  } else {
+    startLiveMatch(
+      draftCupHumanTeamId, opponentTeamId, null,
+      "draft-cup-series-live-area", "home", "draft-cup-series-report", undefined, undefined,
+      onDraftCupMatchFinished,
+    );
+  }
 }
 
 function onDraftCupMatchFinished(state) {
