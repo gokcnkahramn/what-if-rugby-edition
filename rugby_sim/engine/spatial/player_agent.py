@@ -250,6 +250,18 @@ class PlayerAgent:
     # window passes (see `SpatialSimulation._step_celebrations`).
     celebration_until: Optional[float] = None
 
+    # User-reported gap: the lineout formation itself was a real single-file
+    # line (see `SpatialSimulation._lineout_formation_targets`), but the
+    # actual jump/catch moment was pure backend probability with nothing
+    # shown for it - the ball just appeared with the new carrier. Picks one
+    # random forward per side (`SpatialSimulation._start_lineout`) to flag
+    # as "currently jumping" for the whole formation window, purely a
+    # presentation cue (NOT hooked into `is_active_at` like the two windows
+    # above - a jumping forward is still a normal, selectable part of the
+    # line, not excluded from anything) - same self-expiring `*_until`
+    # timestamp shape as `sub_animation_until`/`celebration_until`.
+    lineout_jump_until: Optional[float] = None
+
     # Phase 8 deep calibration R6: a defender within tackle-contact range no
     # longer commits to a contact attempt on every single tick it stays that
     # close (that binary trigger is what R5's separation-force fix exposed as

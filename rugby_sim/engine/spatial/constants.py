@@ -23,6 +23,14 @@ HALFWAY_X = IN_GOAL_DEPTH_M + PITCH_LENGTH_M / 2
 SIM_HZ = 15
 SIM_DT = 1.0 / SIM_HZ
 
+# A full 80-real-minute match's simulated clock length - single source of
+# truth (was previously only defined, redundantly, inside api_spatial_demo.py,
+# which this engine itself had no way to know). `SpatialSimulation.step` needs
+# it to know when half-time (`HALF_TIME_SECONDS`) is due for the end-swap
+# (user-reported gap: teams never changed ends/had a half-time break at all).
+FULL_MATCH_SECONDS = 4800.0
+HALF_TIME_SECONDS = FULL_MATCH_SECONDS / 2.0
+
 # Fallback top speed (m/s) for a player with no derivable pace attribute.
 DEFAULT_MAX_SPEED_MS = 7.0
 # Real elite sprint speed is roughly 8-9 m/s; attribute-scaled speed is

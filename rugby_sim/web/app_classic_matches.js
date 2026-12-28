@@ -735,10 +735,17 @@ function experimentalBuildFrames(kind, e, state) {
     // event's own minute/team so it's stable on replay but genuinely
     // varies lineout to lineout - a stylized presentation choice (this
     // engine has no real per-lineout jump-target data to draw on), not
-    // always the same hardcoded slot.
+    // always the same hardcoded slot. User-reported edge case: minute+team
+    // alone collide whenever the SAME team has two lineouts in the same
+    // match-minute (not rare - `e.minute` is whole minutes, several events
+    // can land in one), which previously picked the identical slot both
+    // times - `state` persists across the whole match's event reveal, so a
+    // running per-state counter guarantees a fresh seed every single
+    // lineout regardless of any minute/team collision.
+    state._lineoutSeedCounter = (state._lineoutSeedCounter || 0) + 1;
     const DEFAULT_JUMP_POSITIONS = Object.keys(LINEOUT_LIFT_NEIGHBORS);
     let jumperPosition = DEFAULT_JUMP_POSITIONS[
-      Math.floor(seededRandom01(`lineout-jump|${e.minute}|${e.team}`) * DEFAULT_JUMP_POSITIONS.length)
+      Math.floor(seededRandom01(`lineout-jump|${e.minute}|${e.team}|${state._lineoutSeedCounter}`) * DEFAULT_JUMP_POSITIONS.length)
     ];
     let jumperIsHome = e.team === homeName;
     if (jumperName) {

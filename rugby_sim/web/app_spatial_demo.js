@@ -80,6 +80,15 @@ let spatialControlledSessionId = null;
 let spatialControlledPollTimer = null;
 let spatialControlledColors = null;
 let spatialControlledSpeed = 1;
+// Half-time end-swap banner (see `half_time_at`, api_spatial_demo.py) -
+// server-driven, not a user action, so tracked the opposite way from the
+// tactics-applied banner below: remember whether THIS session has already
+// shown it (reset per session in `stopSpatialControlledMatch`), and the
+// first poll where `half_time_at` goes from null to a real value starts the
+// same few-second countdown.
+let spatialControlledHalfTimeSeen = false;
+let spatialControlledHalfTimeBannerUntil = 0;
+const SPATIAL_HALF_TIME_BANNER_MS = 5000;
 // Which DOM container this session renders into, and the prefix every
 // element it creates inside that container uses for its own id - lets the
 // SAME controller be reused from a different screen (e.g. Friendly match,
@@ -204,6 +213,8 @@ function stopSpatialControlledMatch() {
   spatialControlledSessionId = null;
   spatialControlledControlsSignature = null;
   spatialControlledSpeed = 1;
+  spatialControlledHalfTimeSeen = false;
+  spatialControlledHalfTimeBannerUntil = 0;
 }
 
 async function pollSpatialControlledMatch() {
@@ -645,6 +656,13 @@ function renderSpatialControlledMatch(data) {
     let highlightColor;
     if (a.celebrating) highlightColor = "#ffd700";
     else if (a.substituting) highlightColor = "#ff9800";
+    // User-reported gap: the lineout formation never showed any visible
+    // jump/catch moment - `jumping` flags the one real forward per side
+    // picked to contest THIS lineout (see `lineout_jump_until`,
+    // api_spatial_demo.py/simulation.py), same highlight-ring mechanism as
+    // celebrating/substituting above, just its own color so it reads as a
+    // distinct cue.
+    else if (a.jumping) highlightColor = "#2196f3";
     const isHome = a.team_side === "home";
     // Phase: live-screen declutter - the user asked for ONLY the rating to
     // show on live dots (name/fit/condition/form/momentum all made the
@@ -706,8 +724,14 @@ function renderSpatialControlledMatch(data) {
       <div id="${idp}-controls"></div>`;
   }
   const tacticsBannerActive = Date.now() - spatialControlledTacticsAppliedAt < SPATIAL_TACTICS_BANNER_MS;
+  if (data.half_time_at != null && !spatialControlledHalfTimeSeen) {
+    spatialControlledHalfTimeSeen = true;
+    spatialControlledHalfTimeBannerUntil = Date.now() + SPATIAL_HALF_TIME_BANNER_MS;
+  }
+  const halfTimeBannerActive = Date.now() < spatialControlledHalfTimeBannerUntil;
   document.getElementById(`${idp}-status`).textContent =
     data.finished ? `Full time - final score ${s.score_home} - ${s.score_away}.`
+    : halfTimeBannerActive ? "Half-time - teams have swapped ends."
     : tacticsBannerActive ? "Tactics applied - backline width/press-range adjusted for the rest of the match."
     : data.paused ? (data.pending_penalty ? "Paused - penalty decision pending." : "Paused.")
     : s.post_try_pending ? `Try! Conversion pending... t=${s.clock_seconds.toFixed(0)}s`

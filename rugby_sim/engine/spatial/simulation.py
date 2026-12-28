@@ -42,6 +42,7 @@ from .constants import (
     FIELD_X_MIN,
     FIELD_Y_MAX,
     FIELD_Y_MIN,
+    HALF_TIME_SECONDS,
     HALFWAY_X,
     HOME_TRY_LINE_X,
     SIM_DT,
@@ -338,6 +339,13 @@ class SpatialSimulation:
         # advantaged side keeps the ball long enough, or scores).
         self.advantage_pending: Optional[dict] = None
 
+        # Half-time end-swap (user-reported gap: this engine ran one
+        # continuous 80-minute clock with no break and teams never changed
+        # ends at all) - fires once, the first quiet tick (see
+        # `_half_time_due`'s own docstring for what "quiet" means here) at or
+        # after `HALF_TIME_SECONDS`.
+        self._half_time_done = False
+
     def _stances(self) -> dict:
         return {"home": self._home_stance, "away": self._away_stance}
 
@@ -408,6 +416,10 @@ class SpatialSimulation:
             return self.state
         dt = SIM_DT if dt is None else dt
         self.state.clock_seconds += dt
+
+        if not self._half_time_done and self._half_time_due():
+            self._swap_ends()
+            self._half_time_done = True
 
         for agent in self.state.agents:
             if agent.tackle_cooldown_ticks > 0:
@@ -1353,11 +1365,30 @@ class SpatialSimulation:
                 agent.state = PlayerState.HOLDING_POSITION
                 agent.target = agent.pos()
 
+        # User-reported gap: pick one real jumper per side to visually flag
+        # for the whole formation window (see `PlayerAgent.lineout_jump_until`'s
+        # own comment) - a genuinely random pick each lineout (not always the
+        # same slot in the line), independent of which side actually wins the
+        # contest later in `_resolve_lineout`.
+        for team_side in ("home", "away"):
+            forwards = [a for a in self.state.active_agents_for(team_side) if a.position in FORWARDS]
+            if forwards:
+                self.rng.choice(forwards).lineout_jump_until = self.state.clock_seconds + LINEOUT_DURATION_S
+
         self.events.append(
             {"type": "lineout_formed", "t": self.state.clock_seconds, "throwing_side": throwing_side, "point": lineout_point}
         )
 
     def _resolve_lineout(self) -> None:
+        # Clear the jump-highlight flag `_start_lineout` set (see
+        # `PlayerAgent.lineout_jump_until`'s own comment) - the formation
+        # window is over the instant this runs (only ever called once
+        # `LINEOUT_DURATION_S` has elapsed), on every exit path below
+        # (clean contest or a not-straight-throw foul).
+        for agent in self.state.agents:
+            if agent.lineout_jump_until is not None:
+                agent.lineout_jump_until = None
+
         throwing_side = self.state.lineout_throwing_side or self.state.attacking_team or "home"
         other_side = "away" if throwing_side == "home" else "home"
         throwing_agents = [a for a in self.state.active_agents_for(throwing_side) if a.position in FORWARDS]
@@ -2399,6 +2430,16 @@ class SpatialSimulation:
                 else:
                     agent.state = PlayerState.HOLDING_POSITION
                     agent.target = agent.pos()
+            # Same jump-highlight pick as `_start_lineout` (see
+            # `PlayerAgent.lineout_jump_until`'s own comment) - this is a
+            # second, separate lineout-formation code path (a penalty
+            # electing touch, rather than a carrier simply running out of
+            # bounds), easy to miss when adding a feature to "the" lineout
+            # setup since there are genuinely two of them.
+            for team_side in ("home", "away"):
+                forwards = [a for a in self.state.active_agents_for(team_side) if a.position in FORWARDS]
+                if forwards:
+                    self.rng.choice(forwards).lineout_jump_until = self.state.clock_seconds + LINEOUT_DURATION_S
             self.events.append(
                 {"type": "lineout_formed", "t": self.state.clock_seconds, "throwing_side": awarded_side, "point": point}
             )
@@ -2445,6 +2486,67 @@ class SpatialSimulation:
             if new_carrier is not None:
                 self._hand_ball_to(new_carrier, other_side, carrier.pos())
 
+    def _half_time_due(self) -> bool:
+        """True exactly when the clock has reached half-time AND the game is
+        in a geometrically "quiet" moment safe to swap ends at (mirror every
+        x-coordinate in the world, see `_swap_ends`) - no mid-flight kick/
+        pass, no active ruck/scrum/lineout/maul formation, no try-
+        celebration/conversion sequence or pending penalty decision, and no
+        substitution walk-off/walk-on animation playing. Every one of these
+        naturally goes back to `None`/empty at some point during ordinary
+        open play (a carrier just running, nothing else in flight at that
+        exact tick), so this becomes true within a tick or two of
+        `HALF_TIME_SECONDS` in virtually every match - mirroring how a real
+        referee actually blows for half-time at the next dead-ball moment,
+        not mid-phase."""
+        s = self.state
+        return (
+            s.clock_seconds >= HALF_TIME_SECONDS
+            and s.ruck_started_at is None
+            and s.scrum_started_at is None
+            and s.lineout_started_at is None
+            and s.maul_started_at is None
+            and s.kick_started_at is None
+            and s.pass_started_at is None
+            and s.post_try_pending is None
+            and self.pending_penalty is None
+            and self.advantage_pending is None
+            and not s.substitution_animations
+        )
+
+    def _swap_ends(self) -> None:
+        """The real-rugby half-time end change (user-reported as entirely
+        missing) - mirrors every x-coordinate in the world across the pitch
+        midline (`FIELD_X_MAX - x`), so both teams genuinely swap which try
+        line they're attacking. A pure geometric reflection, rather than
+        touching `attack_direction`'s home/away mapping (read in ~10 files
+        across this engine, from AI decision-making to kicking/scoring
+        geometry): every function that assumes "home always attacks toward
+        AWAY_TRY_LINE_X" stays correct exactly as written, because the whole
+        world just got reflected around it instead. Only ever called from a
+        verified-quiet tick (`_half_time_due`), so every transient geometric
+        field not explicitly handled here (ruck/scrum/lineout/maul/kick/pass
+        points, the pending-penalty mark) is already guaranteed `None`."""
+        def mirror_x(x: float) -> float:
+            return FIELD_X_MAX - x
+
+        for agent in self.state.agents:
+            agent.x = mirror_x(agent.x)
+            agent.vx = -agent.vx
+            agent.ax = -agent.ax
+            agent.heading_deg = (180.0 - agent.heading_deg) % 360.0
+            if agent.target is not None:
+                tx, ty = agent.target
+                agent.target = (mirror_x(tx), ty)
+
+        self.state.ball.x = mirror_x(self.state.ball.x)
+        self.state.field_position_x = mirror_x(self.state.field_position_x)
+
+        self.events.append({
+            "type": "half_time", "t": self.state.clock_seconds,
+            "score_home": self.state.score_home, "score_away": self.state.score_away,
+        })
+
     def _restart_after_score(self, kickoff_team: str) -> None:
         """Reset all 30 agents to a kickoff-like formation and give the ball
         to `kickoff_team`'s scrum-half, so the match keeps playing after a
@@ -2462,6 +2564,7 @@ class SpatialSimulation:
                 agent.post_ruck_immunity_ticks = 0
                 agent.post_ruck_distribute_ticks = 0
                 agent.tackle_cooldown_ticks = 0
+                agent.lineout_jump_until = None
 
         scrum_half = next(a for a in self.state.agents if a.team_side == kickoff_team and a.position == Position.SCRUM_HALF)
         self.state.ball.carrier = scrum_half

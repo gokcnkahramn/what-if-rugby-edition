@@ -1014,6 +1014,14 @@ class MatchEngine:
         # holds "extra_time"/"sudden_death"/"shootout_done" while actually
         # inside that stage.
         self._knockout_stage: Optional[str] = None
+        # Half-time marker (user-reported gap: normal time ran 0->80 minutes
+        # with no break at all, unlike a real match) - purely a commentary
+        # event + pause point (see `_maybe_announce_half_time`), not a stats/
+        # gameplay change: this engine's zone model is already relative to
+        # whichever team is attacking (`Zone`/`_zone_relative_to`), not a
+        # fixed pitch orientation, so there is no real "end" to swap here the
+        # way the Spatial Engine's x/y agents have.
+        self._half_time_announced = False
         self.weather = weather  # "dry" | "wet" | "windy" - mild modifiers
         self.rng = random.Random(seed)
         self._carded: Dict[str, List[int]] = {home.name: [], away.name: []}  # expiry minutes
@@ -1324,6 +1332,7 @@ class MatchEngine:
         period_cap = self._current_period_cap()
         drive_minutes = self.rng.randint(1, 4)
         self._minute = min(period_cap, self._minute + drive_minutes)
+        self._maybe_announce_half_time()
 
         self._expire_cards(attacking, self._minute)
         self._expire_cards(defending, self._minute)
@@ -1340,6 +1349,39 @@ class MatchEngine:
             return
         self._maybe_personnel_change(self._minute, self.result)
         self._update_knockout_stage()
+
+    def _maybe_announce_half_time(self) -> None:
+        """User-reported gap: normal time had no break at all (0->80 minutes
+        straight through). Fires once, the first drive whose `_minute`
+        reaches the midpoint - a commentary marker only (neutral `team=""`,
+        same precedent `_update_knockout_stage`'s own "Full time: ... extra
+        time" announcement already uses), not a gameplay/stats reset:
+        fatigue, cards, form/momentum, possession etc. all carry over exactly
+        as they already did when `_minute` simply crossed 40 unannounced
+        before this fix. Unlike that extra-time precedent (only reachable
+        with `decide_winner=True`, so every existing round-robin/friendly
+        match never built one), THIS event fires in every single match - so,
+        unlike that one, it fills in the same real zone/side/tactical-
+        tendency fields `_event()` always does (every `CommentaryEvent` is
+        expected to carry them, see `test_territory_zone.py`), rather than
+        leaving them at their dataclass defaults."""
+        if self._half_time_announced or self.result is None:
+            return
+        if self._minute < MATCH_MINUTES // 2:
+            return
+        self._half_time_announced = True
+        self.result.events.append(CommentaryEvent(
+            minute=self._minute, team="",
+            text=f"Half-time: {self.result.score_home}-{self.result.score_away}.",
+            score_home=self.result.score_home, score_away=self.result.score_away,
+            zone=self._zone.value, side=self._side.value,
+            home_attack_shape=self._attack_shape_tendency(self.home),
+            home_defensive_style=self._defensive_style(self.home),
+            home_kick_tendency=self._kick_tendency(self.home),
+            away_attack_shape=self._attack_shape_tendency(self.away),
+            away_defensive_style=self._defensive_style(self.away),
+            away_kick_tendency=self._kick_tendency(self.away),
+        ))
 
     def _current_period_cap(self) -> int:
         """How far (in match minutes) the current drive is allowed to push

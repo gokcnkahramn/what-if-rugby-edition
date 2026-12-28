@@ -27,7 +27,7 @@ from typing import Dict
 from flask import Blueprint, jsonify, request
 
 from .api_single_match import _build_legends_vs_dreamteam_teams
-from .engine.spatial.constants import SIM_DT
+from .engine.spatial.constants import FULL_MATCH_SECONDS, SIM_DT
 from .engine.spatial.result_adapter import build_spatial_player_stats
 from .engine.spatial.simulation import SpatialSimulation
 from .engine.spatial.snapshots import match_state_to_json
@@ -84,12 +84,12 @@ TICKS_PER_POLL = 2
 # of the global engine switch (Friendly match) needs a real "this match is
 # over" signal to hand off to that mode's normal finish screen - unlike the
 # fixed-tick-count highlights job below, a live-controlled/polled session
-# has no other natural stopping point (`SpatialSimulation.step()` itself has
-# no concept of full time at all), so `/state` (and every other
+# has no other natural stopping point, so `/state` (and every other
 # manager-control endpoint, via `_session_state_json`) now reports
 # `finished: true` once the clock reaches this point, and stops advancing
-# the clock any further.
-FULL_MATCH_SECONDS = 4800.0
+# the clock any further. `FULL_MATCH_SECONDS` itself now lives in
+# `constants.py` (single source of truth - `SpatialSimulation.step()` needs
+# the same value to know when half-time is due, see `HALF_TIME_SECONDS`).
 FULL_MATCH_TICKS = int(round(FULL_MATCH_SECONDS / SIM_DT))
 
 
@@ -223,6 +223,12 @@ def _session_state_json(sim: SpatialSimulation, session_id: str | None = None) -
             for side in ("home", "away")
         },
         "finished": sim.state.clock_seconds >= FULL_MATCH_SECONDS,
+        # Half-time end-swap (see `SpatialSimulation._swap_ends`) - `None`
+        # until it actually fires (a quiet-tick condition, so not exactly at
+        # `HALF_TIME_SECONDS`), then the real clock second it happened at, so
+        # the frontend can show a one-time "teams have swapped ends" banner
+        # instead of silently repositioning everyone with no explanation.
+        "half_time_at": next((e["t"] for e in sim.events if e["type"] == "half_time"), None),
         # "Simulate rest of match" in progress on a background thread (see
         # `_run_skip_to_end_job`) - lets the frontend show a "simulating..."
         # indicator while its own poll loop keeps running unchanged, instead

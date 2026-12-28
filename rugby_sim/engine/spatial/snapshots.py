@@ -46,6 +46,10 @@ def _agent_json(agent: PlayerAgent, state: SpatialMatchState) -> dict:
         # Phase 7.6: True while this agent is part of an in-progress try
         # celebration (see `celebration_until`).
         "celebrating": agent.celebration_until is not None,
+        # User-reported gap: the lineout jump/catch moment had no visual cue
+        # at all (see `lineout_jump_until`'s own comment) - True for the one
+        # randomly-picked jumper per side, for the whole formation window.
+        "jumping": agent.lineout_jump_until is not None,
     }
 
 
