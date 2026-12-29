@@ -229,18 +229,20 @@ function renderClassicMatchDraft(startRes) {
   const focusIsHome = match.focus_team === "home";
   const detailBox = document.getElementById("classic-match-detail");
   detailBox.innerHTML = `
-    <h3>${match.display_name}</h3>
-    <p class="muted">${match.blurb} Real score: ${match.real_score}.</p>
-    ${classicVenueWeatherHtml(weather)}
-    <p class="muted">Base objectives: ${match.base_objectives.join(" / ")}</p>
-    <p class="muted">Bonus objectives: ${match.bonus_objectives.join(" / ")}</p>
-    <div class="team-mgmt-cols">
-      <div class="panel" id="panel-classic_focus"></div>
-      <div class="panel" id="panel-classic_auto">${classicAutoLineupHtml(auto)}</div>
-    </div>
-    <div class="row">
-      <button id="classic-kickoff-btn">Kick off</button>
-      <span class="muted" id="classic-kickoff-status"></span>
+    <div id="classic-match-setup">
+      <h3>${match.display_name}</h3>
+      <p class="muted">${match.blurb} Real score: ${match.real_score}.</p>
+      ${classicVenueWeatherHtml(weather)}
+      <p class="muted">Base objectives: ${match.base_objectives.join(" / ")}</p>
+      <p class="muted">Bonus objectives: ${match.bonus_objectives.join(" / ")}</p>
+      <div class="team-mgmt-cols">
+        <div class="panel" id="panel-classic_focus"></div>
+        <div class="panel" id="panel-classic_auto">${classicAutoLineupHtml(auto)}</div>
+      </div>
+      <div class="row">
+        <button id="classic-kickoff-btn">Kick off</button>
+        <span class="muted" id="classic-kickoff-status"></span>
+      </div>
     </div>
     <div id="classic-live-area"></div>
     <div id="classic-results-area"></div>`;

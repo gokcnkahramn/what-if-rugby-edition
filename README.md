@@ -22,14 +22,10 @@ python -m rugby_sim.webapp
 Open `http://127.0.0.1:5000` - pick a pool, click a position, click a
 player, run the match.
 
-On Windows, you can skip the manual venv/pip steps above by double-clicking
-`run_rugby_sim.bat` instead - it checks for Python on PATH, installs/updates
-`requirements.txt` (fast no-op once already installed), and opens your
-browser automatically. No venv is created since this is a single-user local
-tool with no multi-project dependency conflict to guard against.
+### Playing without installing Python
 
-You can also build a standalone EXE with no Python installed on the end
-user's machine at all, via [PyInstaller](https://pyinstaller.org/):
+Anyone else can play with no Python install of their own - build a
+standalone EXE via [PyInstaller](https://pyinstaller.org/):
 
 ```
 pip install pyinstaller
@@ -38,15 +34,36 @@ pyinstaller rugby_sim.spec
 
 This produces `dist/RugbyEdition/RugbyEdition.exe` plus an `_internal`
 folder (a "onedir" build, chosen for faster startup than a single-file
-"onefile" build) - distribute the whole `RugbyEdition` folder together, the
-EXE won't run with `_internal` missing. Double-clicking the EXE starts the
-server and opens the browser automatically, same as the `.bat` launcher.
+"onefile" build) - share the whole `RugbyEdition` folder together, the EXE
+won't run with `_internal` missing. Double-clicking the EXE starts the
+server and opens the browser automatically, same as running from source.
+Season checkpoints, Classic Matches progress, and the Wikipedia/rugbydata
+scrape cache persist in `%LOCALAPPDATA%\WhatIfRugbyEdition\` between runs of
+the EXE (see `rugby_sim/paths.py`) - not next to the EXE itself, which (in a
+"onefile" build especially) is re-extracted fresh on every launch and would
+silently lose anything written there.
 
 **Known limitation**: the built EXE fails to start
 (`Failed to load Python DLL ...`) if its folder path contains non-ASCII
 characters - a PyInstaller Windows-bootloader limitation, not a bug in this
 app. Extract/install it to a plain-ASCII path (e.g. `C:\RugbyEdition\`, not
 a path nested under a Windows username with accented letters).
+
+### Sharing a live link to play from any device
+
+To let someone play against your own running copy from their phone/browser
+with nothing installed on their end at all (no EXE, no code), expose your
+local server with a tunnel - e.g. [Cloudflare
+Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/):
+
+```
+cloudflared tunnel --url http://127.0.0.1:5000
+```
+
+This prints a temporary public URL that proxies straight to your own
+machine - share that link. Your computer and the app need to stay running
+for the link to work, and a free "quick tunnel" like this one gets a new URL
+every time you start it.
 
 ## What you can do
 

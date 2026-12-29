@@ -8,7 +8,6 @@ module docstring for the general reasoning behind this split.
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 from flask import Blueprint, jsonify, request
 
@@ -16,6 +15,7 @@ from .data.classic_matches import get_classic_match, group_by_tournament, resolv
 from .data.sources.auto_draft import auto_draft_team
 from .data.sources.historical_weather import classify_weather, fetch_historical_weather
 from .data.sources.venues import VENUES
+from .paths import cache_root
 from .tournament.world_cup_2027 import HOST_NATION
 from .webapp_json import _match_json
 from .webapp_state import _player_json, _register, _register_team
@@ -27,7 +27,7 @@ bp = Blueprint("classic_matches", __name__)
 # rugby_sim/data/cache/classic_match_progress.json, already gitignored
 # (per-machine, local, never committed). Shape:
 # {"mode": "3"|"5", "completed": {match_id: {"stars": int, "objectives_passed": [...]}}}
-_CLASSIC_PROGRESS_PATH = Path(__file__).resolve().parent / "data" / "cache" / "classic_match_progress.json"
+_CLASSIC_PROGRESS_PATH = cache_root() / "classic_match_progress.json"
 _CLASSIC_PROGRESS_DEFAULT = {"mode": "3", "completed": {}}
 
 

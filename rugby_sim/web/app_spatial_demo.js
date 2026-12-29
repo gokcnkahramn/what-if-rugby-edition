@@ -105,6 +105,33 @@ let spatialControlledIdPrefix = "spatial-controlled";
 // do beyond freezing the view), or a callback a caller like Friendly match
 // passes in to hand off to its own "match finished" screen.
 let spatialControlledOnFinished = null;
+// User-reported: picking "AI" for BOTH sides in Friendly match still forced a
+// tactics choice for one of them - `renderSpatialPreMatchScreen` used to
+// always show home's tactics picker unconditionally, ignoring whatever
+// `manual_control` was actually sent to `/api/spatial_demo/start`. Tracked
+// client-side (the `/state` response has no such field to read back) so that
+// screen can show an AI-controlled panel instead when home isn't in this
+// list. Defaults to `["home"]` - every existing caller that never set this
+// explicitly (the demo screen's own fixed-matchup flow, Tournament/Season's
+// `resumeSpatialControlledSession`) already assumed exactly that.
+let spatialControlledManualControl = ["home"];
+// UI parity with the Old Engine's pre-match screen (`renderPreMatchScreen`'s
+// own `monteCarloHandler`): an optional `(container) => void` callback that,
+// if given, shows a "Monte Carlo match" button on `renderSpatialPreMatchScreen`
+// revealing a small batch-simulation panel in place - same handler Friendly
+// match's "Run match" already wires in for the Old Engine
+// (`wireFriendlyMonteCarloPanel`, app_navigation.js), reused as-is here since
+// it reads `homeBuilder.teamId`/`awayBuilder.teamId` and `getSelectedEngine()`
+// directly rather than anything specific to the Old Engine's session shape.
+let spatialControlledMonteCarloHandler = null;
+// Same purpose as the Old Engine's `reportTargetId` (`app_live_match.js`) -
+// which `REPORT_SETUP_IDS` entry (if any) names the team-build setup panel
+// to collapse once this session's real pre-kickoff screen exists, so it
+// doesn't push that screen down the page (user-reported: Friendly match's
+// Spatial Engine path never collapsed `#friendly-setup` at all, unlike the
+// Old Engine path). `collapseReportSetup` already no-ops for any target
+// with no matching entry.
+let spatialControlledReportTargetId = undefined;
 
 async function startSpatialMatch() {
   const homeTactics = readTactics("spatial-tactics-home");
@@ -138,6 +165,9 @@ async function startSpatialControlledSession(body, opts) {
   spatialControlledOnFinished = opts.onFinished || null;
   spatialControlledTacticsSourceId = opts.tacticsSourceId || "spatial-tactics-home";
   spatialControlledCompetitionKey = opts.competitionKey;
+  spatialControlledManualControl = (body && body.manual_control) || [];
+  spatialControlledMonteCarloHandler = opts.monteCarloHandler || null;
+  spatialControlledReportTargetId = opts.reportTargetId;
 
   stopSpatialDemoPolling();
   if (typeof stopSpatialLiveHighlights === "function") stopSpatialLiveHighlights();
@@ -189,6 +219,7 @@ function resumeSpatialControlledSession(data, opts) {
   spatialControlledOnFinished = opts.onFinished || null;
   spatialControlledTacticsSourceId = opts.tacticsSourceId || "spatial-tactics-home";
   spatialControlledCompetitionKey = opts.competitionKey;
+  spatialControlledManualControl = opts.manualControl || ["home"];
 
   stopSpatialDemoPolling();
   if (typeof stopSpatialLiveHighlights === "function") stopSpatialLiveHighlights();
@@ -567,35 +598,58 @@ function renderSpatialPreMatchScreen(data) {
   const area = document.getElementById(spatialControlledMountId);
   const s = data.state;
   const colors = spatialControlledColors || (spatialControlledColors = resolveTeamColors(s.home_name, s.away_name));
+  // User-reported bug: picking "AI" for BOTH sides in Friendly match still
+  // forced a tactics choice for home - this screen used to show home's
+  // tactics picker unconditionally, ignoring `manual_control` entirely (the
+  // away side was always AI-only by design, home was always assumed
+  // human). Now gated the same way the Old Engine's own `renderPreMatchScreen`
+  // gates `showHome`/`showAway` - an AI-controlled home gets the same
+  // `aiControlledPanelHtml` card the away side already shows, and the
+  // lineup-editing panel (bringing on bench players/swapping positions) is
+  // hidden too, since an AI-controlled side manages its own lineup.
+  const homeControlled = spatialControlledManualControl.includes("home");
+  const setupCollapseHtml = collapseReportSetup(spatialControlledReportTargetId);
   area.innerHTML = `
+    ${setupCollapseHtml}
     <h3>${s.home_name} v ${s.away_name}</h3>
     <p class="muted">Set tactics and, if you want, edit your starting lineup (bring on a bench player, or
-      swap two on-field players), then kick off.</p>
+      swap two on-field players), then kick off - or simulate the whole match instantly without watching it live.</p>
     <div class="row" style="align-items:flex-start; flex-wrap:wrap; gap:14px;">
-      <div id="${idp}-prematch-tactics" style="flex:1; min-width:280px;"></div>
+      <div style="flex:1; min-width:280px;">${homeControlled ? `<div id="${idp}-prematch-tactics"></div>` : aiControlledPanelHtml(s.home_name)}</div>
       <div style="flex:1; min-width:280px;">${aiControlledPanelHtml(s.away_name)}</div>
     </div>
     <svg class="pitch-svg" viewBox="0 0 150 100">${pitchFrameSvg(spatialControlledCompetitionKey)}${kitPatternDefsSvg(colors)}<g>${spatialDotsMarkup(s, colors, {preMatch: true})}</g></svg>
     ${spatialBenchChipsHtml(data)}
-    ${spatialPreMatchLineupHtml(data)}
+    ${homeControlled ? spatialPreMatchLineupHtml(data) : ""}
     <div class="row">
       <button id="${idp}-prematch-start">Start match</button>
+      <button id="${idp}-prematch-simulate">Simulate match</button>
+      ${spatialControlledMonteCarloHandler ? `<button id="${idp}-prematch-montecarlo">Monte Carlo match</button>` : ""}
       <span class="muted" id="${idp}-prematch-status"></span>
-    </div>`;
-  document.getElementById(`${idp}-prematch-tactics`).innerHTML =
-    tacticsPickerHtml(spatialControlledTacticsSourceId, s.home_name);
+    </div>
+    ${spatialControlledMonteCarloHandler ? `<div id="${idp}-prematch-mc-panel" class="hidden" style="margin-top:14px; border-top:1px solid var(--border); padding-top:14px;"></div>` : ""}`;
+  if (homeControlled) {
+    document.getElementById(`${idp}-prematch-tactics`).innerHTML =
+      tacticsPickerHtml(spatialControlledTacticsSourceId, s.home_name);
+  }
   spatialControlledRefreshBenchRatings();
+
+  const applyPreMatchTactics = async () => {
+    if (!homeControlled) return;
+    const tactics = readTactics(spatialControlledTacticsSourceId);
+    if (Object.keys(tactics).length) {
+      await api(`/api/spatial_demo/${spatialControlledSessionId}/set_tactics`, {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({team: "home", tactics}),
+      });
+    }
+  };
+
   document.getElementById(`${idp}-prematch-start`).onclick = async () => {
     const status = document.getElementById(`${idp}-prematch-status`);
     setStatus(status, "kicking off...");
     try {
-      const tactics = readTactics(spatialControlledTacticsSourceId);
-      if (Object.keys(tactics).length) {
-        await api(`/api/spatial_demo/${spatialControlledSessionId}/set_tactics`, {
-          method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({team: "home", tactics}),
-        });
-      }
+      await applyPreMatchTactics();
       // Don't re-render from this response - its clock is still 0 (neither
       // `/set_tactics` nor `/start` ever ticks), so `renderSpatialControlledMatch`
       // would just redirect straight back to this same pre-match screen. The
@@ -607,6 +661,36 @@ function renderSpatialPreMatchScreen(data) {
       showError(status, "Error: " + e.message);
     }
   };
+
+  // UI parity with the Old Engine's own "Simulate match" (`renderPreMatchScreen`)
+  // - reuses the SAME server-side fast-forward the live manager-controls
+  // panel's "Simulate rest of match" button already calls (`skip_to_end`,
+  // api_spatial_demo.py), just triggered before the first poll instead of
+  // mid-match. The 150ms poll loop below picks up `fast_forwarding`/the
+  // final result on its own, same as that mid-match button does.
+  document.getElementById(`${idp}-prematch-simulate`).onclick = async () => {
+    const status = document.getElementById(`${idp}-prematch-status`);
+    setStatus(status, "simulating the whole match...");
+    try {
+      await applyPreMatchTactics();
+      await spatialControlledCall("skip_to_end");
+      spatialControlledPollTimer = setInterval(pollSpatialControlledMatch, 150);
+    } catch (e) {
+      showError(status, "Error: " + e.message);
+    }
+  };
+
+  if (spatialControlledMonteCarloHandler) {
+    const mcBtn = document.getElementById(`${idp}-prematch-montecarlo`);
+    const mcPanel = document.getElementById(`${idp}-prematch-mc-panel`);
+    mcBtn.onclick = () => {
+      mcPanel.classList.toggle("hidden");
+      if (!mcPanel.classList.contains("hidden") && !mcPanel.dataset.wired) {
+        spatialControlledMonteCarloHandler(mcPanel);
+        mcPanel.dataset.wired = "1";
+      }
+    };
+  }
 }
 
 function renderSpatialControlledMatch(data) {

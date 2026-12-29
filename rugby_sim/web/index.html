@@ -293,19 +293,14 @@
       <span id="draft-run-hint" class="muted"></span>
       <span id="draft-run-status" class="muted"></span>
     </div>
+    <!-- Monte Carlo "what-if" comparison moved to the pre-match screen's own
+         "Monte Carlo match" button (`wireDraftMonteCarloPanel`, app_draft.js)
+         - same fix as Friendly match's `#friendly-setup`, since a
+         permanently-expanded block here added real overflow to this screen
+         for no benefit (rarely used before even picking a lineup). -->
   </div>
   <div id="draft-live-match-area"></div>
   <div id="draft-report"></div>
-
-  <h3 class="muted" style="margin-top:28px; border-top:1px solid var(--border); padding-top:14px;">Monte Carlo "what-if" comparison</h3>
-  <p class="muted">Run the same two lineups many times to see a real percentage distribution - match outcome, score, Player of the Match, and every stat - instead of a single simulated result.
-    On the Spatial Engine this uses a much smaller sample (up to 16 runs, ~90s-3min) since each run costs far more wall-clock time - wider margin of error than the Old Engine's default.</p>
-  <div class="match-controls">
-    <label class="muted">Number of simulations: <input type="number" id="draft-mc-runs" value="100" min="1" max="300" style="width:90px"></label>
-    <button id="draft-mc-run" disabled>Run Monte Carlo</button>
-    <span class="muted" id="draft-mc-status"></span>
-  </div>
-  <div id="draft-mc-report"></div>
 </div>
 
 <div class="screen hidden" id="screen-draft-cup">
@@ -342,21 +337,22 @@
       <span id="run-hint" class="muted"></span>
       <span id="run-status" class="muted"></span>
     </div>
+
+    <!-- User-reported layout fix: the "run the same two lineups many times"
+         Monte Carlo comparison used to be a permanently-visible panel here
+         (own blurb/description + number-of-simulations input), pushing the
+         actual pre-kickoff screen further down the page. It's now a
+         "Monte Carlo match" button on that real pre-kickoff screen itself
+         (`renderPreMatchScreen`/`wireFriendlyMonteCarloPanel`, shown once
+         both teams are picked) - not removed, just moved off this screen so
+         it's not always taking up space here. The live match's own
+         mid-match "Monte Carlo preview" tab (a different, running forecast
+         from the CURRENT paused state) is untouched. -->
   </div>
 
   <div id="live-match-area"></div>
 
   <div id="report"></div>
-
-  <h3 class="muted" style="margin-top:28px; border-top:1px solid var(--border); padding-top:14px;">Monte Carlo "what-if" comparison</h3>
-  <p class="muted">Run the same two lineups many times to see a real percentage distribution - match outcome, score, Player of the Match, and every stat - instead of a single simulated result.
-    On the Spatial Engine this uses a much smaller sample (up to 16 runs, ~90s-3min) since each run costs far more wall-clock time - wider margin of error than the Old Engine's default.</p>
-  <div class="match-controls">
-    <label class="muted">Number of simulations: <input type="number" id="mc-runs" value="100" min="1" max="300" style="width:90px"></label>
-    <button id="mc-run" disabled>Run Monte Carlo</button>
-    <span class="muted" id="mc-status"></span>
-  </div>
-  <div id="mc-report"></div>
 </div>
 
 <div class="screen hidden" id="screen-tournament">

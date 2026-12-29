@@ -1264,15 +1264,14 @@ function renderTournamentRunArea(params) {
   }
 
   area.innerHTML = mode === "answered" ? `
-    <div class="row">
+    <div class="row" id="tournament-run-controls">
       <label class="muted">Seed (optional): <input type="number" id="t-seed" style="width:90px"></label>
       <button id="t-run-combined">${window.__tournamentPreselectedMyTeam ? "Start tournament" : "Run tournament"}</button>
       <select id="t-my-team" style="display:none"></select>
-      <span class="muted" id="t-run-hint"></span>
-      <span class="muted" id="t-run-status"></span>
     </div>
+    <div class="row"><span class="muted" id="t-run-hint"></span><span class="muted" id="t-run-status"></span></div>
     ${wideSplitHtml}` : `
-    <div class="row">
+    <div class="row" id="tournament-run-controls">
       <label class="muted">Seed (optional): <input type="number" id="t-seed" style="width:90px"></label>
       <button id="t-run">Run tournament</button>
       <label class="muted">Which team is mine?
@@ -1282,9 +1281,8 @@ function renderTournamentRunArea(params) {
         </select>
       </label>
       <button id="t-run-interactive">Play my matches</button>
-      <span class="muted" id="t-run-hint"></span>
-      <span class="muted" id="t-run-status"></span>
     </div>
+    <div class="row"><span class="muted" id="t-run-hint"></span><span class="muted" id="t-run-status"></span></div>
     ${wideSplitHtml}`;
   updateTournamentRunHint();
 
@@ -1330,6 +1328,11 @@ function renderTournamentRunArea(params) {
     body.engine = getSelectedEngine();
     setStatus(status, "starting tournament...");
     setSetupSectionsVisible(false);
+    // Once a live, user-controlled fixture is actually underway, the
+    // seed/"Play my matches"/team-picker controls above are spent - they
+    // only add height above the pitch the user is now focused on.
+    const controlsRow = document.getElementById("tournament-run-controls");
+    if (controlsRow) controlsRow.style.display = "none";
     try {
       const state = await api("/api/tournament/start", {
         method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
@@ -1570,11 +1573,10 @@ function renderTournamentProgress(resultsSoFar, progress, injuryReport, cardRepo
     tabs.push({id: "form", label: "Team form", bodyHtml: teamFormTable(teamForm, isHistoricalNeutral)});
   }
   html += tabGroupHtml("tournament-sidebar", tabs);
-  html += `<div id="tournament-match-detail-live"></div>`;
   box.innerHTML = html;
   wireTabGroups(box);
   box.querySelectorAll(".match-link").forEach(btn => {
-    btn.onclick = () => showMatchDetail(btn.dataset.matchId, "tournament-match-detail-live");
+    btn.onclick = () => showMatchDetailModal(btn.dataset.matchId);
   });
 }
 
@@ -1790,6 +1792,40 @@ async function showMatchDetail(matchId, targetId) {
     box.scrollIntoView({behavior: "smooth", block: "start"});
   } catch (e) {
     box.innerHTML = `<span class="muted">Could not load match detail: ${e.message}</span>`;
+  }
+}
+
+// User-reported: opening a match's full report from the live-progress
+// sidebar (`renderTournamentProgress`'s "Results so far"/bracket/injury/
+// card tabs) used to render it INLINE below the sidebar's own tabs
+// (`showMatchDetail` above, still used by the finished-tournament report
+// screen where there's no sidebar-height constraint) - a full box-score
+// report is routinely taller than the sidebar's own capped height, so this
+// was the other real driver of the sidebar needing its own scrollbar. Opens
+// as a plain full-screen modal instead (`.modal-overlay`/`.modal-card`,
+// style.css) - doesn't touch the sidebar's layout/height at all, closes on
+// the X button or a click on the dark backdrop.
+async function showMatchDetailModal(matchId) {
+  let overlay = document.getElementById("match-detail-modal");
+  if (overlay) overlay.remove();
+  overlay = document.createElement("div");
+  overlay.id = "match-detail-modal";
+  overlay.className = "modal-overlay";
+  overlay.innerHTML = `
+    <div class="modal-card">
+      <div class="modal-close-row"><button id="match-detail-modal-close">Close</button></div>
+      <div id="match-detail-modal-body"><span class="muted">loading...</span></div>
+    </div>`;
+  document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  overlay.onclick = (e) => { if (e.target === overlay) close(); };
+  document.getElementById("match-detail-modal-close").onclick = close;
+  try {
+    const data = await api(`/api/match/${matchId}`);
+    renderReport(data, "match-detail-modal-body");
+  } catch (e) {
+    document.getElementById("match-detail-modal-body").innerHTML =
+      `<span class="muted">Could not load match detail: ${e.message}</span>`;
   }
 }
 

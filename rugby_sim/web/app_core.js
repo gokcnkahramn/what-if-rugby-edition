@@ -240,6 +240,45 @@ function validSeasonsForClub(code) {
   });
 }
 
+// Union twin of `validSeasonsForClub`: unlike a club (whose real
+// first/last-season bounds are hand-curated in `club_registry.py` and
+// already shipped with `/api/clubs`), a union's real per-season data
+// coverage is only knowable by actually checking the dataset - so this
+// calls the server (`/api/union/<code>/seasons`, cheap/cached after the
+// first hit) instead of filtering a locally-known table. Cached per code so
+// flipping back and forth between unions in the same session doesn't
+// refetch. User-reported: the union+season picker used to offer every
+// `SEASON_YEARS` year even for unions whose real data silently falls back
+// to a different season server-side (`build_union_pool`'s own
+// `_collect_raw_entries` fallback) - this makes that fallback visible
+// up-front in the dropdown itself, not just after loading via
+// `poolSeasonMismatchNote`.
+const _unionSeasonsCache = {};
+async function validSeasonsForUnion(code) {
+  if (!code) return SEASON_YEARS;
+  if (_unionSeasonsCache[code]) return _unionSeasonsCache[code];
+  try {
+    const res = await api(`/api/union/${code}/seasons`);
+    const years = (res.years && res.years.length) ? res.years : SEASON_YEARS;
+    _unionSeasonsCache[code] = years;
+    return years;
+  } catch (e) {
+    return SEASON_YEARS;
+  }
+}
+
+// Rebuilds an existing union `<select>` (season picker)'s options in place
+// to only the real years `validSeasonsForUnion` reports for the currently
+// chosen union, keeping `preferred` selected if it's still valid or falling
+// back to the most recent real year otherwise (same convention
+// `clubSeasonSelectHtml` already uses for clubs).
+async function refreshUnionSeasonSelect(seasonSel, unionCode) {
+  const preferred = seasonSel.value;
+  const years = await validSeasonsForUnion(unionCode);
+  const selected = years.includes(preferred) ? preferred : years[0];
+  seasonSel.innerHTML = years.map(y => `<option value="${y}" ${y === selected ? "selected" : ""}>${y}</option>`).join("");
+}
+
 // `seasonSelectHtml` twin that only offers a given club's real valid years
 // (see `validSeasonsForClub` above) instead of the full flat `SEASON_YEARS`
 // list - used by every club+season picker (never a union+season picker,
@@ -406,14 +445,16 @@ class TeamBuilder {
       const sel = document.getElementById(`${this.side}-union`);
       sel.innerHTML = UNIONS.map(u => `<option value="${u.code}">${u.code} - ${u.name}</option>`).join("");
       const logoSpan = document.getElementById(`${this.side}-union-logo`);
+      const seasonSel = document.getElementById(`${this.side}-season`);
       const updateLogo = () => { logoSpan.innerHTML = logoImgHtml(sel.value, 28); };
-      sel.onchange = updateLogo;
+      sel.onchange = () => { updateLogo(); refreshUnionSeasonSelect(seasonSel, sel.value); };
       updateLogo();
-      document.getElementById(`${this.side}-random`).onclick = () => {
+      refreshUnionSeasonSelect(seasonSel, sel.value);
+      document.getElementById(`${this.side}-random`).onclick = async () => {
         sel.selectedIndex = Math.floor(Math.random() * sel.options.length);
-        const seasonSel = document.getElementById(`${this.side}-season`);
-        seasonSel.selectedIndex = Math.floor(Math.random() * seasonSel.options.length);
         updateLogo();
+        await refreshUnionSeasonSelect(seasonSel, sel.value);
+        seasonSel.selectedIndex = Math.floor(Math.random() * seasonSel.options.length);
       };
       document.getElementById(`${this.side}-load`).onclick = async () => {
         const code = sel.value, season = document.getElementById(`${this.side}-season`).value || "2026";
@@ -710,7 +751,7 @@ class TeamBuilder {
         </label>
       </div>
       <div class="row"><div class="muted">Bench (optional, click up to 8, sorted by natural-position rating):</div>${sortToggleHtml(`${this.side}-bench-sort`)}</div>
-      <div class="row" id="${this.side}-bench-list">
+      <div class="row bench-pick-list" id="${this.side}-bench-list">
         ${benchCandidates.slice(0, 40).map(p =>
           `<button data-id="${p.id}" class="${this.bench.has(p.id) ? "active" : ""}">${p.name} (${p.natural_fit.toFixed(1)})</button>`
         ).join("")}
@@ -820,6 +861,7 @@ class AutoDraftSidePanel {
         <button type="button" class="ad-mode-club ${this.poolMode === "club" ? "active" : ""}">By club</button>
       </div>
       <div class="row ad-union-row">
+        <span class="ad-union-logo">${logoImgHtml(null, 28)}</span>
         <select class="ad-union">${UNIONS.map(u => `<option value="${u.code}">${u.code} - ${u.name}</option>`).join("")}</select>
         ${seasonSelectHtml("", "2026").replace('<select id="">', '<select class="ad-season">')}
       </div>
@@ -839,6 +881,7 @@ class AutoDraftSidePanel {
     const clubRow = this.el.querySelector(".ad-club-row");
     const unionSel = this.el.querySelector(".ad-union");
     const seasonSel = this.el.querySelector(".ad-season");
+    const unionLogoSpan = this.el.querySelector(".ad-union-logo");
     const clubLogoSpan = this.el.querySelector(".ad-club-logo");
     const clubLeagueSel = this.el.querySelector(".ad-club-league");
     const clubSel = this.el.querySelector(".ad-club");
@@ -862,6 +905,15 @@ class AutoDraftSidePanel {
     refreshClubs();
     clubLeagueSel.onchange = refreshClubs;
     clubSel.onchange = () => { clubLogoSpan.innerHTML = logoImgHtml(clubSel.value, 28); refreshClubSeasons(); };
+
+    // User-reported: "By club" already showed a crest here but "By nation"
+    // didn't (`TeamBuilder`'s own nation picker always has, this AI-side
+    // panel just never got it) - same `logoImgHtml`/`refreshUnionSeasonSelect`
+    // pair `TeamBuilder`'s nation mode now uses.
+    const updateUnionLogo = () => { unionLogoSpan.innerHTML = logoImgHtml(unionSel.value, 28); };
+    updateUnionLogo();
+    refreshUnionSeasonSelect(seasonSel, unionSel.value);
+    unionSel.onchange = () => { updateUnionLogo(); refreshUnionSeasonSelect(seasonSel, unionSel.value); };
 
     const syncPoolModeUi = () => {
       unionRow.style.display = this.poolMode === "nation" ? "" : "none";

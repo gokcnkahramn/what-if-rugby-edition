@@ -13,7 +13,6 @@ import os
 import pickle
 import threading
 import uuid
-from pathlib import Path
 from typing import Dict, List, Optional
 
 from flask import Blueprint, jsonify, request
@@ -25,6 +24,7 @@ from .data.sources.pool_builder import (
 )
 from .engine.match_engine import MatchResult
 from .models import Player
+from .paths import cache_root
 from .tournament.season import (
     ClubSeasonPlan, SeasonFixtureBlock, SeasonPlan, SeasonSession, club_squad_for_team, run_season, squad_for_team,
 )
@@ -68,7 +68,7 @@ _next_season_session_id = 1
 # state exactly, with zero custom (de)serialization code for any of them -
 # only the live `threading.Event`/`Thread` fields need excluding (handled
 # in `_save_season_checkpoint`/`_load_season_checkpoints` below).
-SEASON_CHECKPOINT_DIR = Path(__file__).resolve().parent / "data" / "cache" / "season_checkpoints"
+SEASON_CHECKPOINT_DIR = cache_root() / "season_checkpoints"
 
 
 def _season_checkpoint_path(session_id: str) -> Path:

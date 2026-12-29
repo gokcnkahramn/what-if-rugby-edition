@@ -427,6 +427,41 @@ function renderDraftHumanPanel(humanRoster) {
   };
 }
 
+// Same pattern as Friendly match's `wireFriendlyMonteCarloPanel` - builds
+// the "Monte Carlo what-if comparison" controls into a container handed to
+// it by the pre-match screen's own "Monte Carlo match" button, instead of a
+// permanently-expanded block sitting in `#draft-setup` the whole time.
+function wireDraftMonteCarloPanel(container) {
+  container.innerHTML = `
+    <div class="match-controls">
+      <label class="muted">Number of simulations: <input type="number" id="draft-mc-runs" value="100" min="1" max="300" style="width:90px"></label>
+      <button id="draft-mc-run">Run Monte Carlo</button>
+      <span class="muted" id="draft-mc-status"></span>
+    </div>
+    <div id="draft-mc-report"></div>`;
+  document.getElementById("draft-mc-run").onclick = async () => {
+    const status = document.getElementById("draft-mc-status");
+    const engine = getSelectedEngine();
+    const n = clampMonteCarloRuns(parseInt(document.getElementById("draft-mc-runs").value, 10) || 100, engine);
+    setStatus(status, engine === "spatial"
+      ? `simulating ${n} matches on the Spatial Engine - this takes noticeably longer (~90s-3min)...`
+      : `simulating ${n} matches...`);
+    document.getElementById("draft-mc-report").innerHTML = "";
+    try {
+      const data = await api("/api/match/monte_carlo", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({home_team_id: draftHumanBuilder.teamId, away_team_id: draftAiTeamId, n, engine}),
+      });
+      const mcBox = document.getElementById("draft-mc-report");
+      mcBox.innerHTML = monteCarloReportHtml(data, draftHumanBuilder.name, draftAiTeamName);
+      wireCollapsibles(mcBox);
+      setStatus(status, "");
+    } catch (e) {
+      showError(status, "Error: " + e.message);
+    }
+  };
+}
+
 async function finishDraftIntoBuild(state) {
   const finalized = await api(`/api/draft/${draftSessionId}/finalize_ai`, {method: "POST"});
   draftAiTeamId = finalized.team_id;
@@ -458,35 +493,14 @@ async function finishDraftIntoBuild(state) {
         await startSpatialModeMatch(
           draftHumanBuilder.teamId, draftAiTeamId, seed, watchOnly ? [] : ["home"],
           "draft-live-match-area", "spatial-controlled-draft", renderDraftSpatialFinishedReport,
+          undefined, wireDraftMonteCarloPanel, "draft-report",
         );
       } else {
         await startLiveMatch(
           draftHumanBuilder.teamId, draftAiTeamId, seed, "draft-live-match-area", watchOnly ? "none" : "home", "draft-report", undefined,
-          watchOnly ? [] : [draftHumanBuilder.name],
+          watchOnly ? [] : [draftHumanBuilder.name], undefined, undefined, wireDraftMonteCarloPanel,
         );
       }
-      setStatus(status, "");
-    } catch (e) {
-      showError(status, "Error: " + e.message);
-    }
-  };
-
-  document.getElementById("draft-mc-run").onclick = async () => {
-    const status = document.getElementById("draft-mc-status");
-    const engine = getSelectedEngine();
-    const n = clampMonteCarloRuns(parseInt(document.getElementById("draft-mc-runs").value, 10) || 100, engine);
-    setStatus(status, engine === "spatial"
-      ? `simulating ${n} matches on the Spatial Engine - this takes noticeably longer (~90s-3min)...`
-      : `simulating ${n} matches...`);
-    document.getElementById("draft-mc-report").innerHTML = "";
-    try {
-      const data = await api("/api/match/monte_carlo", {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({home_team_id: draftHumanBuilder.teamId, away_team_id: draftAiTeamId, n, engine}),
-      });
-      const mcBox = document.getElementById("draft-mc-report");
-      mcBox.innerHTML = monteCarloReportHtml(data, draftHumanBuilder.name, draftAiTeamName);
-      wireCollapsibles(mcBox);
       setStatus(status, "");
     } catch (e) {
       showError(status, "Error: " + e.message);

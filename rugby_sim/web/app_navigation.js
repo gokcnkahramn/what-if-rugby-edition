@@ -80,9 +80,53 @@ function resetFriendlyScreen() {
   renderFriendlySidePanel("away");
   document.getElementById("report").innerHTML = "";
   document.getElementById("live-match-area").innerHTML = "";
-  document.getElementById("mc-report").innerHTML = "";
   const setupEl = document.getElementById("friendly-setup");
   if (setupEl) setupEl.classList.remove("hidden");
+}
+
+// User-reported layout fix: the pre-match "run the same two lineups many
+// times" comparison used to be a permanently-visible panel at the bottom of
+// the team-builder screen (its own blurb + "Number of simulations" input),
+// pushing the actual kickoff screen further down the page and duplicating
+// the live match's own mid-match "Monte Carlo preview" tab. Now it's just a
+// "Monte Carlo match" button on the real pre-kickoff screen
+// (`renderPreMatchScreen`) that reveals this same small panel in place,
+// using whichever two sides were just built on this screen - unaffected by
+// the live session itself (a Monte Carlo run is a batch of fresh standalone
+// matches, not tied to the paused live session's own state).
+function wireFriendlyMonteCarloPanel(container) {
+  container.innerHTML = `
+    <div class="match-controls">
+      <label class="muted">Number of simulations: <input type="number" id="prematch-mc-runs" value="100" min="1" max="300" style="width:90px"></label>
+      <button id="prematch-mc-run">Run Monte Carlo</button>
+      <span class="muted" id="prematch-mc-status"></span>
+    </div>
+    <div id="prematch-mc-report"></div>`;
+  document.getElementById("prematch-mc-run").onclick = async () => {
+    const status = document.getElementById("prematch-mc-status");
+    const engine = getSelectedEngine();
+    // Spatial-engine Monte Carlo is a real but much smaller-sample feature
+    // (see `spatial_monte_carlo.py`'s module docstring) - a full match
+    // costs ~40s even after optimization, so its own run-count cap (16,
+    // one-to-two parallel batches) is far below the Old Engine's (300).
+    const n = clampMonteCarloRuns(parseInt(document.getElementById("prematch-mc-runs").value, 10) || 100, engine);
+    setStatus(status, engine === "spatial"
+      ? `simulating ${n} matches on the Spatial Engine - this takes noticeably longer (~90s-3min)...`
+      : `simulating ${n} matches...`);
+    document.getElementById("prematch-mc-report").innerHTML = "";
+    try {
+      const data = await api("/api/match/monte_carlo", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({home_team_id: homeBuilder.teamId, away_team_id: awayBuilder.teamId, n, engine}),
+      });
+      const mcBox = document.getElementById("prematch-mc-report");
+      mcBox.innerHTML = monteCarloReportHtml(data, homeBuilder.name, awayBuilder.name);
+      wireCollapsibles(mcBox);
+      setStatus(status, "");
+    } catch (e) {
+      showError(status, "Error: " + e.message);
+    }
+  };
 }
 
 async function enterFriendlyMode() {
@@ -97,32 +141,6 @@ async function enterFriendlyMode() {
 
   document.getElementById("friendly-home-control").onchange = () => renderFriendlySidePanel("home");
   document.getElementById("friendly-away-control").onchange = () => renderFriendlySidePanel("away");
-
-  document.getElementById("mc-run").onclick = async () => {
-    const status = document.getElementById("mc-status");
-    const engine = getSelectedEngine();
-    // Spatial-engine Monte Carlo is a real but much smaller-sample feature
-    // (see `spatial_monte_carlo.py`'s module docstring) - a full match
-    // costs ~40s even after optimization, so its own run-count cap (16,
-    // one-to-two parallel batches) is far below the Old Engine's (300).
-    const n = clampMonteCarloRuns(parseInt(document.getElementById("mc-runs").value, 10) || 100, engine);
-    setStatus(status, engine === "spatial"
-      ? `simulating ${n} matches on the Spatial Engine - this takes noticeably longer (~90s-3min)...`
-      : `simulating ${n} matches...`);
-    document.getElementById("mc-report").innerHTML = "";
-    try {
-      const data = await api("/api/match/monte_carlo", {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({home_team_id: homeBuilder.teamId, away_team_id: awayBuilder.teamId, n, engine}),
-      });
-      const mcBox = document.getElementById("mc-report");
-      mcBox.innerHTML = monteCarloReportHtml(data, homeBuilder.name, awayBuilder.name);
-      wireCollapsibles(mcBox);
-      setStatus(status, "");
-    } catch (e) {
-      showError(status, "Error: " + e.message);
-    }
-  };
 }
 
 async function enterTournamentMode() {
@@ -352,11 +370,11 @@ async function boot() {
         const manualControl = [];
         if (!homeIsAi) manualControl.push("home");
         if (!awayIsAi) manualControl.push("away");
-        await startFriendlySpatialMatch(homeBuilder.teamId, awayBuilder.teamId, seed, manualControl);
+        await startFriendlySpatialMatch(homeBuilder.teamId, awayBuilder.teamId, seed, manualControl, wireFriendlyMonteCarloPanel);
       } else {
         await startLiveMatch(
           homeBuilder.teamId, awayBuilder.teamId, seed, "live-match-area", allowSubsFor, undefined, undefined,
-          decisionTeams,
+          decisionTeams, undefined, undefined, wireFriendlyMonteCarloPanel,
         );
       }
       setStatus(status, "");

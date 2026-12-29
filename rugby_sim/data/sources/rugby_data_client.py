@@ -17,13 +17,14 @@ import time
 import urllib.request
 import uuid
 from functools import lru_cache
-from pathlib import Path
 from typing import Optional
 
 import pandas as pd
 
+from ...paths import cache_root
+
 RAW_BASE = "https://raw.githubusercontent.com/seanyboi/rugbydata/main/data/v3"
-CACHE_DIR = Path(__file__).resolve().parent.parent / "cache"
+CACHE_DIR = cache_root()
 
 # Competitions that count as a "national team" cap for pool-building purposes.
 # (Club comps like Top 14 / URC / Super Rugby are deliberately excluded.)

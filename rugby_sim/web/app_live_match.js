@@ -1,7 +1,7 @@
 // Split out of the original app.js - loaded via <script> tags in index.html, same shared global scope, same execution order.
 // ===================== Live (pausable) single match =====================
 
-async function startLiveMatch(homeTeamId, awayTeamId, seed, boxId, allowSubsFor, reportTargetId, tactics, decisionTeams, onFinished, competitionKey) {
+async function startLiveMatch(homeTeamId, awayTeamId, seed, boxId, allowSubsFor, reportTargetId, tactics, decisionTeams, onFinished, competitionKey, monteCarloHandler) {
   const state = await api("/api/match/live/start", {
     method: "POST", headers: {"Content-Type": "application/json"},
     body: JSON.stringify({
@@ -9,7 +9,7 @@ async function startLiveMatch(homeTeamId, awayTeamId, seed, boxId, allowSubsFor,
       pre_match: true, // see `renderPreMatchScreen` - every mode gets a real kickoff screen now
     }),
   });
-  renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTargetId, undefined, competitionKey);
+  renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTargetId, undefined, competitionKey, monteCarloHandler);
 }
 
 // Phase 1 of the global engine switch (index.html's header toggle,
@@ -37,11 +37,12 @@ async function startLiveMatch(homeTeamId, awayTeamId, seed, boxId, allowSubsFor,
 // - No full box-score report at full time, only the final score (see
 //   `renderFriendlySpatialFinishedReport` below) - the spatial engine's
 //   `_team_stats_json`-equivalent isn't wired into this flow yet.
-function startFriendlySpatialMatch(homeTeamId, awayTeamId, seed, manualControl) {
+function startFriendlySpatialMatch(homeTeamId, awayTeamId, seed, manualControl, monteCarloHandler) {
   document.getElementById("report").innerHTML = "";
   return startSpatialModeMatch(
     homeTeamId, awayTeamId, seed, manualControl,
     "live-match-area", "spatial-controlled-friendly", renderFriendlySpatialFinishedReport,
+    undefined, monteCarloHandler, "report",
   );
 }
 
@@ -50,13 +51,13 @@ function startFriendlySpatialMatch(homeTeamId, awayTeamId, seed, manualControl) 
 // "play a real match" button can reuse it with its own mount point/DOM-id
 // prefix/finished-callback instead of duplicating `startSpatialControlledSession`
 // call boilerplate per mode.
-function startSpatialModeMatch(homeTeamId, awayTeamId, seed, manualControl, mountId, idPrefix, onFinished, competitionKey) {
+function startSpatialModeMatch(homeTeamId, awayTeamId, seed, manualControl, mountId, idPrefix, onFinished, competitionKey, monteCarloHandler, reportTargetId) {
   return startSpatialControlledSession({
     seed: (seed === null || seed === undefined) ? Math.floor(Math.random() * 100000) : seed,
     home_team_id: homeTeamId,
     away_team_id: awayTeamId,
     manual_control: manualControl,
-  }, {mountId, idPrefix, onFinished, competitionKey});
+  }, {mountId, idPrefix, onFinished, competitionKey, monteCarloHandler, reportTargetId});
 }
 
 function renderFriendlySpatialFinishedReport(data) {
@@ -636,12 +637,12 @@ function isPreKickoffState(state) {
   return !state.finished && state.minute === 0 && (!state.events || state.events.length === 0);
 }
 
-function renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey) {
+function renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey, monteCarloHandler) {
   const boxKey = boxId || "live-match-area";
   const box = document.getElementById(boxKey);
   const showHome = allowSubsFor === undefined || allowSubsFor === null || allowSubsFor === "home";
   const showAway = allowSubsFor === undefined || allowSubsFor === null || allowSubsFor === "away";
-  const rerenderThis = () => renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
+  const rerenderThis = () => renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey, monteCarloHandler);
   // Pre-match team management (new) - the SAME pitch/drag-and-drop/bench
   // view the live mid-match screen uses (`liveTeamPitchHtml`), reused as-is
   // here since the pre-kickoff `state` already has the exact same
@@ -651,13 +652,23 @@ function renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTarg
   // `saveLivePendingTeam`) - kickoff team selection, not one of the real 8
   // in-match replacements.
   const oneSidePreMatchHtml = (side, name, lineup) => `
-    <h4>${logoImgHtml(name, 32)}${name}</h4>
-    ${tacticsPickerHtml(`prematch-${side}`, name)}
-    ${favoredPlayerPickerHtml(`prematch-${side}`, lineup)}
+    <h4 style="margin:0 0 6px">${logoImgHtml(name, 32)}${name}</h4>
+    ${collapsibleHtml(`prematch-${side}-tac-group`, "Tactics (attack/defense/kicking)", `
+      ${tacticsPickerHtml(`prematch-${side}`, name)}
+      ${favoredPlayerPickerHtml(`prematch-${side}`, lineup)}`, false)}
     ${liveTeamPitchHtml(side, state, true, `prematch-${side}`, competitionKey)}`;
+  // Same collapse as the live/finished screens below - once this real
+  // pre-kickoff screen exists, the squad-builder/Monte-Carlo setup panel
+  // above it (`#friendly-setup`/`#draft-setup`/etc.) is done being useful
+  // and only pushes this screen down the page (user-reported: picking both
+  // teams left the pre-match pitch screen buried under a fully-expanded
+  // squad builder). No-op for any `reportTargetId` with no matching entry
+  // in `REPORT_SETUP_IDS`.
+  const setupCollapseHtml = collapseReportSetup(reportTargetId);
   box.innerHTML = `
-    <h3>${state.home.name} v ${state.away.name}</h3>
-    <p class="muted">Set tactics and, if you want, edit your starting lineup for the side(s) you
+    ${setupCollapseHtml}
+    <h3 style="margin:0 0 6px">${state.home.name} v ${state.away.name}</h3>
+    <p class="muted" style="margin:0 0 8px">Set tactics and, if you want, edit your starting lineup for the side(s) you
       control (drag a bench player onto a position, or swap two on-field players), then kick off -
       or simulate the whole match instantly without watching it live.</p>
     <div class="row" style="align-items:flex-start; flex-wrap:wrap; gap:14px;">
@@ -667,11 +678,25 @@ function renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTarg
     <div class="row">
       <button id="prematch-start">Start match</button>
       <button id="prematch-simulate">Simulate match</button>
+      ${monteCarloHandler ? `<button id="prematch-montecarlo">Monte Carlo match</button>` : ""}
       <span class="muted" id="prematch-status"></span>
-    </div>`;
+    </div>
+    ${monteCarloHandler ? `<div id="prematch-mc-panel" class="hidden" style="margin-top:14px; border-top:1px solid var(--border); padding-top:14px;"></div>` : ""}`;
+  wireCollapsibles(box);
   wireLiveTeamPitchDnD(box, state, rerenderThis);
+  if (monteCarloHandler) {
+    const mcBtn = document.getElementById("prematch-montecarlo");
+    const mcPanel = document.getElementById("prematch-mc-panel");
+    mcBtn.onclick = () => {
+      mcPanel.classList.toggle("hidden");
+      if (!mcPanel.classList.contains("hidden") && !mcPanel.dataset.wired) {
+        monteCarloHandler(mcPanel);
+        mcPanel.dataset.wired = "1";
+      }
+    };
+  }
   box.querySelectorAll(".live-save-team-btn").forEach(btn => {
-    btn.onclick = () => saveLivePendingTeam(state, btn.dataset.side, boxId, onFinished, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
+    btn.onclick = () => saveLivePendingTeam(state, btn.dataset.side, boxId, onFinished, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey, monteCarloHandler);
   });
   box.querySelectorAll(".live-discard-team-btn").forEach(btn => {
     btn.onclick = () => { clearPendingActions(state, btn.dataset.side); rerenderThis(); };
@@ -717,7 +742,7 @@ function renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTarg
       const next = await api(`/api/match/live/${state.session_id}/continue`, {
         method: "POST", headers: {"Content-Type": "application/json"}, body: "{}",
       });
-      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
+      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey, monteCarloHandler);
     } catch (e) {
       showError(status, "Error: " + e.message);
     }
@@ -747,16 +772,16 @@ function renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTarg
       if (!current.finished) {
         throw new Error("the match didn't reach full time within a reasonable number of steps - this is a real bug, not expected.");
       }
-      renderLiveMatchState(current, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
+      renderLiveMatchState(current, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey, monteCarloHandler);
     } catch (e) {
       showError(status, "Error: " + e.message);
     }
   };
 }
 
-function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey) {
+function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey, monteCarloHandler) {
   if (isPreKickoffState(state)) {
-    renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
+    renderPreMatchScreen(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey, monteCarloHandler);
     return;
   }
   const boxKey = boxId || "live-match-area";
@@ -779,6 +804,18 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
     if (onFinished) onFinished(state);
     return;
   }
+
+  // Same reasoning as `renderReport`'s own setup-collapse below: once a
+  // match is actually live (not just being set up), the team-build panels
+  // above it are done being useful and only push the live view down the
+  // page - user-reported: the live match box didn't even fit on screen
+  // without scrolling PAST a fully-expanded squad builder first. Reuses the
+  // exact same collapse+"Change teams" button mechanism `renderReport`
+  // already has for the FINISHED report (`collapseReportSetup`) - a no-op
+  // for any `reportTargetId` with no matching entry in `REPORT_SETUP_IDS`
+  // (e.g. Tournament/Season, which already collapse their own setup a
+  // different way via `setSetupSectionsVisible`).
+  const setupCollapseHtml = collapseReportSetup(reportTargetId);
 
   const homeSubsAllowed = allowSubsFor === undefined || allowSubsFor === null || allowSubsFor === "home";
   const awaySubsAllowed = allowSubsFor === undefined || allowSubsFor === null || allowSubsFor === "away";
@@ -810,13 +847,13 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
   // WHOLE box for any `[data-tabgroup]`, so this needs no extra wiring).
   const oneSideTeamMgmtHtml = (side, name, subsAllowed, lineup, bench, subsUsed, maxSubs) => `
     <h4>${logoImgHtml(name, 32)}${name}</h4>
-    ${subsAllowed ? `
+    ${subsAllowed ? collapsibleHtml(`${playbackId}-tac-${side}-group`, "Tactics (attack/defense/kicking)", `
       ${tacticsPickerHtml(`${playbackId}-tac-${side}`, name)}
       ${favoredPlayerPickerHtml(`${playbackId}-tac-${side}`, lineup)}
       <div class="row">
         <button class="live-apply-tactics-btn" data-side="${side}">Apply tactics</button>
         <span class="muted" id="${playbackId}-tac-${side}-status"></span>
-      </div>` : aiControlledPanelHtml(name)}
+      </div>`, false) : aiControlledPanelHtml(name)}
     ${liveTeamPitchHtml(side, state, subsAllowed, `${playbackId}-${side}`, competitionKey)}
     ${liveLineupTable(side, lineup, bench, subsAllowed, subsUsed, maxSubs)}`;
   const teamManagementHtml = `
@@ -848,12 +885,41 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
   const incidentBanner = state.stopped_for_incident
     ? `<p class="live-incident-banner">⚠ ${(state.events[state.events.length - 1] || {}).text || "An incident just stopped play."}</p>`
     : "";
+  // User-reported layout fix: the pitch+commentary view used to sit
+  // UNCONDITIONALLY below the Live stats/Team management/Monte Carlo tabs,
+  // regardless of which one was active - opening "Team management" meant
+  // seeing its own full roster+pitch view ALSO stacked on top of this
+  // second, always-visible pitch, nearly 5x the viewport's height with no
+  // way to see just one or the other. Folding it into its own "Match" tab,
+  // in the SAME exclusive tab group as the other three, means exactly one
+  // of the four is ever visible at a time - the "cult management game"
+  // single-focused-screen layout the user asked for, not everything
+  // stacked at once.
+  const matchViewHtml = `
+    <div class="live-main-row">
+      <div class="live-pitch-col">
+        ${zoneBarHtml(`${playbackId}-zonebar`)}
+        ${pitchSvgHtml(`${playbackId}-pitch`, competitionKey, resolveTeamColors(state.home.name, state.away.name))}
+      </div>
+      <div class="live-events-col">
+        <div id="${playbackId}-events" class="events"></div>
+      </div>
+    </div>`;
+  // This specific tab group should default to "Match" (not "nothing active"
+  // - `tabGroupHtml`'s own generic default across every OTHER tab group in
+  // the app) the very first time it's ever rendered, so the live match
+  // opens straight onto the pitch instead of a blank tab area - but only
+  // if the user (or a prior render) hasn't already picked a different tab,
+  // which `activeTabByGroup` already remembers across re-renders.
+  if (!(`${playbackId}-tabs` in activeTabByGroup)) activeTabByGroup[`${playbackId}-tabs`] = "match";
   box.innerHTML = `
+    ${setupCollapseHtml}
     <h3>Live match - paused at ${state.minute}'</h3>
     ${incidentBanner}
     <div id="${playbackId}-sb-wrap">${broadcastScoreboardHtml(broadcastScoreboardCfgAtCursor(state.events, startAt, state.home.name, state.away.name, state.home.short_code, state.away.short_code, competitionKey), `${playbackId}-sb`)}</div>
     ${playbackControlsHtml(playbackId, false)}
     ${tabGroupHtml(`${playbackId}-tabs`, [
+      {id: "match", label: "Match", bodyHtml: matchViewHtml},
       {id: "stats", label: "Live stats", bodyHtml: liveStatsTableHtml(state.stats, true)},
       {id: "teammgmt", label: "Team management", bodyHtml: teamManagementHtml},
       ...(allowMonteCarloPreview === false ? [] : [{
@@ -871,15 +937,6 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
       <button id="live-auto-to-sub">Skip to next substitution point</button>
       <button id="live-skip-to-end">Skip to end of match</button>
       <span class="muted" id="live-status"></span>
-    </div>
-    <div class="live-main-row">
-      <div class="live-pitch-col">
-        ${zoneBarHtml(`${playbackId}-zonebar`)}
-        ${pitchSvgHtml(`${playbackId}-pitch`, competitionKey, resolveTeamColors(state.home.name, state.away.name))}
-      </div>
-      <div class="live-events-col">
-        <div id="${playbackId}-events" class="events"></div>
-      </div>
     </div>`;
 
   const eventsEl = document.getElementById(`${playbackId}-events`);
@@ -903,7 +960,7 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
             method: "POST", headers: {"Content-Type": "application/json"},
             body: JSON.stringify({choice: btn.dataset.choice}),
           });
-          renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
+          renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey, monteCarloHandler);
         } catch (e) {
           showError(status, "Error: " + e.message);
         }
@@ -923,32 +980,33 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
   wirePlaybackControls(playbackId, reveal);
   liveRevealProgress[boxKey].shown = state.events.length;
   wireTabGroups(box);
+  wireCollapsibles(box);
   // User-reported: opening Team management mid-reveal didn't actually stop
   // the scoreboard/commentary from continuing to animate underneath it -
   // confusing when the whole point of switching there is to react to what
-  // just happened. The outer Live stats/Team management/Monte Carlo tabs
-  // already toggle `.active` via `wireTabGroups` above; this just also
-  // pauses the paced reveal (`reveal.stop()`) the moment "Team management"
-  // becomes the active tab, and resumes it (`reveal.resume()`) the moment
-  // any OTHER tab (or closing team management back to nothing) becomes
-  // active - `addEventListener` here runs AFTER `wireTabGroups`'s own
-  // `onclick` has already updated `.active`, so checking it mid-handler is
-  // reliable.
+  // just happened. Now that the pitch+commentary view is its own "Match"
+  // tab (not always visible underneath every other tab any more - see
+  // above), the same reasoning extends to every other tab, not just Team
+  // management: if you can't see the pitch, the reveal pauses, full stop -
+  // switching back to "Match" (or closing a tab back to nothing) resumes
+  // it. The outer tabs already toggle `.active` via `wireTabGroups` above;
+  // `addEventListener` here runs AFTER `wireTabGroups`'s own `onclick` has
+  // already updated `.active`, so checking it mid-handler is reliable.
   box.querySelectorAll(`.tab-btn[data-tabgroup="${playbackId}-tabs"]`).forEach(btn => {
     btn.addEventListener("click", () => {
-      if (btn.dataset.tab === "teammgmt" && btn.classList.contains("active")) {
+      if (btn.dataset.tab !== "match" && btn.classList.contains("active")) {
         reveal.stop();
       } else if (!reveal.isDone()) {
         reveal.resume();
       }
     });
   });
-  // Team management can already be the active tab on THIS render (tab
+  // Some non-"match" tab can already be the active one on THIS render (tab
   // choice is remembered across re-renders - see `activeTabByGroup` in
-  // app_tournament.js - and the red-card/injury incident jump forces it
-  // open too), not just reached by a click just now - pause immediately in
-  // that case rather than waiting for the next click.
-  if (activeTabByGroup[`${playbackId}-tabs`] === "teammgmt") reveal.stop();
+  // app_tournament.js - and the red-card/injury incident jump forces
+  // "teammgmt" open too), not just reached by a click just now - pause
+  // immediately in that case rather than waiting for the next click.
+  if (activeTabByGroup[`${playbackId}-tabs`] !== "match") reveal.stop();
 
   box.querySelectorAll(".live-apply-tactics-btn").forEach(btn => {
     btn.onclick = async () => {
@@ -964,17 +1022,17 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
             favored_player: readFavoredPlayer(`${playbackId}-tac-${side}`),
           }),
         });
-        renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
+        renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey, monteCarloHandler);
       } catch (e) {
         showError(status, "Error: " + e.message);
       }
     };
   });
 
-  const rerenderThis = () => renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
+  const rerenderThis = () => renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey, monteCarloHandler);
   wireLiveTeamPitchDnD(box, state, rerenderThis);
   box.querySelectorAll(".live-save-team-btn").forEach(btn => {
-    btn.onclick = () => saveLivePendingTeam(state, btn.dataset.side, boxId, onFinished, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
+    btn.onclick = () => saveLivePendingTeam(state, btn.dataset.side, boxId, onFinished, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey, monteCarloHandler);
   });
   box.querySelectorAll(".live-discard-team-btn").forEach(btn => {
     btn.onclick = () => { clearPendingActions(state, btn.dataset.side); rerenderThis(); };
@@ -1052,7 +1110,7 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
         body: JSON.stringify({stop_on_incident_for: humanControlledTeamNames()}),
       });
       jumpToTeamManagementIfIncident(next);
-      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
+      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey, monteCarloHandler);
     } catch (e) {
       showError(status, "Error: " + e.message);
     }
@@ -1077,7 +1135,7 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
         body: JSON.stringify({stop_on_incident_for: humanControlledTeamNames()}),
       });
       jumpToTeamManagementIfIncident(next);
-      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
+      renderLiveMatchState(next, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey, monteCarloHandler);
     } catch (e) {
       showError(status, "Error: " + e.message);
     }
@@ -1130,7 +1188,7 @@ function renderLiveMatchState(state, onFinished, boxId, allowSubsFor, reportTarg
         throw new Error("the match didn't reach full time within a reasonable number of steps - this is a real bug, not expected.");
       }
       jumpToTeamManagementIfIncident(current);
-      renderLiveMatchState(current, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
+      renderLiveMatchState(current, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey, monteCarloHandler);
     } catch (e) {
       showError(status, "Error: " + e.message);
     }
@@ -1218,7 +1276,7 @@ function wireLiveTeamPitchDnD(box, state, rerenderThis) {
 // queuing the drag and saving) stops the replay there - already-applied
 // actions stay applied (the server already committed them), the rest stay
 // queued so the user can see what's left and decide to discard it.
-async function saveLivePendingTeam(state, side, boxId, onFinished, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey) {
+async function saveLivePendingTeam(state, side, boxId, onFinished, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey, monteCarloHandler) {
   const status = document.getElementById("live-status");
   const key = livePendingKeyFor(state, side);
   const queue = (livePendingActions[key] || []).slice();
@@ -1250,10 +1308,10 @@ async function saveLivePendingTeam(state, side, boxId, onFinished, allowSubsFor,
     }
     delete livePendingActions[key];
     setStatus(status, "");
-    renderLiveMatchState(current, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
+    renderLiveMatchState(current, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey, monteCarloHandler);
   } catch (e) {
     showError(status, "Could not save all changes: " + e.message);
-    renderLiveMatchState(current, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey);
+    renderLiveMatchState(current, onFinished, boxId, allowSubsFor, reportTargetId, allowMonteCarloPreview, competitionKey, monteCarloHandler);
   }
 }
 
@@ -2849,7 +2907,15 @@ function wirePlaybackControls(idPrefix, reveal) {
 // stays a no-op for any `renderReport` caller with no matching setup block
 // (e.g. a tournament fixture's in-place report, which already hides its
 // own setup via `setSetupSectionsVisible`).
-const REPORT_SETUP_IDS = {report: "friendly-setup", "draft-report": "draft-setup"};
+const REPORT_SETUP_IDS = {
+  report: "friendly-setup", "draft-report": "draft-setup",
+  // Classic Matches: both the human draft panel AND the AI's own
+  // auto-drafted lineup panel (`#classic-match-setup`, wraps both) stayed
+  // fully expanded through the whole match AND the finished report - the
+  // single worst overflow found in the user's own mode-by-mode audit
+  // (~2500px on the finished report alone).
+  "classic-live-area": "classic-match-setup",
+};
 function collapseReportSetup(targetId) {
   const setupId = REPORT_SETUP_IDS[targetId || "report"];
   if (!setupId) return "";

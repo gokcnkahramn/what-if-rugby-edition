@@ -27,12 +27,12 @@ from __future__ import annotations
 import json
 import urllib.request
 import urllib.error
-from pathlib import Path
 from typing import Dict, List, Optional
 
+from ...paths import cache_root
 from .club_registry import CLUB_REGISTRY, clubs_active_in_season
 
-CACHE_DIR = Path(__file__).resolve().parent.parent / "cache" / "rugby_data_repo"
+CACHE_DIR = cache_root() / "rugby_data_repo"
 RAW_BASE = "https://raw.githubusercontent.com/transientlunatic/Rugby-Data/master/json"
 
 # This project's league key -> the repo's own file-name prefix. Super Rugby

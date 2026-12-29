@@ -52,7 +52,7 @@ body::before {
 }
 
 header {
-  padding: 16px 24px;
+  padding: 10px 24px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -64,7 +64,7 @@ header p { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
-  padding: 16px 24px;
+  padding: 10px 20px;
 }
 
 @media (max-width: 900px) {
@@ -75,13 +75,23 @@ header p { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 14px;
+  padding: 10px;
 }
 
 .panel h2 {
   margin: 0 0 10px;
   font-size: 1.05rem;
 }
+
+/* Panel section headings/descriptions used their browser-default block
+   margins (h3 ~1.17em top+bottom, p ~1em top+bottom) - fine for a single
+   panel, but screens stacking several panels (e.g. Draft mode's pool-setup
+   screen, 4 panels) accumulated that into real page overflow with nothing
+   actually dense about the content. Tightened the same way `.panel h2`
+   already was, not touched content-wise. */
+.panel h3 { margin: 0 0 8px; }
+.panel p { margin: 0 0 8px; }
+.panel p:last-child { margin-bottom: 0; }
 
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
 
@@ -114,15 +124,24 @@ select, input[type=text], input[type=number] {
   margin-top: 10px;
 }
 
+/* Draft mode's "build your XV" screen only ever has ONE team panel (the
+   AI's side was already auto-drafted elsewhere) - unlike Friendly match's
+   two-side-by-side `.teams` grid, there's no second panel competing for
+   width here, so let it use the full row and spread its 15 position slots
+   into 5 columns x 3 rows instead of 3 x 5. Same slot count, same info,
+   just not needlessly tall in a half-width column. */
+#panel-draft-human { grid-column: 1 / -1; }
+#panel-draft-human .pitch { grid-template-columns: repeat(5, 1fr); }
+
 .slot {
   background: var(--panel2);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 6px 8px;
+  padding: 5px 7px;
   text-align: left;
   font-size: 0.78rem;
   cursor: pointer;
-  min-height: 42px;
+  min-height: 36px;
 }
 .slot .pos { color: var(--muted); display: block; font-size: 0.7rem; }
 .slot.filled { border-color: var(--accent); }
@@ -130,7 +149,19 @@ select, input[type=text], input[type=number] {
 
 .candidates {
   margin-top: 10px;
-  max-height: 260px;
+  max-height: 200px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+/* User-reported: the team-build screen's biggest single source of page
+   overflow (~623px of a panel's own ~1096px) was this up-to-40-button
+   wrapping bench picker (`TeamBuilder.renderFinish`, app_core.js) having no
+   height cap at all, unlike the position-candidates list above it
+   (`.candidates`, already internally scrollable) - same fix here. */
+.bench-pick-list {
+  max-height: 160px;
   overflow-y: auto;
   border-top: 1px solid var(--border);
   padding-top: 8px;
@@ -162,7 +193,7 @@ select, input[type=text], input[type=number] {
    below, each team's real jersey color along the bottom) - one consistent
    style reused everywhere a live match shows its score, not a copy of any
    one specific broadcaster's own graphics. */
-.broadcast-scoreboard { margin: 10px 0; max-width: 420px; }
+.broadcast-scoreboard { margin: 6px 0; max-width: 420px; }
 .bsb-row { display: flex; align-items: center; justify-content: space-between; background: var(--panel2); border: 1px solid var(--border); border-radius: 8px 8px 0 0; padding: 8px 14px; }
 .bsb-side { display: flex; align-items: center; gap: 6px; min-width: 90px; }
 .bsb-row .bsb-side:last-child { justify-content: flex-end; }
@@ -263,7 +294,20 @@ select, input[type=text], input[type=number] {
    more reliably). The overlay matches the SVG's own `aspect-ratio: 3/2` /
    `viewBox="0 0 150 100"` exactly, so each marker's `left`/`top` percentage
    (x/150, y/100) lines up with no distortion to correct for. */
-.live-team-pitch { position: relative; width: 100%; aspect-ratio: 3 / 2; margin: 10px auto; }
+/* User-reported overflow (Tournament mode's "Team management" tab, but this
+   is shared by every mode): at `.wide-split-main`'s narrower column width,
+   `width: 100%; aspect-ratio: 3/2` alone made this diagram ~557px tall on
+   its own, before the tactics panel/bench chips/lineup table even render -
+   almost the entire page's measured overflow. Capping `.pitch-svg`'s own
+   `max-height` wouldn't actually shrink this box (its HEIGHT is derived
+   from its WIDTH via `aspect-ratio`, not the other way around, and the
+   child `.pitch-svg` just fills whatever box this one computes) - instead
+   cap the WIDTH via `max-width` (`max-height * 1.5`, the same 3:2 ratio)
+   so the box shrinks uniformly and the SVG's `viewBox="0 0 150 100"` stays
+   undistorted, same effect as capping height but applied to the dimension
+   that's actually free to shrink here. `margin: 10px auto` already centers
+   it once it's narrower than its column. */
+.live-team-pitch { position: relative; width: 100%; max-width: calc(38vh * 1.5); aspect-ratio: 3 / 2; margin: 6px auto; }
 .live-team-pitch .pitch-svg { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; margin: 0; }
 .live-pitch-overlay { position: absolute; inset: 0; }
 .live-pitch-marker {
@@ -482,7 +526,9 @@ header, .breadcrumb, .screen {
 }
 
 /* ===== Screens / navigation (mode-select -> friendly|tournament -> ...) ===== */
-.screen { padding: 0 24px 40px; }
+.screen { padding: 0 24px 24px; }
+.screen > h2 { margin: 0 0 8px; }
+.screen > p.muted { margin: 0 0 8px; }
 .hidden { display: none !important; }
 
 /* A real in-progress tournament/season screen's live match (or current-
@@ -517,8 +563,33 @@ header, .breadcrumb, .screen {
   .wide-split-side { position: static; max-height: none; width: 100%; max-width: none; }
 }
 
+/* User-reported: clicking a match score inside the sidebar (Results so
+   far/bracket/injury-report/card-report) used to render that match's full
+   report INLINE, stacked below whichever sidebar tab was open
+   (`tournament-match-detail-live`) - a full box-score report is easily
+   taller than the sidebar's own `max-height`, so this was the other real
+   source of the sidebar needing its own scroll (`.wide-split-side`'s
+   `overflow-y: auto` above exists mostly because of this). A plain modal
+   overlay instead - doesn't touch the sidebar's own layout/height at all,
+   and a deliberately-opened full report having its OWN scroll is a normal,
+   expected pattern (unlike an always-visible sidebar needing one). Reused
+   by `showMatchDetailModal` (app_tournament.js) - generic enough for any
+   other "open this one thing full-screen" need later. */
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 24px; overflow-y: auto;
+}
+.modal-card {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+  padding: 18px; max-width: 900px; width: 100%;
+  margin: auto;
+}
+.modal-close-row { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+
 .breadcrumb {
-  padding: 10px 24px;
+  padding: 6px 24px;
   border-bottom: 1px solid var(--border);
   display: flex;
   gap: 8px;
@@ -708,7 +779,7 @@ header, .breadcrumb, .screen {
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 10px 14px;
-  margin-top: 14px;
+  margin-top: 8px;
 }
 .collapsible-header:hover { border-color: var(--accent); }
 .collapsible-body { padding: 10px 2px; }
@@ -717,9 +788,9 @@ header, .breadcrumb, .screen {
 
 /* FM-style tab switching (`tabGroupHtml`/`wireTabGroups`) - a row of
    buttons, one content area, exactly one tab's body visible at a time. */
-.tab-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.tab-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .tab-btn.active { background: var(--accent2); border-color: var(--accent); }
-.tab-content { margin-top: 8px; }
+.tab-content { margin-top: 6px; }
 .tab-body.hidden { display: none !important; }
 
 /* Team management (tactics/substitutions) collapsible on the live match
@@ -828,6 +899,7 @@ table.stats {
 
 /* Visible scroll affordance for any horizontally-scrollable area. */
 .candidates::-webkit-scrollbar,
+.bench-pick-list::-webkit-scrollbar,
 #events::-webkit-scrollbar,
 .events::-webkit-scrollbar,
 table.stats::-webkit-scrollbar {
@@ -835,6 +907,7 @@ table.stats::-webkit-scrollbar {
   width: 8px;
 }
 .candidates::-webkit-scrollbar-thumb,
+.bench-pick-list::-webkit-scrollbar-thumb,
 #events::-webkit-scrollbar-thumb,
 .events::-webkit-scrollbar-thumb,
 table.stats::-webkit-scrollbar-thumb {

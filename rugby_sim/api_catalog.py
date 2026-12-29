@@ -15,7 +15,9 @@ from flask import Blueprint, jsonify, request
 
 from .data.legends import get_all_legends
 from .data.national_teams import POOLS
-from .data.sources.pool_builder import DEFAULT_SEASON, NATION_DISPLAY, NATION_TO_CODE
+from .data.sources.pool_builder import (
+    ALL_TEAM_IDS, DEFAULT_SEASON, NATION_DISPLAY, NATION_TO_CODE, _collect_season_player_ids,
+)
 from .models import Player, Position
 from .tournament import ALL_TEAMS_2027, CODE_BY_NATION, POOLS_2027
 from .webapp_state import _PLAYER_BY_ID, _player_json, _register
@@ -29,6 +31,39 @@ def api_unions():
         {"code": code, "name": NATION_DISPLAY.get(code, code)}
         for code in sorted(POOLS.keys())
     ])
+
+
+#: Same flat candidate list as the frontend's own `SEASON_YEARS` (`app_core.js`)
+#: and `api_tournament.py`'s `_TOURNAMENT_SEASON_CANDIDATES` - real rugbydata
+#: coverage is 2022-2026 (see README).
+_UNION_SEASON_CANDIDATES = ["2022", "2023", "2024", "2025", "2026"]
+
+
+@bp.get("/api/union/<code>/seasons")
+def api_union_seasons(code: str):
+    """Which of `_UNION_SEASON_CANDIDATES` this specific union actually has
+    real rugbydata rows for - user-reported: the union+season picker offered
+    years that silently fell back to a different real season server-side
+    (`build_union_pool`'s own `_collect_raw_entries` fallback, see its
+    docstring) with no way to tell in advance which years were real. Mirrors
+    `ClubEntry.first_season`/`last_season` (`club_registry.py`) for clubs,
+    computed live here instead of hand-curated since a union's real season
+    coverage is only knowable by actually checking the dataset (same
+    reasoning as `api_tournament_real_seasons`'s own "try loading it" check) -
+    cheap after the first call since `fetch_team_matches` (via
+    `_collect_season_player_ids`) is disk-cached. A wiki-only union (no
+    rugbydata team_id - see `TIER2_WIKI_ONLY_TEAM_IDS`) isn't season-bound at
+    all (`build_wikipedia_pool` always returns its one current squad
+    regardless of season), so every candidate year counts as real for it.
+    """
+    entry = ALL_TEAM_IDS.get(code)
+    if entry is None:
+        return jsonify({"years": list(_UNION_SEASON_CANDIDATES)})
+    team_id, _dataset_name, _nation = entry
+    if team_id is None:
+        return jsonify({"years": list(_UNION_SEASON_CANDIDATES)})
+    years = [y for y in _UNION_SEASON_CANDIDATES if _collect_season_player_ids(team_id, y)]
+    return jsonify({"years": years or list(_UNION_SEASON_CANDIDATES)})
 
 
 @bp.get("/api/clubs")

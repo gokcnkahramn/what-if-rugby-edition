@@ -730,8 +730,14 @@ function handleSeasonSessionState(state) {
   html += tabGroupHtml("season-sidebar", tabs);
   progressBox.innerHTML = html;
   wireTabGroups(progressBox);
+  // Same fix as Tournament mode's own sidebar (`app_tournament.js`'s
+  // `renderTournamentProgress`) - `showMatchDetail(matchId, "season-progress")`
+  // used to render the full match report INLINE, replacing this whole
+  // sidebar's tabs with it (worse here than Tournament's own bug, since
+  // `season-progress` IS the entire `.wide-split-side` container, not just
+  // a slot below the tabs) - opens as a modal instead.
   progressBox.querySelectorAll(".match-link").forEach(btn => {
-    btn.onclick = () => showMatchDetail(btn.dataset.matchId, "season-progress");
+    btn.onclick = () => showMatchDetailModal(btn.dataset.matchId);
   });
   progressBox.querySelectorAll(".season-block-link").forEach(btn => {
     btn.onclick = async () => {
