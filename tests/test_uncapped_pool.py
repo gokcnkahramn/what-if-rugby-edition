@@ -3,23 +3,20 @@
 fetched (disk-cached) Wikipedia wikitext, same convention as the rest of
 this project's Wikipedia-backed tests - no invented fixtures."""
 
-from rugby_sim import webapp
-from rugby_sim.data.sources.pool_builder import build_season_pool
-from rugby_sim.data.sources.uncapped_pool import (
-    SUPER_RUGBY_TEAM_TITLES,
-    _parse_senior_squad,
-    _parse_super_rugby_team_names,
-    build_uncapped_pool,
-    fetch_league_club_names,
-    fetch_super_rugby_club_titles,
+from rugby_sim.data.sources.club_pages import (
+    SUPER_RUGBY_SEASON_PAGE, SUPER_RUGBY_TEAM_TITLES, fetch_league_club_names, fetch_super_rugby_club_titles,
+    parse_senior_squad, parse_super_rugby_team_names,
 )
+from rugby_sim.data.sources.pool_builder import build_season_pool
+from rugby_sim.data.sources.uncapped_pool import build_uncapped_pool
 from rugby_sim.data.sources.wikipedia_squad import fetch_wikitext
+from tests.app_client import get, post
 
 
 def test_parse_senior_squad_leicester_real_wikitext():
     wikitext = fetch_wikitext("Leicester Tigers")
     assert wikitext, "expected to fetch Leicester Tigers wikitext (live or disk-cached)"
-    entries = _parse_senior_squad(wikitext)
+    entries = parse_senior_squad(wikitext)
     assert entries, "expected to parse at least one squad entry"
     names = {e["name"] for e in entries}
     # Freddie Steward is a well-known, long-capped England fullback - must
@@ -74,10 +71,9 @@ def test_fetch_league_club_names_real_wikitext():
 
 
 def test_parse_super_rugby_team_names_real_wikitext():
-    from rugby_sim.data.sources.uncapped_pool import SUPER_RUGBY_SEASON_PAGE
     wikitext = fetch_wikitext(SUPER_RUGBY_SEASON_PAGE)
     assert wikitext, "expected to fetch the Super Rugby Pacific season page (live or disk-cached)"
-    names = _parse_super_rugby_team_names(wikitext)
+    names = parse_super_rugby_team_names(wikitext)
     assert set(names) == set(SUPER_RUGBY_TEAM_TITLES.keys())
     assert len(names) == 11
 
@@ -127,23 +123,10 @@ def test_build_season_pool_include_uncapped_dedupes_against_capped():
             assert p.data_source != "uncapped_wikipedia_archetype"
 
 
-def test_season_start_endpoint_include_uncapped_returns_separate_list():
-    webapp.app.config["TESTING"] = True
-    client = webapp.app.test_client()
-
-    plain = client.post("/api/season/start", json={"nation_code": "ENG", "year": 2026})
-    assert plain.status_code == 200
-    assert plain.get_json()["uncapped_pool"] == []
-
-    with_uncapped = client.post(
-        "/api/season/start", json={"nation_code": "ENG", "year": 2026, "include_uncapped": True},
-    )
-    assert with_uncapped.status_code == 200
-    data = with_uncapped.get_json()
-    assert len(data["uncapped_pool"]) > 0
-    pool_names = {p["name"] for p in data["pool"]}
-    uncapped_names = {p["name"] for p in data["uncapped_pool"]}
-    # Clearly separate, never silently merged into the main pool.
-    assert pool_names.isdisjoint(uncapped_names)
-    for p in data["uncapped_pool"]:
-        assert p["data_source"].startswith("uncapped_wikipedia")
+def test_a_country_can_pick_from_everybody_who_could_play_for_it():
+    capped = {p["name"] for p in get("/api/pool/ENG", season="2026")}
+    season = post("/api/season/open", kind="nation", code="ENG", year=2026)
+    everybody = get(f"/api/season/{season['id']}/call_ups")["pool"]
+    names = [p["name"] for p in everybody]
+    assert capped < set(names) and len(names) == len(set(names))
+    assert any(p["data_source"].startswith("uncapped_wikipedia") for p in everybody)

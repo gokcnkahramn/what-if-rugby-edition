@@ -1,72 +1,46 @@
-"""Spatial-engine injury-rate calibration.
+"""How many injuries a match on the Spatial Engine has, which ones, and how often
+nobody is left to come on.
 
-Measures how many injuries/match the spatial engine's injury system
-(`rugby_sim/engine/spatial/injuries.py`) actually produces, against the old
-engine's own baseline: `P_INJURY_PER_DRIVE=0.012` x ~32 drives/match x 2
-teams =~ 0.77/match before its own up-to-1.5x fatigue multiplier (so a
-realistic target band is roughly 0.7-1.3 injuries/match).
+The Old Engine has about one a match, more when both sides are tired. What to change
+if this one is far from it is `personnel.HURT`.
 
-Small sample (a full 80-minute spatial match costs real wall-clock seconds -
-see `calibrate_spatial_ratings.py`'s own docstring for the same caveat), not
-a predictive-accuracy claim - a directional check to tune the per-event
-chance constants in `injuries.py` into a realistic band, same honesty rule as
-every other calibration script in this project.
-
-Run: `python scripts/calibrate_spatial_injuries.py` (same pre-existing
-PYTHONPATH quirk as every other `scripts/*.py` here for non-ASCII checkout
-paths - see `calibrate_spatial_ratings.py`).
+Run: `python scripts/calibrate_spatial_injuries.py` (about a minute)
 """
 
 from __future__ import annotations
 
-import time
+import sys
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 
-from rugby_sim.data.sources.auto_draft import auto_draft_lineup
-from rugby_sim.data.sources.pool_builder import build_union_pool
-from rugby_sim.engine.spatial.constants import SIM_DT
-from rugby_sim.engine.spatial.simulation import SpatialSimulation
-from rugby_sim.models.team import Team
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-RUNS = 12
-FULL_MATCH_SECONDS = 4800.0
+from realism import PAIRS, SQUAD_SEASON, WORKERS, build_squads  # noqa: E402
+
+from rugby_sim.engine.spatial.simulation import SpatialSimulation  # noqa: E402
+
+MATCHES = 60
+
+
+def _injuries(job: tuple) -> tuple:
+    home, away, seed = job
+    sim = SpatialSimulation(home, away, seed=seed)
+    sim.play_to_the_end()
+    return sim.state.injuries, sum(event.kind == "injury_without_cover" for event in sim.story.events)
 
 
 def main() -> None:
-    pool_home = build_union_pool("ENG", season="2024")
-    pool_away = build_union_pool("FRA", season="2024")
-    home = Team(name="England", short_code="ENG", lineup=auto_draft_lineup(pool_home))
-    away = Team(name="France", short_code="FRA", lineup=auto_draft_lineup(pool_away))
-
-    totals = []
-    severity_counts: Counter = Counter()
-    type_counts: Counter = Counter()
-    no_cover_count = 0
-    t_start = time.perf_counter()
-    for run_i in range(RUNS):
-        sim = SpatialSimulation(home, away, seed=1000 + run_i)
-        ticks = int(round(FULL_MATCH_SECONDS / SIM_DT))
-        for _ in range(ticks):
-            sim.step()
-        injuries = sim.state.injuries
-        totals.append(len(injuries))
-        for inj in injuries:
-            severity_counts[inj["severity"]] += 1
-            type_counts[inj["type"]] += 1
-        # Agents that ended the match injured with no replacement are still
-        # in `sim.state.agents` parked off-pitch (x == -10) - count them to
-        # sanity-check the no-bench-cover path actually gets exercised.
-        no_cover_count += sum(1 for a in sim.state.agents if a.injured and a.x == -10.0)
-        print(f"  run {run_i}: {len(injuries)} injuries -> {[i['type'] for i in injuries]}")
-
-    elapsed = time.perf_counter() - t_start
-    mean = sum(totals) / len(totals)
-    print(f"\n{RUNS} full 80-minute matches, {elapsed:.0f}s total ({elapsed / RUNS:.1f}s/match)")
-    print(f"Mean injuries/match: {mean:.2f} (target band: ~0.7-1.3, old engine's own baseline)")
-    print(f"Per-match counts: {totals}")
-    print(f"Severity breakdown: {dict(severity_counts)}")
-    print(f"Type breakdown: {dict(type_counts)}")
-    print(f"Agents left on with no bench cover (played a player down): {no_cover_count}")
+    squads = {code: team for (code, _season), team in build_squads((SQUAD_SEASON,)).items()}
+    jobs = [(squads[a], squads[b], 1000 + i) for i, (a, b) in enumerate((PAIRS * 2)[:MATCHES])]
+    with ProcessPoolExecutor(WORKERS) as pool:
+        matches = list(pool.map(_injuries, jobs))
+    injuries = [injury for found, _ in matches for injury in found]
+    print(f"{MATCHES} matches, {len(injuries) / MATCHES:.2f} injuries in each of them (about 1 is right)")
+    print("in a match:", dict(sorted(Counter(len(found) for found, _ in matches).items())))
+    print("severity:  ", dict(Counter(injury["severity"] for injury in injuries).most_common()))
+    print("type:      ", dict(Counter(injury["type"] for injury in injuries).most_common()))
+    print("nobody left to come on:", sum(uncovered for _, uncovered in matches))
 
 
 if __name__ == "__main__":

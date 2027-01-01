@@ -1,86 +1,79 @@
-"""Tactical-stance system - Phase 2 placeholder, extended Phase 7.
-
-Mirrors `match_engine.py`'s own real 3-axis tactics system (`TACTIC_CHOICES`:
-attack_shape/defensive_style/kick_tendency, each resolved to a [-1,1] float,
-plus `KICK_STYLE_CHOICES` and a "favored player" weight boost) rather than
-inventing a new tactics vocabulary - same labels, same axis meaning, applied
-to this engine's own per-tick decision points (`utility_ai.py`'s lane
-width/press depth, `passing.py`'s target bias, `kicking.py`'s kick
-frequency) instead of `match_engine.py`'s own team-rating formulas.
+"""How the two sides of a Spatial Engine match want to play, and what that is
+worth. The choices and their worth are the ones of the Old Engine
+(`rules/tactics.py`, `rules/matchups.py`); what they do on the field is up to
+`attack.py`, `defence.py` and `kicking.py`.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Dict, Optional
 
-# Identical axis/choice labels and values to match_engine.py's TACTIC_CHOICES -
-# a chosen value REPLACES this engine's own attribute-derived default for
-# that axis, same "explicit choice overrides derived behaviour" semantics.
-TACTIC_CHOICES: Dict[str, Dict[str, float]] = {
-    "attack_shape": {"forward_heavy": 0.8, "balanced": 0.0, "backs_heavy": -0.8},
-    "defensive_style": {"blitz": 0.8, "balanced": 0.0, "drift": -0.8},
-    "kick_tendency": {"kick_heavy": 0.8, "balanced": 0.0, "ball_in_hand": -0.8},
-}
-
-# Same kick-type label set as match_engine.py's KICK_STYLE_CHOICES. NOTE: this
-# engine's `kicking.py` only implements ONE kick type (a territorial box/
-# clearance kick) - there is no per-style kick selection to boost here, unlike
-# the team-level engine's multi-type kick model. The label is still accepted
-# and stored (so a future kick-type expansion has a slot to read from without
-# another plumbing pass), but today only `kick_tendency` has a real effect
-# (via `kicking.py`'s `should_consider_kick` frequency scaling).
-KICK_STYLE_CHOICES = ("grubber", "chip", "cross_field", "box_kick")
-
-# Comparable in spirit to match_engine.py's FAVORED_PLAYER_WEIGHT_BOOST (a
-# bounded, additive nudge, not a guarantee) - applied in `passing.py`'s
-# pass-target scoring when the named player is a legal candidate.
-FAVORED_PLAYER_SCORE_BONUS = 6.0
+from ..rules.matchups import favourite_pays, natural_plan, plan_pays, strengths
+from ..rules.tactics import FAVORED_PLAYER_BOOST, KICK_STYLE_BOOST, KICK_STYLE_CHOICES, OTHER_KICKS, TACTIC_CHOICES
+from .match_state import SpatialMatchState
+from .pitch import OTHER, SIDES
+from .player_agent import PlayerAgent
 
 
-@dataclass
-class TacticalStance:
-    name: str = "balanced"
-    attacking_width: float = 1.0  # multiplier on how wide backs spread off the carrier
-    defensive_line_depth_m: float = 8.0  # how far defenders sit off their own try line when not pressing
+class TeamPlan:
+    """One side's tactics as numbers from -1 to 1."""
 
-    # Phase 7: the real 3-axis system, each already resolved to its [-1,1]
-    # float (see `TACTIC_CHOICES`) rather than stored as a label - decision
-    # points read the float directly, same as `match_engine.py`'s own
-    # resolved-axis reads.
-    attack_shape: float = 0.0
-    defensive_style: float = 0.0
-    kick_tendency: float = 0.0
-    kick_style: str = "auto"
-    favored_player: Optional[str] = None  # a player's name, or None
+    def __init__(self, choices: Optional[Dict[str, Optional[str]]] = None):
+        """`choices`: axis of `TACTIC_CHOICES` -> choice, "kick_style" and
+        "favored_player" (a name). What is missing follows from the players."""
+        choices = choices or {}
+        self._chosen = {axis: values[choices[axis]] for axis, values in TACTIC_CHOICES.items() if choices.get(axis) in values}
+        self.kick_style = choices.get("kick_style") if choices.get("kick_style") in KICK_STYLE_CHOICES else None
+        self.favourite: Optional[str] = choices.get("favored_player") or None
+        # Above 0: through the forwards; a line that rushes up; kicks for ground.
+        self.attack_shape = self.defensive_style = self.kick_tendency = 0.0
 
+    def suits(self, own: Dict[str, float]) -> None:
+        """Works the three out for players with these `strengths`."""
+        for axis in TACTIC_CHOICES:
+            setattr(self, axis, self._chosen[axis] if axis in self._chosen else natural_plan(axis, own))
 
-def default_stance() -> TacticalStance:
-    return TacticalStance()
+    def likes_kick(self, kind: str) -> float:
+        """How many times as often as usual this attacking kick is tried."""
+        if self.kick_style is None:
+            return 1.0
+        return KICK_STYLE_BOOST if kind == self.kick_style else OTHER_KICKS
 
-
-def build_stance(choices: Optional[Dict[str, Optional[str]]] = None) -> TacticalStance:
-    """Build a `TacticalStance` from a `match_engine.py`-shaped choices dict,
-    e.g. `{"attack_shape": "forward_heavy", "kick_style": "box_kick",
-    "favored_player": "J. Smith"}`. Unset/unknown axes keep the neutral 0.0
-    default (equivalent to match_engine.py's "leave the axis unset" case -
-    this engine has no attribute-derived per-axis default to fall back to,
-    so "unset" and "balanced" both mean 0.0 here)."""
-    stance = default_stance()
-    if not choices:
-        return stance
-    for axis, choice_map in TACTIC_CHOICES.items():
-        choice = choices.get(axis)
-        if choice in choice_map:
-            setattr(stance, axis, choice_map[choice])
-    kick_style = choices.get("kick_style")
-    if kick_style in KICK_STYLE_CHOICES:
-        stance.kick_style = kick_style
-    favored = choices.get("favored_player")
-    if favored:
-        stance.favored_player = favored
-    return stance
+    def looks_for(self, agent: PlayerAgent) -> float:
+        """The same for giving the ball to a player."""
+        return FAVORED_PLAYER_BOOST if agent.player.name == self.favourite else 1.0
 
 
-def stance_dict(stance: TacticalStance) -> dict:
-    return dict(stance.__dict__)
+class Plans:
+    """Both sides' plans, and what they are worth against each other."""
+
+    def __init__(self, choices: Dict[str, Optional[dict]]):
+        self._of = {side: TeamPlan(choices.get(side)) for side in SIDES}
+        self._pay = dict.fromkeys(SIDES, 0.0)
+
+    def __getitem__(self, side: str) -> TeamPlan:
+        return self._of[side]
+
+    def change(self, side: str, choices: Optional[dict]) -> None:
+        """Replaces everything this side had chosen."""
+        self._of[side] = TeamPlan(choices)
+
+    def work_out(self, state: SpatialMatchState) -> None:
+        """After every change of tactics or players."""
+        slots = {side: [a.slot for a in state.playing(side)] for side in SIDES}
+        has = {side: strengths(slots[side]) for side in SIDES}
+        for side, plan in self._of.items():
+            plan.suits(has[side])
+        for side, plan in self._of.items():
+            own, theirs = has[side], has[OTHER[side]]
+            self._pay[side] = (
+                plan_pays("attack_shape", plan.attack_shape, own, theirs)
+                + plan_pays("kick_tendency", plan.kick_tendency, own, theirs)
+                - plan_pays("defensive_style", self._of[OTHER[side]].defensive_style, theirs, own)
+                + favourite_pays(slots[side], plan.favourite)
+            )
+
+    def pay(self, attacking: str) -> float:
+        """What both plans together are worth to a side when it has the ball, in
+        points of ability."""
+        return self._pay[attacking]

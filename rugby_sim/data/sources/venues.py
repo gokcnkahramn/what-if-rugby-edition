@@ -1,6 +1,5 @@
 """Curated REAL-data registry of rugby test-match stadiums used by the
-"Classic Matches" catalog (`classic_matches.py` and its two Tier-B
-modules). Same convention as `legends.py`/`rankings.py`'s `WR_RANKING_SEED`
+"Classic Matches" catalog (`data/classics/`). Same convention as `legends.py`/`rankings.py`'s `WR_RANKING_SEED`
 - a small, hand-curated, committed-to-the-repo dict, not fetched live.
 
 Every entry is a REAL, verifiable stadium (name, city, country and

@@ -1,0 +1,76 @@
+/* Classic Matches. */
+
+.star { width: 1em; height: 1em; flex: none; }
+.star path { fill: none; stroke: var(--text-3); stroke-width: 1.5; stroke-linejoin: round; }
+.star.earned path { fill: var(--star); stroke: var(--star); }
+.stars { display: inline-flex; gap: .2em; }
+
+/* -- round and round ----------------------------------------------------------- */
+#classics { grid-template-rows: minmax(0, 1.5fr) 26px minmax(0, 1fr); }
+.carousel { min-height: 0; display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; gap: 8px; }
+.turn { border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel); color: var(--text-2); font: 300 40px/1 var(--font); }
+.turn:hover { background: var(--panel-3); color: var(--text); }
+.cards { min-height: 0; min-width: 0; overflow: hidden; touch-action: none; user-select: none; }
+.cards > div { height: 100%; display: grid; grid-template: minmax(0, 1fr) / 1fr 1.25fr 2.1fr 1.25fr 1fr; gap: var(--gap); align-items: center; animation: comes .22s ease-out; }
+@keyframes comes { from { transform: translateX(var(--from)); } }
+.cards .card { width: 100%; height: 82%; min-height: 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 6px;
+  background: linear-gradient(180deg, var(--panel-2), rgba(9, 16, 13, .86)); color: var(--text-2); text-align: center; font: inherit; overflow: hidden; }
+.cards .away-2 { height: 70%; opacity: .7; }
+.cards .card:hover { border-color: var(--chalk); opacity: 1; }
+.cards .middle { height: 100%; border-color: var(--chalk); cursor: grab; }
+.cards .card img { pointer-events: none; }
+.card > b { font: 600 14px/1.2 var(--font-number); color: var(--text); }
+.card.middle > b { font-size: 21px; }
+.card .stars { font-size: 15px; }
+.card.middle .stars { font-size: 24px; }
+.pair { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.pair em { font: 600 15px/1 var(--font-number); color: var(--text-3); }
+.pair .team { position: relative; display: grid; justify-items: center; gap: 5px; }
+.pair .team b { display: none; }
+.card.middle .pair { gap: 34px; }
+.card.middle .pair .team b { display: block; font: 600 16px/1.1 var(--font-number); color: var(--text); }
+.pair .shirt { position: absolute; left: calc(50% + 28px); top: 20px; width: 42px; height: 42px; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .5)); }
+.years { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; }
+.years button { min-width: 0; padding: 0; border: 0; border-radius: 3px; background: var(--panel); color: var(--text-3); font: 600 12px/1 var(--font-number); }
+.years button:hover { background: var(--panel-3); color: var(--text); }
+.years .played { box-shadow: inset 0 -2px 0 var(--star); }
+.years button[aria-pressed="true"] { background: var(--chalk); color: var(--ink); }
+
+/* -- the story, and what is asked for ------------------------------------------------ */
+.stories { min-height: 0; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--gap); }
+.stories .body p { margin: 0; color: var(--text-2); }
+.stories .body .real { margin-bottom: 6px; font: 600 19px/1.2 var(--font-number); color: var(--text); }
+.stories header .shirt { width: 20px; height: 20px; }
+.objectives { display: grid; align-content: start; gap: 6px; }
+.objectives p { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--text-2); }
+.objectives .star { font-size: 18px; }
+
+/* -- the verdict ------------------------------------------------------------------------ */
+#verdict { place-items: center; }
+#verdict .panel { width: min(860px, 100%); max-height: 100%; }
+.counted { display: grid; justify-items: center; gap: 10px; padding: 34px 20px 22px; }
+.counted .stars { font-size: 74px; }
+.counted p { margin: 0; color: var(--text-2); font: 600 18px/1.2 var(--font-number); }
+.then-and-now { display: grid; grid-template-columns: 1fr 1fr; border: solid var(--line); border-width: 1px 0; text-align: center; }
+.then-and-now > div { display: grid; align-content: center; gap: 8px; padding: 16px 18px; }
+.then-and-now > div + div { border-left: 1px solid var(--line); }
+.then-and-now b { display: flex; align-items: center; justify-content: center; gap: 16px; min-height: 44px; font: 600 19px/1.25 var(--font-number); }
+.then-and-now b > span:not(.crest) { font-size: 34px; }
+#verdict .objectives { padding: 18px 26px 24px; }
+#verdict .objectives .done { color: var(--text); }
+
+@media (max-width: 1450px) {
+  .card.middle > b { font-size: 18px; } .card > b { font-size: 12.5px; }
+  .counted { padding: 24px 20px 16px; }
+}
+@media (min-width: 2400px) {
+  #classics { grid-template-rows: minmax(0, 1.7fr) 32px minmax(0, 1fr); }
+  .cards > div { grid-template-columns: .8fr 1fr 1.25fr 2fr 1.25fr 1fr .8fr; }
+  .cards .away-3 { height: 60%; opacity: .5; }
+  .card.middle > b { font-size: 28px; } .card > b { font-size: 16px; }
+  .card.middle .pair .team b { font-size: 21px; }
+  .card.middle .stars { font-size: 34px; } .card .stars { font-size: 19px; }
+  .stories .body .real { font-size: 25px; } .stories .body { padding: 16px 18px; }
+  .years button { font-size: 14px; }
+  .objectives .star { font-size: 22px; }
+}

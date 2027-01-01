@@ -1,7 +1,13 @@
+from types import SimpleNamespace
+
 from rugby_sim.data import POOLS
 from rugby_sim.data.sources.auto_draft import auto_draft_team
+from rugby_sim.engine.results import MatchResult, PlayerMatchStats
 from rugby_sim.models.position import Position
 from rugby_sim.tournament import Tournament
+from rugby_sim.tournament.report import BracketRound
+from rugby_sim.tournament.tournament_stats import aggregate_player_stats, has_late_knockout_stage
+from tests.squads import make_squad
 
 
 def _teams(codes):
@@ -45,3 +51,37 @@ def test_team_of_tournament_never_repeats_the_same_player_twice():
     report = Tournament(teams).run_round_robin(seed=1)
     chosen_players = [(s.team, id(s.player)) for s in report.team_of_tournament.values()]
     assert len(chosen_players) == len(set(chosen_players))
+
+
+def _match(**scored) -> MatchResult:
+    """Lions v Bears, new objects every time (as after a restart). `scored`
+    is what the Lions' first substitute did."""
+    lions, bears = make_squad("Lions", 1), make_squad("Bears", 2)
+    substitute = lions.lineup.bench[0]
+    return MatchResult(home=lions, away=bears, player_stats=[PlayerMatchStats(substitute, "Lions", **scored)])
+
+
+def _totals(*matches):
+    return aggregate_player_stats(SimpleNamespace(results=list(matches), bracket=[]))
+
+
+def test_a_substitutes_points_count():
+    totals = _totals(_match(tries=2, drop_goals=1))
+    scorers = [s for s in totals.values() if s.points]
+    assert [(s.player.name, s.points, s.matches_started) for s in scorers] == [("Lions 16 Hooker", 13, 0)]
+    assert scorers[0].primary_position == Position.HOOKER
+
+
+def test_a_player_keeps_one_line_when_the_squad_was_loaded_again():
+    totals = _totals(_match(tries=1), _match(tries=1))
+    assert len(totals) == 2 * 15 + 1  # both starting line-ups and the one substitute
+    assert {s.matches_started for s in totals.values()} == {0, 2}
+    assert [s.tries for s in totals.values() if s.tries] == [2]
+
+
+def test_club_play_offs_are_a_late_stage_too():
+    # The club leagues write "Semi-final", the made-up tournaments "semi-final".
+    match = _match()
+    report = SimpleNamespace(results=[match], bracket=[BracketRound(stage="Semi-final", fixtures=[], results=[match])])
+    assert has_late_knockout_stage(report)
+    assert all(s.played_late_stage for s in aggregate_player_stats(report).values() if s.matches_started)

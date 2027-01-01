@@ -1,7 +1,7 @@
 """Rugby Europe Championship: real-fixture replay + roster coverage.
 
 See `real_fixtures.py`'s `TOURNAMENTS["rugby_europe_championship"]` comment
-and `pool_builder.py`'s `TIER2_WIKI_ONLY_TEAM_IDS` comment for the full
+and `union_registry.py`'s own comments for the full
 story. In short: this is ONE real competition (8 unions, two 4-team pools
 with promotion/relegation + a crossover finals weekend), recovered from
 rugbydata via the same team-set+month heuristic every other tournament here
@@ -19,7 +19,8 @@ field a full XV) via the same Wikipedia fallback, now wired generally into
 from rugby_sim.data.sources.pool_builder import build_union_pool
 from rugby_sim.tournament.real_fixtures import load_real_fixtures
 from rugby_sim.tournament.rankings import TeamRankingTracker
-from rugby_sim.tournament.season import SeasonPlan, squad_for_team
+from rugby_sim.tournament.real_squads import squad_for_team
+from rugby_sim.tournament.season_plan import plan_for_a_nation
 from rugby_sim.tournament.tournament import Tournament
 
 REC_TEAMS = {
@@ -51,7 +52,7 @@ def test_each_union_resolves_a_non_empty_pool():
         assert all(
             p.data_source in (
                 "wikipedia", "wikipedia_archetype", "historical_proxy",
-                "historical_archetype", "ea_rugby08_rating",
+                "historical_archetype",
             )
             for p in pool
         )
@@ -64,7 +65,7 @@ def test_each_union_resolves_a_non_empty_pool():
 
 
 def test_season_plan_includes_rugby_europe_championship_block():
-    blocks = SeasonPlan("GEO", 2024)
+    blocks = plan_for_a_nation("GEO", 2024)
     block = next((b for b in blocks if b.key == "rugby_europe_championship"), None)
     assert block is not None
     assert block.kind == "real"
@@ -90,5 +91,5 @@ def test_simulating_rugby_europe_championship_updates_rankings():
     report = tournament.run_real("rugby_europe_championship", season="2024", seed=1)
 
     assert len(report.results) == 12
-    for t in teams:
-        assert rankings.rating(t) != before[t]
+    moved = {t for t in teams if rankings.rating(t) != before[t]}
+    assert moved >= set(teams) - {"Georgia"}  # a victory over somebody ten points behind brings nothing

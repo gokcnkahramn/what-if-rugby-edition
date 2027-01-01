@@ -30,7 +30,8 @@ from typing import Dict, List, Tuple
 
 import pytest
 
-from rugby_sim.data.sources.pool_builder import TIER1_TEAM_IDS, build_union_pool
+from rugby_sim.data.sources.pool_builder import build_union_pool
+from rugby_sim.data.sources.union_registry import TIER1_TEAM_IDS
 from rugby_sim.models.position import Position
 
 SEASON = "2026"

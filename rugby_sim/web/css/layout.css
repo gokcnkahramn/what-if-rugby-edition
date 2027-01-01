@@ -1,0 +1,74 @@
+/* The shell: menu on the left, bar on top, one stage that is never higher than the window. */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body { background: var(--bg); color: var(--text); font: var(--size)/1.35 var(--font); }
+/* The stadium behind everything: sharp at the start, out of focus while there is work to do. */
+body::before { content: ""; position: fixed; inset: -14px; z-index: -1; background: var(--photo) center 45% / cover; filter: blur(4px) brightness(.62) saturate(1.1); }
+body.at-start::before { inset: 0; filter: brightness(.86); }
+body.at-start::after { content: ""; position: fixed; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(6, 12, 9, .8), rgba(6, 12, 9, .25) 45%, rgba(6, 12, 9, .5)), linear-gradient(0deg, rgba(6, 12, 9, .85), transparent 38%); }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--chalk); outline-offset: 1px; }
+
+#kits { position: absolute; }
+
+.app { height: 100dvh; display: grid; grid-template: var(--bar) minmax(0, 1fr) / var(--rail-width) minmax(0, 1fr); }
+
+.bar { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center;
+  gap: 16px; padding: 0 var(--gap) 0 14px; background: var(--rail); border-bottom: 1px solid var(--line); }
+.bar-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.bar-title svg { flex: none; }
+.bar-title b { font: 600 var(--size-title)/1.1 var(--font-number); white-space: nowrap; }
+.bar-title span { color: var(--text-3); font-size: var(--size-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-actions, #aside { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
+
+.rail { display: flex; flex-direction: column; gap: 2px; padding: 8px 3px; background: var(--rail); border-right: 1px solid var(--line); }
+.rail button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 0; flex: 0 1 54px;
+  border: 0; border-radius: var(--radius); background: none; color: var(--text-3); font-size: 10.5px; line-height: 1.1; }
+.rail button:hover { background: var(--panel); color: var(--text); }
+.rail button[aria-current] { background: var(--panel-2); color: var(--chalk); box-shadow: inset 2px 0 0 var(--chalk); }
+.rail svg { width: 20px; height: 20px; }
+.rail .rail-end { margin-top: auto; }
+@media (min-width: 2400px) {
+  .rail button { flex-direction: row; justify-content: flex-start; gap: 12px; padding: 0 12px; flex-basis: 44px; font-size: var(--size); }
+}
+
+.stage { min-height: 0; min-width: 0; display: grid; grid-template: var(--tabs) minmax(0, 1fr) / minmax(0, 1fr); position: relative; }
+.stage > .screen { grid-row: 2; }
+.tabs { display: flex; align-items: stretch; gap: 2px; padding: 0 var(--gap); border-bottom: 1px solid var(--line); background: rgba(9, 16, 13, .6); }
+.tabs[hidden] ~ .screen { grid-row: 1 / -1; }
+.tabs button { padding: 0 14px; border: 0; background: none; color: var(--text-3); font-weight: 600; }
+.tabs button:hover { color: var(--text); }
+.tabs button:disabled { color: var(--text-off); cursor: default; }
+.tabs button[aria-selected="true"] { color: var(--chalk); box-shadow: inset 0 -2px 0 var(--chalk); }
+.tabs .hint { margin-left: auto; align-self: center; color: var(--text-3); font-size: var(--size-small); white-space: nowrap; }
+.tabs .hint b { color: var(--grade-3); font-weight: 600; }
+
+.screen { min-height: 0; min-width: 0; display: grid; gap: var(--gap); padding: var(--gap); }
+.screen[hidden] { display: none; }
+.column { min-height: 0; min-width: 0; display: grid; gap: var(--gap); }
+@media (max-width: 2399px) { .wide-only { display: none !important; } }
+
+/* -- the two teams in the bar ------------------------------------------------- */
+.scoreboard { display: flex; align-items: center; justify-content: center; gap: 16px; min-width: 0; }
+.scoreboard .team { display: flex; align-items: center; gap: 10px; }
+.scoreboard .team b { font: 600 var(--size-title)/1.1 var(--font-number); white-space: nowrap; }
+.scoreboard > .team:last-child, .scoreboard > :last-child .team { flex-direction: row-reverse; }
+.scoreboard .points { display: flex; align-items: center; gap: 12px; font: 600 24px/1 var(--font-number); font-variant-numeric: tabular-nums; }
+.scoreboard .clock { min-width: 54px; padding: 5px 9px; border-radius: 3px; background: var(--panel-2); font-size: 14px; text-align: center; color: var(--chalk); }
+.scoreboard .cards { display: inline-flex; gap: 3px; }
+.scoreboard .cards i { width: 8px; height: 12px; border-radius: 1px; background: var(--yellow-card); }
+.scoreboard .cards i.red { background: var(--red-card); }
+.side-button { height: 34px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--radius); background: none; }
+.side-button:hover { background: var(--panel-2); }
+.side-button[aria-pressed="true"] { border-color: var(--line-strong); background: var(--panel-2); }
+
+/* -- over the stage ------------------------------------------------------------- */
+.message { position: absolute; left: 50%; bottom: 18px; z-index: 8; transform: translateX(-50%); max-width: 80%; padding: 9px 16px; border-radius: var(--radius); background: var(--chalk); color: var(--ink); font-weight: 600; box-shadow: 0 6px 24px rgba(0, 0, 0, .45); }
+.message.problem { background: var(--danger); color: var(--danger-ink); }
+.working { position: absolute; inset: 0; z-index: 7; display: grid; place-items: center; background: rgba(6, 12, 9, .5); }
+.working p { margin: 0; padding: 14px 22px 17px; border-radius: 6px; font: 600 17px/1.3 var(--font-number); background: linear-gradient(90deg, var(--action), var(--action)) 0 100% / 30% 3px no-repeat, var(--rail); animation: working 1.4s ease-in-out infinite alternate; }
+@keyframes working { to { background-position: 100% 100%, 0 0; } }
+.credit { position: absolute; right: 26px; bottom: 7px; color: rgba(243, 240, 227, .7); font-size: 10px; }
+.problem { color: var(--danger); }

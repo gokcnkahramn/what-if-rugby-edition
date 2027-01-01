@@ -17,21 +17,23 @@ these same strings directly rather than translating them):
     v_yaka_bant   - V-neck/collar accent band
     capraz_bant   - diagonal/cross sash band
     yan_panel     - side/shoulder accent panel
+    gogus_bandi   - band across the chest, of one color or of two
+    omuz          - shoulders and top of the chest in another color
     desenli       - decorative motif (tribal/national design) - the
                     frontend renders this as an abstract dot/overlay
                     pattern, not a literal motif (not practical to draw
                     faithfully at jersey-icon scale)
 
 Each entry: {"home": {"type": <str>, "colors": [hex, ...]}, "away": {...}}.
-`colors` is the pattern's OWN accent color(s) on top of whatever base color
-is active for that side - normally `CLUB_COLORS[code]` for both home and
-away, UNLESS `club_away_colors.py` has a genuinely different away base for
-that code (Pro D2/Currie Cup/Japan Rugby League One clubs mostly), in which
-case the away pattern's accent(s) layer on top of THAT instead. `duz`
-entries always carry an empty `colors` list (no accent needed) but are
-still present explicitly for every club, never omitted, so a lookup miss
-unambiguously means "no kit pattern data recorded at all" rather than
-"confirmed plain."
+`colors` is the pattern's OWN accent color(s) on top of the shirt's:
+`CLUB_COLORS[code]` at home, `CLUB_AWAY_COLORS[code]` away. `duz` entries
+always carry an empty `colors` list (no accent needed) but are still present
+explicitly for every club, never omitted, so a lookup miss unambiguously
+means "no kit pattern data recorded at all" rather than "confirmed plain."
+
+Six away shirts that had been noted as plain follow the drawing their color
+is from (see `club_away_colors.py`): those of Edinburgh, the Dragons, the
+Lions, the Scarlets, the Sharks and Toulouse.
 
 A handful of historical clubs (Wasps/Worcester/London Irish/Melbourne
 Rebels) have no single-pattern kit in the user's own notes, just loose
@@ -41,7 +43,7 @@ accent list for a closer swatch, same honest-approximation spirit as
 
 Clubs tracked twice under different registry codes for the same real
 jersey (Oyonnax/Brive/Vannes/US Montauban's Top14+Pro D2 dual entries - see
-`club_registry.py`'s own docstring) get one identical entry per code - same
+`club_list.py`) get one identical entry per code - same
 real kit, just two internal codes. `NIC` (Nice, Pro D2) was filled in after
 the fact from the user's own follow-up description of the real kit (see its
 entry below for the approximation this required).
@@ -95,11 +97,11 @@ CLUB_KIT_PATTERNS: Dict[str, KitPattern] = {
     "LYO": {"home": _duz(), "away": _duz()},
     "MON": {"home": _duz(), "away": _duz()},
     "PAU": {"home": {"type": "yarim", "colors": ["#FFFFFF"]}, "away": _duz()},
-    "PER": {"home": _duz(), "away": {"type": "dikey_cizgi", "colors": ["#DA121A", "#FCDD09"]}},
+    "PER": {"home": _duz(), "away": {"type": "dikey_cizgi", "colors": ["#DA121A"]}},
     "RAC": {"home": {"type": "yatay_cizgi", "colors": ["#FFFFFF"]}, "away": _duz()},
     "SFP": {"home": {"type": "desenli", "colors": ["#002654"]}, "away": {"type": "desenli", "colors": ["#EC0677"]}},
     "TLN": {"home": _duz(), "away": _duz()},
-    "TLS": {"home": _duz(), "away": _duz()},
+    "TLS": {"home": _duz(), "away": {"type": "gogus_bandi", "colors": ["#FF0000", "#000000"]}},
     "MTB": {"home": _duz(), "away": _duz()},
     # -- Top 14: historical/relegated (see club_registry.py) --
     "BRV": {"home": {"type": "yatay_cizgi", "colors": ["#FFFFFF"]}, "away": _duz()},
@@ -116,15 +118,15 @@ CLUB_KIT_PATTERNS: Dict[str, KitPattern] = {
     "BUL": {"home": _duz(), "away": {"type": "desenli", "colors": ["#EC0677"]}},
     "CDF": {"home": {"type": "yatay_cizgi", "colors": ["#1C1C1C"]}, "away": _duz()},
     "CON": {"home": _duz(), "away": _duz()},
-    "DRA": {"home": _duz(), "away": _duz()},
-    "EDI": {"home": _duz(), "away": _duz()},
+    "DRA": {"home": _duz(), "away": {"type": "kareli", "colors": ["#000000"]}},
+    "EDI": {"home": _duz(), "away": {"type": "yatay_cizgi", "colors": ["#000055"]}},
     "GLA": {"home": _duz(), "away": _duz()},
     "LEN": {"home": _duz(), "away": _duz()},
-    "LNS": {"home": _duz(), "away": _duz()},
+    "LNS": {"home": _duz(), "away": {"type": "yatay_cizgi", "colors": ["#000000"]}},
     "MUN": {"home": _duz(), "away": _duz()},
     "OSP": {"home": _duz(), "away": _duz()},
-    "SCA": {"home": _duz(), "away": _duz()},
-    "SHA": {"home": _duz(), "away": _duz()},
+    "SCA": {"home": _duz(), "away": {"type": "omuz", "colors": ["#000099"]}},
+    "SHA": {"home": _duz(), "away": {"type": "yatay_cizgi", "colors": ["#F4B5B8"]}},  # thin red lines
     "STO": {"home": {"type": "yatay_cizgi", "colors": ["#FFFFFF"]}, "away": _duz()},
     "ULS": {"home": _duz(), "away": _duz()},
     "ZEB": {"home": {"type": "yatay_cizgi", "colors": ["#FFFFFF", "#E4002B", "#00A859", "#0072CE"]}, "away": _duz()},

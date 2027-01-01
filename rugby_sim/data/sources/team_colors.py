@@ -1,7 +1,7 @@
 """Real primary home-jersey color per union/invitational side, for the
 pitch-diagram visualization (player dots colored like the real team's
-actual jersey, rather than a generic home/away color - see `app.js`'s
-`teamColorFor`/`playerDotMarkup`). Same "curated, real, committed to the
+actual jersey, rather than a generic home/away color - see
+`rugby_sim/web/js/components/colors.js`). Same "curated, real, committed to the
 repo" convention as `venues.py`/`legends.py`.
 
 Researched live (WebSearch), not recalled from memory, for every entry -
@@ -11,14 +11,13 @@ as a reasonable best-effort single representative color, not a precisely
 verified official spec. Sourced colors are never substituted for
 "visibility" - a team whose real jersey is white or another pale color is
 still given that real color; the frontend picks readable text/outline
-contrast separately (see `readableTextColor` in app.js), it never
+contrast separately (`colors.js` as well), it never
 overrides the real color choice.
 
-Deliberately NOT included: the Pacific Islanders (2004-2008) - researched
-and found to have genuinely inconsistent kit colors across their short
-history (2004 tour: red/white/blue; no confirmed 2008 kit details at
-all), so there's no honest single "team color" to assign - falls back to
-the frontend's generic invitational color instead of a guessed one.
+The Pacific Islanders changed their shirts in their short history (2004-2008).
+Here they wear those of their last tour, in November 2008, because that is
+their squad in the game: white, with red and blue, after the drawing that the
+Italian and the Spanish Wikipedia show (`Kit body Pacific Islanders 08.png`).
 """
 
 from __future__ import annotations
@@ -68,4 +67,5 @@ TEAM_COLORS = {
     # `UNION_REGISTRY`).
     "BAR": "#000000",  # Barbarians - real black-and-white hooped jersey; black picked as representative
     "LIO": "#C8102E",  # British & Irish Lions - iconic red jersey
+    "PAC": "#FFFFFF",  # Pacific Islanders - their tour of 2008
 }

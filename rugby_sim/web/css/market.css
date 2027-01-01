@@ -1,0 +1,43 @@
+/* A club's transfer window, and talking to a player about a contract. */
+
+#hub[data-view="market"] { grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr) minmax(0, 340px); }
+#hub[data-view="market"] .column { grid-template-rows: auto minmax(0, 1fr); }
+#hub[data-view="market"] .column:has(.offers) { grid-template-rows: auto auto minmax(0, 1fr); }
+#hub[data-view="market"] .filters { display: grid; grid-template-columns: minmax(0, 1.25fr) repeat(2, minmax(0, 1fr)); }
+.players .head button { padding: 0; border: 0; background: none; color: inherit; font: inherit; white-space: nowrap; }
+.players .head button:hover { color: var(--text); } .players .head button[aria-pressed="true"] { color: var(--chalk); }
+.players .marquee { color: var(--star); }
+.wants { flex: none; padding: 0 5px; border-radius: 3px; background: var(--action); color: var(--action-ink); font-size: 10.5px; font-weight: 600; }
+
+/* -- the money, the offers and the deals --------------------------------------------- */
+.cap-bar { flex: none; height: 8px; margin: 10px 12px; border-radius: 4px; background: var(--panel-3); overflow: hidden; }
+.cap-bar::before { content: ""; display: block; width: var(--value); height: 100%; background: var(--action); }
+.cap-bar.over::before { background: var(--danger); }
+.budget p { display: flex; justify-content: space-between; gap: 10px; margin: 0; padding: 6px 12px; border-top: 1px solid var(--line); color: var(--text-2); }
+.budget p b { color: var(--text); text-align: right; } .budget p.problem, .budget p b.problem { color: var(--danger); }
+.offers > div { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; align-items: center; gap: 6px; padding: 6px 10px; border-top: 1px solid var(--line); }
+.offers p { margin: 0; min-width: 0; } .offers p > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.offers p span { color: var(--text-3); font-size: var(--size-small); } .offers p span b { color: var(--text); }
+
+/* -- talking to a player ------------------------------------------------------------------- */
+.talks { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); }
+.contract { display: flex; flex-direction: column; border-left: 1px solid var(--line); }
+.contract .choice { padding: 12px 16px 4px; } .contract .segments { display: grid; }
+.contract label { display: flex; align-items: baseline; justify-content: space-between; padding: 10px 16px 2px; color: var(--text-2); }
+.contract label b { font-size: 26px; color: var(--text); }
+.contract input { margin: 4px 16px 10px; accent-color: var(--action); }
+.contract p { min-height: 46px; } .contract p b { color: var(--chalk); }
+.contract footer { display: flex; justify-content: flex-end; gap: 10px; padding: 0 16px 14px; }
+.contract footer .button { height: 32px; }
+.contract .or { margin-top: auto; display: grid; gap: 6px; padding: 10px 16px 14px; border-top: 1px solid var(--line); }
+.or > b { color: var(--text-3); font-size: var(--size-small); }
+.contract .or p { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto 28px; gap: 10px; padding: 0; color: var(--text); }
+.or p > span:not(.fit) { color: var(--text-3); font-size: var(--size-small); }
+
+@media (max-width: 1450px) {
+  #hub[data-view="market"] { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr) minmax(0, 300px); }
+}
+@media (min-width: 2400px) {
+  #hub[data-view="market"] { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr) minmax(0, 480px); }
+  #hub[data-view="market"] .filters { grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr)) auto; }
+}

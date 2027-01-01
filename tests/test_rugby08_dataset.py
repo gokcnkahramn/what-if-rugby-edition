@@ -3,9 +3,8 @@ Rugby 08 player ratings sourced from the already-published
 `marnoux/rugby08-player-explorer` GitHub dataset. Unit tests use a small,
 hand-built fake dataset (monkeypatched in, matching that repo's own real
 `players.json` record shape - confirmed live this session) rather than a
-live network pull in the suite itself; `test_wikipedia_squad_rugby08_tier`
-below separately confirms the wiring into `_cross_reference_attributes`
-without needing network access either."""
+live network pull in the suite itself; the last test confirms the wiring
+into the squads without needing network access either."""
 
 from rugby_sim.data.sources import rugby08_dataset
 from rugby_sim.models.position import Position
@@ -40,8 +39,7 @@ def _fake_players_by_key():
 
 
 def _patch_dataset(monkeypatch):
-    monkeypatch.setattr(rugby08_dataset, "_PLAYERS_BY_KEY", _fake_players_by_key())
-    monkeypatch.setattr(rugby08_dataset, "_load_players_by_key", lambda: rugby08_dataset._PLAYERS_BY_KEY)
+    monkeypatch.setattr(rugby08_dataset, "_load_players_by_key", _fake_players_by_key)
 
 
 def test_rugby08_key_builds_the_real_abbreviated_form():
@@ -78,10 +76,9 @@ def test_lookup_matches_a_demonym_form_nation_not_just_the_literal_string(monkey
     # single real candidate at that key was being thrown away by the
     # honest-mismatch fix above purely over this string-literal gap, not a
     # genuine different-person collision.
-    monkeypatch.setattr(rugby08_dataset, "_PLAYERS_BY_KEY", {
+    monkeypatch.setattr(rugby08_dataset, "_load_players_by_key", lambda: {
         "k.ratu": [{"id": "1", "name": "K.Ratu", "nat": "Fijian", "r": [50] * 23}],
     })
-    monkeypatch.setattr(rugby08_dataset, "_load_players_by_key", lambda: rugby08_dataset._PLAYERS_BY_KEY)
     rec = rugby08_dataset.lookup_rugby08_record("Kameli Ratu", nation="Fiji")
     assert rec is not None and rec["id"] == "1"
 
@@ -105,17 +102,18 @@ def test_rugby08_attributes_overlays_real_ratings_on_the_archetype_baseline(monk
     # Real, mapped fields match the fake record's own raw ratings exactly.
     assert attrs.pace == 85       # "speed", index 2
     assert attrs.acceleration == 93
-    assert attrs.fitness == 100
+    assert attrs.fitness == 92  # the game's "stamina"
     assert attrs.discipline == 90
     assert attrs.scrummaging == 18
-    # Unmapped fields (no honest 1:1 Rugby08 equivalent) stay at the
-    # position's own archetype baseline, never a fabricated real-looking
-    # number - confirmed by checking it's NOT one of the raw rating values
-    # that would appear if this field had been (wrongly) overlaid.
-    from rugby_sim.data.sources.wikipedia_squad import _archetype_attributes
-    baseline = _archetype_attributes(Position.OUTSIDE_CENTRE)
-    assert attrs.offload == baseline.offload
-    assert attrs.positioning == baseline.positioning
+    # What the game doesn't rate is an average outside centre's.
+    assert 55 < attrs.offload < 85
+
+
+def test_a_hookers_lineout_rating_is_his_throwing(monkeypatch):
+    _patch_dataset(monkeypatch)
+    hooker = rugby08_dataset.rugby08_attributes(Position.HOOKER, "Brian O'Driscoll", nation="Irish")
+    other = rugby08_dataset.rugby08_attributes(Position.LOCK_1, "Brian O'Driscoll", nation="Irish")
+    assert hooker.lineout_throwing == other.lineout_jumping
 
 
 def test_rugby08_attributes_returns_none_for_an_unknown_player(monkeypatch):
@@ -123,26 +121,10 @@ def test_rugby08_attributes_returns_none_for_an_unknown_player(monkeypatch):
     assert rugby08_dataset.rugby08_attributes(Position.FULLBACK, "Nobody Realname") is None
 
 
-def test_cross_reference_attributes_reaches_the_rugby08_tier_when_position_is_given(monkeypatch):
-    """Confirms the real wiring into `wikipedia_squad._cross_reference_attributes`
-    - checked AFTER the hand-curated tiers but BEFORE the rugbydata
-    registry, and only reachable when the caller passes `position`."""
-    from rugby_sim.data.sources import wikipedia_squad
+def test_an_old_squad_is_rated_by_the_game_and_a_current_one_never(monkeypatch):
+    from rugby_sim.data.sources import known_players
     _patch_dataset(monkeypatch)
-    # Force the registry lookup to look "empty" so a false match there
-    # can't accidentally mask a wiring bug.
-    monkeypatch.setattr(wikipedia_squad, "fetch_player_registry", lambda: None)
-
-    # "Bob Smith" (not a real curated Hall-of-Famer/EA-rated name) so this
-    # test isolates the rugby08_dataset tier itself, not an earlier tier.
-    attrs, source = wikipedia_squad._cross_reference_attributes(
-        "Bob Smith", position=Position.LEFT_WING, nation="English",
-    )
-    assert source == "rugby08_dataset"
-    assert attrs.fitness == 60
-
-    # Omitting `position` (every pre-existing caller before this pass)
-    # skips the tier entirely - behavior-preserving for anyone who hasn't
-    # been updated to pass it.
-    attrs2, source2 = wikipedia_squad._cross_reference_attributes("Bob Smith")
-    assert source2 != "rugby08_dataset"
+    monkeypatch.setattr(known_players, "_registry_names", lambda: [])
+    old = known_players.rate("Bob Smith", Position.LEFT_WING, nation="English", year=2007)
+    assert old.source == "rugby08_dataset"
+    assert known_players.rate("Bob Smith", Position.LEFT_WING, nation="English").source != "rugby08_dataset"

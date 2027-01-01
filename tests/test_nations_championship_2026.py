@@ -6,7 +6,8 @@ from rugby_sim.data.sources.nations_championship_2026 import (
     parse_fixtures,
 )
 from rugby_sim.data.sources.wikipedia_squad import fetch_wikitext
-from rugby_sim.tournament.real_fixtures import TOURNAMENTS, load_real_fixtures
+from rugby_sim.tournament.named_tournaments import TOURNAMENTS
+from rugby_sim.tournament.real_fixtures import load_real_fixtures
 from rugby_sim.tournament.tournament import Tournament
 
 
@@ -64,7 +65,8 @@ def test_load_real_fixtures_falls_back_to_wikipedia_with_no_fabricated_finals():
 
 
 def test_run_real_nations_championship_2026_end_to_end():
-    from rugby_sim.data.sources.pool_builder import ALL_TEAM_IDS, build_season_pool
+    from rugby_sim.data.sources.pool_builder import build_season_pool
+    from rugby_sim.data.sources.union_registry import ALL_TEAM_IDS
 
     code_by_nation = {nation: code for code, (_, _, nation) in ALL_TEAM_IDS.items()}
     squads = {}
@@ -82,7 +84,8 @@ def test_run_real_nations_championship_2026_end_to_end():
 
 
 def _nations_championship_squads():
-    from rugby_sim.data.sources.pool_builder import ALL_TEAM_IDS, build_season_pool
+    from rugby_sim.data.sources.pool_builder import build_season_pool
+    from rugby_sim.data.sources.union_registry import ALL_TEAM_IDS
 
     code_by_nation = {nation: code for code, (_, _, nation) in ALL_TEAM_IDS.items()}
     squads = {}
@@ -148,8 +151,8 @@ def test_run_nations_championship_finals_pairings_match_simulated_rank_order():
 
 def test_run_nations_championship_live_progress_pools_are_never_merged():
     """Regression test for the bug where a MID-TOURNAMENT progress snapshot
-    (`instance.current_pools`, what `_tournament_progress_json` in
-    `webapp.py` reads for the live/interactive web UI) showed the SAME
+    (`instance.current_pools`, what `competition_json.py` reads for the
+    live/interactive web UI) showed the SAME
     merged ~10-team list in both the North and South pool tables, instead
     of each pool's table containing only its own 6 real members, because
     `run_nations_championship` only pruned `pool_standings` back to each
@@ -159,7 +162,7 @@ def test_run_nations_championship_live_progress_pools_are_never_merged():
     every cross-pool result had already been added to BOTH pools'
     `Standings` objects unpruned.
 
-    This hooks `Tournament._play` (every real fixture goes through it) and,
+    This hooks `Tournament.play_match` (every fixture goes through it) and,
     after each of the first several fixtures, snapshots
     `tournament.current_pools` the same way an interactive progress poll
     would - asserting at every single step, not just at the end, that each
@@ -168,10 +171,10 @@ def test_run_nations_championship_live_progress_pools_are_never_merged():
     """
     tournament = Tournament(squads=_nations_championship_squads())
     snapshots = []
-    orig_play = tournament._play
+    orig_play = tournament.play_match
 
-    def spying_play(home_name, away_name, seed=None, home_advantage_for=None, decide_winner=False):
-        result = orig_play(home_name, away_name, seed, home_advantage_for, decide_winner)
+    def spying_play(match):
+        result = orig_play(match)
         pools = tournament.current_pools
         if pools and set(pools.keys()) == {"North", "South"}:
             snapshots.append({
@@ -180,11 +183,11 @@ def test_run_nations_championship_live_progress_pools_are_never_merged():
             })
         return result
 
-    tournament._play = spying_play
+    tournament.play_match = spying_play
     tournament.run_nations_championship(2026, seed=7)
 
     # At least the 36 round-robin fixtures should have produced a snapshot
-    # (the finals-weekend matches also go through `_play`, but by then
+    # (the finals-weekend matches also go through `play_match`, but by then
     # `current_pools` still holds the same, already-correct, pool tables).
     assert len(snapshots) >= 36
     for snap in snapshots:

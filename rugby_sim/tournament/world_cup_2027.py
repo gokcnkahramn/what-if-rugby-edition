@@ -50,6 +50,20 @@ HOST_NATION: dict = {
     2027: "Australia",
 }
 
+# The first match of each. One round a week from here on comes close to the real calendars:
+# the finals of 2023 and 2027 are on the right weekend.
+OPENING_DAY: dict = {
+    1995: "19950525",
+    1999: "19991001",
+    2003: "20031010",
+    2007: "20070907",
+    2011: "20110909",
+    2015: "20150918",
+    2019: "20190920",
+    2023: "20230908",
+    2027: "20271001",
+}
+
 # The official "if these four groups' third-placed teams qualify, here's
 # who plays the winners of Pools A/B/C/D" permutation table (there are
 # exactly C(6,4)=15 ways to pick 4 of the 6 groups' thirds, covered below).
@@ -82,19 +96,6 @@ POOLS_2027 = {
     "D": ["Ireland", "Scotland", "Uruguay", "Portugal"],
     "E": ["France", "Japan", "USA", "Samoa"],
     "F": ["England", "Wales", "Tonga", "Zimbabwe"],
-}
-
-# Nation display name -> POOLS union short code, so a caller only has to
-# supply Team objects keyed the way `POOLS`/`get_all_legends` already name
-# them. ("Hong Kong" is nicknamed "Hong Kong China" in some contexts, but
-# the dataset/Wikipedia pipeline both use the plain "Hong Kong" pool code.)
-CODE_BY_NATION = {
-    "New Zealand": "NZL", "Australia": "AUS", "Chile": "CHI", "Hong Kong": "HKG",
-    "South Africa": "RSA", "Italy": "ITA", "Georgia": "GEO", "Romania": "ROU",
-    "Argentina": "ARG", "Fiji": "FIJ", "Spain": "ESP", "Canada": "CAN",
-    "Ireland": "IRE", "Scotland": "SCO", "Uruguay": "URU", "Portugal": "POR",
-    "France": "FRA", "Japan": "JPN", "USA": "USA", "Samoa": "SAM",
-    "England": "ENG", "Wales": "WAL", "Tonga": "TGA", "Zimbabwe": "ZIM",
 }
 
 ALL_TEAMS_2027 = [name for pool in POOLS_2027.values() for name in pool]

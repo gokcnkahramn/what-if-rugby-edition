@@ -1,101 +1,95 @@
-"""Verification for the Monte Carlo "what-if" comparison: the same two
-lineups run many times with different seeds, aggregated into real
-percentage distributions (never a single collapsed mean/median) for the
-match outcome, each side's scoreline, Player of the Match, and every real
-per-team stat."""
+"""The "what if" forecast: the same two line-ups play many matches, and the results are
+counted, not smoothed or made up."""
+
+from collections import Counter
+
+import pytest
 
 from rugby_sim.data import ENGLAND_SAMPLE
+from rugby_sim.engine.rules.replacements import PlannedChange
+from rugby_sim.match_sessions import ENGINES
 from rugby_sim.models import Lineup, Position, Team
-from rugby_sim.tournament.monte_carlo import (
-    MAX_MONTE_CARLO_RUNS, aggregate_monte_carlo, run_monte_carlo_matches,
-)
+from rugby_sim.tournament import monte_carlo
+from rugby_sim.tournament.monte_carlo import MOST_RUNS, Fixture, in_percent, play_many
+
+RUNS = 60
 
 
-def _team(name):
+def _team(name: str) -> Team:
     lineup = Lineup()
-    for p in ENGLAND_SAMPLE:
-        lineup.set_starter(p.natural_position, p)
+    for player in ENGLAND_SAMPLE:
+        lineup.set_starter(player.natural_position, player)
     lineup.captain = lineup.starters[Position.FLY_HALF].player
     return Team(name=name, short_code=name[:3].upper(), lineup=lineup)
 
 
-def test_run_monte_carlo_matches_runs_the_requested_number_with_distinct_seeds():
-    home, away = _team("Home"), _team("Away")
-    results = run_monte_carlo_matches(home, away, 20)
-    assert len(results) == 20
-    scorelines = {(r.score_home, r.score_away) for r in results}
-    assert len(scorelines) > 1  # genuinely different runs, not 20 copies
+@pytest.fixture(scope="module")
+def results():
+    return play_many(Fixture(_team("Home"), _team("Away")), RUNS)
 
 
-def test_n_is_clamped_to_the_max():
-    home, away = _team("Home"), _team("Away")
-    results = run_monte_carlo_matches(home, away, MAX_MONTE_CARLO_RUNS + 500)
-    assert len(results) == MAX_MONTE_CARLO_RUNS
+def test_every_match_is_another_one(results):
+    assert len(results) == RUNS and len({(one.score_home, one.score_away) for one in results}) > RUNS / 2
 
 
-def test_outcome_distribution_sums_to_100_and_is_a_real_tally():
-    home, away = _team("Home"), _team("Away")
-    results = run_monte_carlo_matches(home, away, 50)
-    agg = aggregate_monte_carlo(results, "Home", "Away")
-    assert agg["runs"] == 50
-    pct = agg["outcome_pct"]
-    assert set(pct.keys()) == {"home_win", "draw", "away_win"}
-    assert abs(sum(pct.values()) - 100.0) < 0.6  # rounding tolerance only
-    recomputed_home_wins = sum(1 for r in results if r.score_home > r.score_away)
-    assert pct["home_win"] == round(100 * recomputed_home_wins / 50, 1)
+@pytest.mark.parametrize("engine", ENGINES)
+def test_there_is_a_limit_to_how_many(engine, monkeypatch):
+    class Counts:
+        def map(self, play, tasks):
+            return [seed for _, seed in tasks]
+
+    monkeypatch.setattr(monte_carlo, "_executor", Counts)
+    assert play_many(Fixture(_team("Home"), _team("Away"), engine), 5000) == list(range(MOST_RUNS[engine]))
 
 
-def test_player_of_the_match_distribution_is_real_and_never_padded():
-    home, away = _team("Home"), _team("Away")
-    results = run_monte_carlo_matches(home, away, 60)
-    agg = aggregate_monte_carlo(results, "Home", "Away")
-    pom_dist = agg["player_of_the_match_distribution"]
-    assert pom_dist  # someone was POM at least once across 60 real matches
-    total_pct = sum(e["pct"] for e in pom_dist)
-    assert total_pct <= 100.5
-    # Sorted descending by real share.
-    assert all(pom_dist[i]["pct"] >= pom_dist[i + 1]["pct"] for i in range(len(pom_dist) - 1))
-    # Every entry's percentage matches a real recount against the raw results.
-    for entry in pom_dist:
-        real_count = sum(
-            1 for r in results
-            if r.player_of_the_match is not None and r.player_of_the_match.name == entry["name"]
-        )
-        assert entry["pct"] == round(100 * real_count / 60, 1)
+@pytest.mark.parametrize("engine, plays", [("old", "MatchEngine"), ("spatial", "SpatialSimulation")])
+def test_the_right_engine_hears_everything_about_the_match(engine, plays, monkeypatch):
+    told = {}
+
+    class Engine:
+        def __init__(self, home, away, **everything):
+            told.update(everything)
+            self.personnel = self
+
+        def plan_changes(self, team, changes):
+            told["plan"] = (getattr(team, "name", team).lower(), changes)
+
+        plan = plan_changes
+        start = run = play_to_the_end = lambda self: None
+
+    monkeypatch.setattr(monte_carlo, plays, Engine)
+    monkeypatch.setattr(monte_carlo, "spatial_result_to_match_result", lambda sim: None)
+    plan, changes, tired = {"defensive_style": "blitz"}, [PlannedChange(0, Position.HOOKER, 50)], ENGLAND_SAMPLE[4]
+    monte_carlo._play((Fixture(_team("Home"), _team("Away"), engine, {"away": plan}, home_advantage_for="Away",
+                               condition={tired.key: 71.0}, plans={"away": changes}), 7))
+    assert (told["seed"], told["home_advantage_for"]) == (7, "Away")
+    assert plan == (told["away_tactics"] if engine == "spatial" else told["tactics"]["Away"])
+    assert told["plan"] == ("away", changes) and told["initial_condition"] == {id(tired): 71.0}
 
 
-def test_every_real_team_stat_field_gets_a_distribution():
-    home, away = _team("Home"), _team("Away")
-    results = run_monte_carlo_matches(home, away, 40)
-    agg = aggregate_monte_carlo(results, "Home", "Away")
-    home_dist = agg["team_stats_distribution"]["Home"]
-    # A representative sample of real TeamMatchStats fields, not an
-    # exhaustive hardcoded list (the aggregator iterates every dataclass
-    # field automatically - this just spot-checks a few of them).
-    for stat in ("tries", "possessions", "territory_pct", "carries", "scrums_won"):
-        assert stat in home_dist
-        dist = home_dist[stat]
-        assert dist  # never empty - every run produced a real value
-        total_pct = sum(e["pct"] for e in dist)
-        assert total_pct <= 100.5
-        for entry in dist:
-            assert "label" in entry and "pct" in entry and "count" in entry
+def test_the_winners_are_counted(results):
+    outcome = in_percent(results, "Home", "Away")["outcome_pct"]
+    assert outcome["home_win"] == round(100 * sum(one.score_home > one.score_away for one in results) / RUNS, 1)
+    assert sum(outcome.values()) == pytest.approx(100, abs=0.2)
 
 
-def test_discrete_vs_histogram_distribution_shape():
-    home, away = _team("Home"), _team("Away")
-    results = run_monte_carlo_matches(home, away, 60)
-    agg = aggregate_monte_carlo(results, "Home", "Away")
-    tries_dist = agg["team_stats_distribution"]["Home"]["tries"]
-    # tries is a small-range counting stat - expect discrete integer labels,
-    # not a binned "x-y" range label.
-    for entry in tries_dist:
-        assert "-" not in entry["label"]
-    metres_dist = agg["team_stats_distribution"]["Home"]["metres_gained"]
-    # metres_gained has a wide real range across 60 matches - expect it to
-    # fall back to binned ranges once past MAX_DISCRETE_VALUES distinct
-    # real values (not asserted as a hard count, since real variance could
-    # occasionally land under the threshold, but at minimum every bucket
-    # must be well-formed).
-    for entry in metres_dist:
-        assert "label" in entry
+def test_the_best_players_are_counted_and_nobody_else_is_named(results):
+    best = in_percent(results, "Home", "Away")["player_of_the_match_distribution"]
+    counted = Counter(one.player_of_the_match.name for one in results)
+    assert {one["name"]: one["pct"] for one in best} == {name: round(100 * count / RUNS, 1) for name, count in counted.items()}
+    assert [one["pct"] for one in best] == sorted((one["pct"] for one in best), reverse=True)
+
+
+def test_every_number_of_a_team_has_its_distribution(results):
+    numbers = in_percent(results, "Home", "Away")["team_stats_distribution"]["Home"]
+    assert numbers.keys() >= {"tries", "possessions", "territory_pct", "carries", "scrums_won"}
+    for name, distribution in numbers.items():
+        assert sum(one["pct"] for one in distribution) == pytest.approx(100, abs=0.6), name
+
+
+def test_few_different_numbers_stand_for_themselves_and_many_are_put_together():
+    in_words = lambda values: [one["label"] for one in monte_carlo._how_often(values)]  # noqa: E731
+    assert in_words([3, 0, 0, 2]) == ["0", "2", "3"]
+    assert in_words(range(3, 54)) == ["3–11", "12–20", "21–29", "30–38", "39–47", "48–56"]
+    assert in_words([40 + step / 2 for step in range(25)]) == ["40–42", "42–44", "44–46", "46–48", "48–50", "50–52"]
+    assert in_words(range(11)) == ["0–1", "2–3", "4–5", "6–7", "8–9", "10–11"]

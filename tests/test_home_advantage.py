@@ -1,17 +1,19 @@
-"""Verification for the real, scoped home-advantage feature (see
-`MatchEngine.__init__`'s `home_advantage` param and `Tournament._play`'s
-`home_advantage_for` param): a small, honest home-field nudge, applied only
-where real fixture data justifies it - real round-robin competitions (via
-their genuine `fx.home`), World Cup host nations' own matches, and nowhere
-else (Nations Championship finals weekend, friendlies, draft mode, fully
-custom/synthetic tournaments all stay neutral)."""
+"""Home advantage (`home_advantage_for`, a team name): a small bonus, given
+only where a side is really at home - real league and championship fixtures
+and the host of a World Cup. Finals weekends, friendlies, draft matches and
+made-up tournaments stay neutral."""
+
+import pytest
 
 from rugby_sim.data import ENGLAND_SAMPLE
+from rugby_sim.data.sources.nations_championship_2026 import NORTH_POOL, SOUTH_POOL
 from rugby_sim.engine import MatchEngine
-from rugby_sim.engine.match_engine import HOME_ADVANTAGE_BONUS
 from rugby_sim.models import Lineup, Team
 from rugby_sim.tournament import Tournament
-from rugby_sim.tournament.world_cup_2027 import HOST_NATION
+from rugby_sim.tournament.fixtures import NextMatch
+from rugby_sim.tournament.named_tournaments import TOURNAMENTS
+from rugby_sim.tournament.world_cup_2027 import HOST_NATION, POOLS_2027
+from tests.dice_engine import throw_dice
 
 
 def _team(name):
@@ -22,191 +24,75 @@ def _team(name):
     return Team(name=name, short_code=name[:3].upper(), lineup=lineup)
 
 
-# -------------------------- worked-example: engine-level effect ------------
+# -------------------------- on the scoreboard -------------------------------
 
-def test_home_advantage_modestly_shifts_territory_and_win_rate_over_many_seeds():
-    n_seeds = 300
-    home_terr_adv, home_terr_neutral = [], []
-    home_wins_adv = home_wins_neutral = 0
-
-    for seed in range(n_seeds):
-        home, away = _team("Home"), _team("Away")
-        result = MatchEngine(home, away, seed=seed, home_advantage=True).run()
-        home_terr_adv.append(result.stats["Home"].territory_pct)
-        if result.winner is not None and result.winner.name == "Home":
-            home_wins_adv += 1
-
-        home, away = _team("Home"), _team("Away")
-        result = MatchEngine(home, away, seed=seed, home_advantage=False).run()
-        home_terr_neutral.append(result.stats["Home"].territory_pct)
-        if result.winner is not None and result.winner.name == "Home":
-            home_wins_neutral += 1
-
-    avg_terr_adv = sum(home_terr_adv) / n_seeds
-    avg_terr_neutral = sum(home_terr_neutral) / n_seeds
-    win_rate_adv = home_wins_adv / n_seeds
-    win_rate_neutral = home_wins_neutral / n_seeds
-
-    print(
-        f"\nhome_advantage=True : avg territory {avg_terr_adv:.2f}%, win rate {win_rate_adv:.3f}\n"
-        f"home_advantage=False: avg territory {avg_terr_neutral:.2f}%, win rate {win_rate_neutral:.3f}\n"
-        f"HOME_ADVANTAGE_BONUS = {HOME_ADVANTAGE_BONUS}"
-    )
-
-    # Real, modest shift - two identical squads should favor the "home" side
-    # a bit more with the bonus than without, but nowhere near dramatically
-    # (a few percentage points of territory / win rate, not double-digit
-    # swings) - since both squads are literally identical here, any shift at
-    # all is attributable to the bonus, not a rating gap.
-    assert avg_terr_adv > avg_terr_neutral
-    assert 0.5 < (avg_terr_adv - avg_terr_neutral) < 5.0
-    assert win_rate_adv >= win_rate_neutral
+def _average_margin(at_home):
+    """Of Alpha over an identical Beta."""
+    results = [
+        MatchEngine(_team("Alpha"), _team("Beta"), seed=seed, home_advantage_for=at_home).run() for seed in range(400)
+    ]
+    return sum(r.score_home - r.score_away for r in results) / len(results)
 
 
-def test_home_advantage_only_affects_self_home_never_the_away_side():
-    # Flip which Team object is "home" vs "away" while keeping
-    # home_advantage=True - the advantage should follow `self.home`, not a
-    # fixed team name, and have no notion of human/AI control at all.
-    home, away = _team("Alpha"), _team("Beta")
-    territory_alpha_as_home = []
-    for seed in range(100):
-        h, a = _team("Alpha"), _team("Beta")
-        result = MatchEngine(h, a, seed=seed, home_advantage=True).run()
-        territory_alpha_as_home.append(result.stats["Alpha"].territory_pct)
-
-    territory_beta_as_home = []
-    for seed in range(100):
-        h, a = _team("Beta"), _team("Alpha")
-        result = MatchEngine(h, a, seed=seed, home_advantage=True).run()
-        territory_beta_as_home.append(result.stats["Beta"].territory_pct)
-
-    avg_alpha = sum(territory_alpha_as_home) / 100
-    avg_beta = sum(territory_beta_as_home) / 100
-    # Whichever side is `self.home` should benefit - roughly symmetric since
-    # both squads are identical, regardless of team name.
-    assert abs(avg_alpha - avg_beta) < 2.0
-    assert avg_alpha > 50.0
-    assert avg_beta > 50.0
+def test_playing_at_home_is_worth_a_few_points_whoever_is_named_first():
+    neutral = _average_margin(None)
+    assert 1.5 < _average_margin("Alpha") - neutral < 7
+    assert 1.5 < neutral - _average_margin("Beta") < 7
 
 
-# -------------------------- real round-robin fixtures -----------------------
-
-def test_real_round_robin_fixture_gets_home_advantage_matching_fx_home():
-    from rugby_sim.tournament.real_fixtures import load_real_fixtures
-
-    fixtures = load_real_fixtures("six_nations", "2026")
-    assert fixtures, "expected real 2026 Six Nations fixtures to be recoverable"
-    fx = fixtures[0]
-
-    teams = {
-        name: _team(name)
-        for name in sorted({f.home for f in fixtures} | {f.away for f in fixtures})
-    }
-    captured = {}
-    original_play = Tournament._play
-
-    def spy_play(self, home_name, away_name, seed, home_advantage_for=None, decide_winner=False):
-        captured.setdefault(home_name, []).append((home_name, away_name, home_advantage_for))
-        return original_play(self, home_name, away_name, seed, home_advantage_for, decide_winner)
-
-    Tournament._play = spy_play
-    try:
-        t = Tournament(teams=teams)
-        t.run_real("six_nations", season="2026", seed=1)
-    finally:
-        Tournament._play = original_play
-
-    # Every real fixture's home_advantage_for must equal its own real home side.
-    for home_name, calls in captured.items():
-        for h, a, adv in calls:
-            assert adv == h, f"expected home_advantage_for == real home ({h}), got {adv}"
+def test_scores_in_the_report_stay_the_right_way_round_when_the_away_side_is_at_home():
+    # A World Cup host can be drawn as the away side.
+    for seed in range(5):
+        tournament = Tournament(teams={"Guest": _team("Guest"), "Host": _team("Host")})
+        result = tournament.play_match(NextMatch("Guest", "Host", seed=seed, home_advantage_for="Host"))
+        assert (result.home.name, result.away.name) == ("Guest", "Host")
+        assert result.home_advantage_for == "Host"
+        final = result.events[-1]
+        assert (final.score_home, final.score_away) == (result.score_home, result.score_away)
 
 
-def test_nations_championship_finals_never_get_home_advantage_for_either_side():
-    from rugby_sim.data.sources.nations_championship_2026 import NORTH_POOL, SOUTH_POOL
+# -- who is at home in a competition ----------------------------------------------------
 
-    teams = {name: _team(name) for name in sorted(NORTH_POOL | SOUTH_POOL)}
-    captured = []
-    original_play = Tournament._play
-
-    def spy_play(self, home_name, away_name, seed, home_advantage_for=None, decide_winner=False):
-        captured.append((home_name, away_name, home_advantage_for))
-        return original_play(self, home_name, away_name, seed, home_advantage_for, decide_winner)
-
-    Tournament._play = spy_play
-    try:
-        t = Tournament(teams=teams)
-        report = t.run_nations_championship(year=2026, seed=1)
-    finally:
-        Tournament._play = original_play
-
-    # The 6 finals-weekend fixtures (the final 6 `_play` calls) must have
-    # home_advantage_for=None for both sides.
-    finals_calls = captured[-6:]
-    assert len(finals_calls) == 6
-    for h, a, adv in finals_calls:
-        assert adv is None, f"finals fixture {h} v {a} should be neutral, got home_advantage_for={adv}"
-
-    # Meanwhile, the round-robin stage fixtures DID get a real home side.
-    round_robin_calls = captured[:-6]
-    assert any(adv is not None for _, _, adv in round_robin_calls)
+@pytest.fixture
+def played(monkeypatch):
+    """Every match in the order it was played, the scores are only dice."""
+    throw_dice(monkeypatch)
+    matches = []
+    play_match = Tournament.play_match
+    monkeypatch.setattr(Tournament, "play_match", lambda self, match: (matches.append(match), play_match(self, match))[1])
+    return matches
 
 
-# -------------------------- World Cup host nation ---------------------------
+def _teams(names):
+    return {name: _team(name) for name in sorted(names)}
 
-def test_world_cup_host_nation_match_gets_home_advantage_non_host_does_not():
-    from rugby_sim.tournament.world_cup_2027 import POOLS_2027
 
+def test_who_is_at_home_in_a_real_fixture_plays_at_home(played):
+    Tournament(_teams(TOURNAMENTS["six_nations"].teams)).run_real("six_nations", season="2026", seed=1)
+    assert len(played) == 15
+    assert all(match.home_advantage_for == match.home for match in played)
+
+
+def test_the_finals_of_the_nations_championship_are_on_neutral_ground(played):
+    Tournament(_teams(NORTH_POOL | SOUTH_POOL)).run_nations_championship(year=2026, seed=1)
+    assert all(match.home_advantage_for == match.home for match in played[:-6])
+    assert all(match.home_advantage_for is None for match in played[-6:])
+
+
+def test_only_the_host_of_a_world_cup_plays_at_home(played):
     host = HOST_NATION[2027]
-    assert host == "Australia"
-
-    all_names = {n for pool in POOLS_2027.values() for n in pool}
-    teams = {name: _team(name) for name in all_names}
-
-    captured = []
-    original_play = Tournament._play
-
-    def spy_play(self, home_name, away_name, seed, home_advantage_for=None, decide_winner=False):
-        captured.append((home_name, away_name, home_advantage_for))
-        return original_play(self, home_name, away_name, seed, home_advantage_for, decide_winner)
-
-    Tournament._play = spy_play
-    try:
-        t = Tournament(teams=teams)
-        t.run_world_cup_2027(fixture_mode="specific", seed=1)
-    finally:
-        Tournament._play = original_play
-
-    host_matches = [(h, a, adv) for h, a, adv in captured if host in (h, a)]
-    non_host_matches = [(h, a, adv) for h, a, adv in captured if host not in (h, a)]
-
-    assert host_matches, "expected the host nation to have played at least one match"
-    assert non_host_matches, "expected at least one non-host match in the tournament"
-
-    for h, a, adv in host_matches:
-        assert adv == host, f"host nation's own match {h} v {a} should get home_advantage_for={host}, got {adv}"
-    for h, a, adv in non_host_matches:
-        assert adv is None, f"non-host match {h} v {a} should stay neutral, got home_advantage_for={adv}"
+    Tournament(_teams(name for pool in POOLS_2027.values() for name in pool)).run_world_cup_2027(seed=1)
+    assert sum(host in (match.home, match.away) for match in played) >= 3
+    assert all(match.home_advantage_for == (host if host in (match.home, match.away) else None) for match in played)
 
 
-# -------------------------- human/AI fairness unaffected --------------------
+def test_a_match_of_mine_has_the_same_home_side_as_any_other():
+    calls = []
 
-def test_home_advantage_is_never_keyed_to_my_team_human_control():
-    """Interactive (`my_team`) fixtures go through `pause_hook`, which never
-    receives `home_advantage` at all (see `Tournament._play`'s docstring) -
-    confirming the feature genuinely can't introduce a human/AI asymmetry,
-    since it's wired purely off real fixture home/away data, never off
-    which side is `self.my_team`."""
-    home, away = _team("Home"), _team("Away")
-    pause_calls = []
+    def pause_hook(home, away, seed, decide_winner=False, home_advantage_for=None):
+        calls.append((home.team.name, away.team.name, home_advantage_for))
+        return MatchEngine(home.team, away.team, seed=seed).run()
 
-    def pause_hook(home_name, away_name, home_team, away_team, seed, initial_condition, decide_winner=False):
-        pause_calls.append((home_name, away_name))
-        return MatchEngine(home_team, away_team, seed=seed, home_advantage=False).run()
-
-    t = Tournament(teams={"Home": home, "Away": away}, my_team="Home", pause_hook=pause_hook)
-    # Directly drive `_play` for a fixture where `home_advantage_for` WOULD
-    # have been set (as a real competition's wiring would do) - the
-    # pause_hook path must still be the one invoked, untouched by it.
-    t._play("Home", "Away", seed=1, home_advantage_for="Home")
-    assert pause_calls == [("Home", "Away")]
+    tournament = Tournament(_teams(["Home", "Away"]), my_team="Home", pause_hook=pause_hook)
+    tournament.play_match(NextMatch("Home", "Away", seed=1, home_advantage_for="Home"))
+    assert calls == [("Home", "Away", "Home")]

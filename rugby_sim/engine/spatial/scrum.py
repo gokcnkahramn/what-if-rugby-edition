@@ -1,138 +1,117 @@
-"""Scrum resolution - Phase 5.
-
-Trigger: a ruck's rare "infringement" roll (previously folded into a
-plain turnover in Phase 4's `ruck.py`) now produces a real SCRUM phase
-instead of a no-op consequence.
-
-Scope: a pre-resolution foul roll (`resolve_scrum_foul`, added in the recent
-rules-compliance pass - collapsing/early-engagement/not-pushing-straight
-folded into one abstract "scrum penalty" chance rather than modeled as
-discrete crouch/bind/set micro-phases, mirroring `tackling.py`'s
-`is_dangerous_tackle()` pattern exactly: a real discipline+technique-driven
-probability, not a flat constant) followed by a weighted put-in contest
-using the 8 forwards' scrummaging attribute (real `Attributes.scrummaging`,
-not a proxy), resolved via the simulation's own seeded RNG. The put-in side
-has a large inherent advantage on the put-in contest itself (same as real
-rugby - the feeding team wins the overwhelming majority of scrums), so that
-part is a lightly-contested formality, not a 50/50 coin flip. Ball exits via
-the same scrum-half-style `select_exit_receiver` pattern `ruck.py` already
-established.
-"""
+"""Scrums. Who wins one is up to `rules/set_pieces.py`, as in the Old Engine."""
 
 from __future__ import annotations
 
-import math
-import random
-from typing import Optional
+from typing import TYPE_CHECKING, List
 
-from .player_agent import PlayerAgent, form_adjusted
+from ...models.position import FORWARDS, Position
+from ..rules.set_pieces import scrum_chances, scrum_strength
+from . import attack, penalties, scoring, shapes
+from .movement import TIRES_PER_CONTACT, move_everybody, tire
+from .phase import WALK, Phase, Places
+from .pitch import OTHER, Point, ahead, room, to_go
+from .player_agent import PlayerAgent
 
-SCRUM_PUT_IN_ADVANTAGE = 25.0
-SCRUM_LOSS_LOGISTIC_SCALE = 14.0
-SCRUM_LOSS_CHANCE_MIN = 0.03
-SCRUM_LOSS_CHANCE_MAX = 0.30
+if TYPE_CHECKING:
+    from .simulation import SpatialSimulation
 
-# Calibrated empirically: real top-flight rugby
-# runs roughly 10-14 scrums/match with somewhere around 1-2 scrum penalties
-# combined per match (an estimate - no single authoritative World Rugby/Opta
-# per-match scrum-penalty rate was found via research; this is a reasonable,
-# honestly-labelled target rather than a cited hard number). These constants
-# were tuned to land in that range empirically (not guessed and left
-# untested) - a recent multi-seed sample confirmed the actual
-# measured rate this produces lands there.
-SCRUM_FOUL_BASE_CHANCE = 0.025
-SCRUM_FOUL_DISCIPLINE_SCALE = 0.0009
-SCRUM_FOUL_TECHNIQUE_SCALE = 0.0008
+LASTS_S = (5.0, 9.0)
+# How often an ordinary number 8 scores straight from a scrum close to the line.
+PUSHOVER_TRY, CLOSE_M = 0.06, 7
 
 
-def _pack_power(forwards: list[PlayerAgent]) -> float:
-    if not forwards:
-        return 50.0
-    return sum(form_adjusted(a, a.player.attributes.scrummaging) for a in forwards) / len(forwards)
+class Scrum(Phase):
+    def __init__(self, side: str, mark: Point):
+        """`side` puts the ball in."""
+        self.side = side
+        self.mark = mark
+        self.going = 1 if room(mark[1], 1) > room(mark[1], -1) else -1
+        self._over_at = 0.0
+        self._outcome = "won"
+        self._push_ms = 0.0
+        self._pushed = 0.0
+
+    def places(self, sim: SpatialSimulation) -> Places:
+        self.own = shapes.scrum(self.side, self.mark, self.going, sim.state.playing(self.side), sim.plans[self.side])
+        self.other = shapes.scrum(OTHER[self.side], self.mark, self.going, sim.state.playing(OTHER[self.side]), sim.plans[OTHER[self.side]], self.own.places)
+        return {**self.own.places, **self.other.places}
+
+    def begin(self, sim: SpatialSimulation) -> None:
+        for agent, point in self.places(sim).items():
+            agent.go(point, WALK)
+            if agent.position in FORWARDS:
+                agent.bound = True
+                tire(agent, 2 * TIRES_PER_CONTACT)
+        sim.state.possession = self.side
+        sim.state.ball.lies_at(self.mark)
+        chances = scrum_chances(self._strength(sim, self.side), self._strength(sim, OTHER[self.side]))
+        self._outcome = chances.draw(sim.rng)
+        won = self._outcome in ("won", "penalty_won")
+        sim.box.note_side(self.side, scrums_contested=1, scrums_won=1 if won else 0)
+        seconds = sim.rng.uniform(*LASTS_S)
+        self._over_at = sim.state.time + seconds
+        self._push_ms = sim.rng.uniform(0.0, 1.5) / seconds * (1 if won else -1)
+
+    def _strength(self, sim: SpatialSimulation, side: str) -> float:
+        return scrum_strength(sim.state.playing(side), sim.day.ability)
+
+    def step(self, sim: SpatialSimulation, dt: float) -> None:
+        pushed = self._push_ms * dt
+        self._pushed += pushed
+        for agent in sim.state.agents:
+            if agent.bound and agent.target is not None:
+                agent.target = ahead(self.side, agent.target[0], pushed), agent.target[1]
+        sim.state.ball.lies_at((ahead(self.side, self.mark[0], self._pushed - 1.0), self.mark[1]))
+        move_everybody(sim.state, dt)
+        if sim.state.time >= self._over_at:
+            self._is_over(sim)
+
+    def _is_over(self, sim: SpatialSimulation) -> None:
+        for agent in sim.state.agents:
+            agent.bound = False
+        side, other, outcome = self.side, OTHER[self.side], self._outcome
+        sim.personnel.maybe_hurt([a for a in sim.state.agents if a.on_field and a.position in FORWARDS], "scrum")
+        if outcome == "penalty_won":
+            penalties.award(sim, _prop(sim, other), "scrum", self.mark)
+        elif outcome == "penalty_conceded":
+            penalties.award(sim, _prop(sim, side), "scrum", self.mark)
+        elif outcome == "lost":
+            winners, losers = _front_row(sim, other), _front_row(sim, side)
+            sim.box.lost_the_ball(side, won_by=winners[0] if winners else None)
+            how = f" by {winners[0].player.name}" if winners else ""
+            how += f" - {losers[-1].player.name} outscrummaged" if losers else ""
+            sim.story.tell("scrum_lost", other, winners[0] if winners else None, how=how)
+            sim.next.picks_up(attack.plays_it(sim.state.playing(other), self.mark))
+        else:
+            self._comes_out(sim)
+
+    def _comes_out(self, sim: SpatialSimulation) -> None:
+        side, rng = self.side, sim.rng
+        eight = next((a for a in sim.state.playing(side) if a.position is Position.NUMBER_8), None)
+        if eight is not None and to_go(side, self.mark[0]) < CLOSE_M:
+            skill = sim.day.ability(eight, (eight.player.attributes.strength + eight.player.attributes.game_intelligence) / 2)
+            if rng.random() < PUSHOVER_TRY * max(0.3, 1 + (skill - 60) / 40):
+                eight.x = ahead(side, eight.x, to_go(side, eight.x) + 0.5)
+                sim.has_the_ball(eight)
+                sim.box.carried(eight, self.mark[0], eight.x)
+                scoring.score_try(sim, eight, told_as="scrum")
+                return
+        half = attack.plays_it(sim.state.playing(side), self.mark)
+        half.x, half.y = ahead(side, self.mark[0], -3.2), self.mark[1]
+        sim.has_the_ball(half)
+        play = attack.choose_play(sim, half, self.going, "scrum")
+        if play.name == "pick_and_go" and eight is not None:
+            sim.has_the_ball(eight)
+        sim.next.open_play(side, self.going, play, self.own.places, self.other)
 
 
-def _pack_discipline(forwards: list[PlayerAgent]) -> float:
-    if not forwards:
-        return 50.0
-    return sum(a.player.attributes.discipline for a in forwards) / len(forwards)
+def _prop(sim: SpatialSimulation, side: str) -> PlayerAgent:
+    """Who gives a scrum penalty away."""
+    front_row = _front_row(sim, side) or sim.state.playing(side)
+    return sim.rng.choice(front_row)
 
 
-def _pack_foul_chance(forwards: list[PlayerAgent]) -> float:
-    """One pack's own chance of being the side penalised at this scrum -
-    weaker scrummaging technique and lower discipline both raise it, same
-    shape as `tackling.is_dangerous_tackle`'s discipline-driven roll."""
-    discipline = _pack_discipline(forwards)
-    technique = _pack_power(forwards)
-    chance = SCRUM_FOUL_BASE_CHANCE
-    chance += max(0.0, 70.0 - discipline) * SCRUM_FOUL_DISCIPLINE_SCALE
-    chance += max(0.0, 60.0 - technique) * SCRUM_FOUL_TECHNIQUE_SCALE
-    return chance
-
-
-def resolve_scrum_foul(
-    put_in_side_forwards: list[PlayerAgent],
-    other_side_forwards: list[PlayerAgent],
-    rng: random.Random,
-) -> Optional[str]:
-    """Rolled once per scrum, before the put-in contest. Each pack gets an
-    independent roll for "this pack concedes a scrum penalty" (collapsing,
-    early engagement, wheeling, not pushing straight - folded into one
-    abstract chance, not simulated as distinct micro-phases). Returns
-    "put_in" if the put-in side concedes, "other" if the other side does, or
-    None if neither does (the overwhelmingly common case). Both packs
-    conceding in the same roll is resolved in favour of whichever pack is
-    individually MORE at fault (lower own roll margin), so exactly one
-    offender is ever returned."""
-    put_in_chance = _pack_foul_chance(put_in_side_forwards)
-    other_chance = _pack_foul_chance(other_side_forwards)
-
-    put_in_roll = rng.random()
-    other_roll = rng.random()
-    put_in_fouls = put_in_roll < put_in_chance
-    other_fouls = other_roll < other_chance
-
-    if put_in_fouls and other_fouls:
-        # Both conceded on their own roll - attribute it to whichever pack's
-        # roll was proportionally further inside its own foul chance (the
-        # "more clearly at fault" side), so only one penalty is ever awarded.
-        put_in_margin = put_in_roll / max(put_in_chance, 1e-6)
-        other_margin = other_roll / max(other_chance, 1e-6)
-        return "put_in" if put_in_margin <= other_margin else "other"
-    if put_in_fouls:
-        return "put_in"
-    if other_fouls:
-        return "other"
-    return None
-
-
-def resolve_scrum_contest(
-    put_in_side_forwards: list[PlayerAgent],
-    other_side_forwards: list[PlayerAgent],
-    rng: random.Random,
-) -> dict:
-    """Resolve one scrum. Returns {"outcome": "won_put_in" | "lost_put_in", "loss_chance": float}."""
-    put_in_power = _pack_power(put_in_side_forwards)
-    other_power = _pack_power(other_side_forwards)
-
-    diff = other_power - put_in_power - SCRUM_PUT_IN_ADVANTAGE
-    loss_chance = 1.0 / (1.0 + math.exp(-diff / SCRUM_LOSS_LOGISTIC_SCALE))
-    loss_chance = max(SCRUM_LOSS_CHANCE_MIN, min(SCRUM_LOSS_CHANCE_MAX, loss_chance))
-
-    outcome = "lost_put_in" if rng.random() < loss_chance else "won_put_in"
-    return {"outcome": outcome, "loss_chance": loss_chance}
-
-
-def select_scrum_half_receiver(
-    scrum_point: tuple,
-    attack_direction: int,
-    candidates: list[PlayerAgent],
-) -> Optional[PlayerAgent]:
-    """Same behind-the-breakdown logic as `ruck.select_exit_receiver` - the
-    ball comes out the back of the scrum to whoever is positioned behind it
-    along the new attacking direction.
-    """
-    behind = [a for a in candidates if (scrum_point[0] - a.x) * attack_direction > 0]
-    pool = behind if behind else candidates
-    if not pool:
-        return None
-    return min(pool, key=lambda a: math.hypot(a.x - scrum_point[0], a.y - scrum_point[1]))
+def _front_row(sim: SpatialSimulation, side: str) -> List[PlayerAgent]:
+    """The props, the best scrummager first."""
+    props = (Position.LOOSEHEAD_PROP, Position.TIGHTHEAD_PROP)
+    return sorted((a for a in sim.state.playing(side) if a.position in props), key=lambda a: -a.player.attributes.scrummaging)

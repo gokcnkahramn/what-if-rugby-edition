@@ -25,7 +25,12 @@ Run: `python scripts/calibrate_ratings.py`
 
 from __future__ import annotations
 
+import sys
+import zlib
 from collections import Counter
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from rugby_sim.data.sources.auto_draft import auto_draft_lineup
 from rugby_sim.data.sources.pool_builder import build_union_pool
@@ -101,7 +106,7 @@ def main() -> None:
                 }
             outcomes = Counter()
             for run_i in range(RUNS_PER_FIXTURE):
-                seed = hash((home, away, run_i, use_signal)) & 0xFFFFFFFF
+                seed = zlib.crc32(repr((home, away, run_i, use_signal)).encode())  # the same matches every time
                 result = MatchEngine(teams[home], teams[away], seed=seed, team_legacy_rating=legacy).run()
                 w = result.winner
                 outcomes[w.name if w else "draw"] += 1

@@ -37,7 +37,7 @@ this data was researched from, e.g. "Pau" -> "Section Paloise", "Toulon" ->
 "RC Toulon", "Newcastle Falcons"/"Newcastle Red Bulls" -> this project's one
 registered spelling "Newcastle Red Bulls" regardless of the season's own
 real sponsor-name era). 3 real participants (Cheetahs, Biarritz Olympique,
-Black Lion) needed a brand new `ClubEntry` added to `club_registry.py`
+Black Lion) needed a brand new `ClubEntry` added to `club_list.py`
 specifically for this fix - confirmed live they have real, usable rugbydata
 player rosters, so no Wikipedia-fallback squad gap, unlike several Tier 2
 unions.

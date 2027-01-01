@@ -1,88 +1,75 @@
+"""The world ranking moves by World Rugby's own rule."""
+
+import pytest
+
+from rugby_sim.data import ENGLAND_SAMPLE
+from rugby_sim.models import Lineup, Position, Team
+from rugby_sim.tournament import Tournament
+from rugby_sim.tournament.fixtures import NextMatch
 from rugby_sim.tournament.rankings import (
-    DEFAULT_RATING,
-    HISTORICAL_NEUTRAL_RATING,
-    WR_RANKING_SEED,
-    TeamRankingTracker,
-    expected_result,
-    update_after_match,
+    DEFAULT_RATING, HISTORICAL_NEUTRAL_RATING, WR_RANKING_SEED, TeamRankingTracker, points_exchanged,
 )
 
 
-def test_historical_tracker_starts_every_team_level_not_from_the_real_seed():
-    # A real, recent-era team that would normally start at a strong real
-    # seed - a historical replay (e.g. "2000 Six Nations") must NOT show
-    # that current-day number, since no real ranking existed that far back.
-    tracker = TeamRankingTracker(use_real_seed=False)
-    assert tracker.rating("New Zealand") == HISTORICAL_NEUTRAL_RATING
-    assert WR_RANKING_SEED["New Zealand"] != HISTORICAL_NEUTRAL_RATING
-    # Two different real unions both start at the exact same baseline.
-    assert tracker.rating("Italy") == tracker.rating("New Zealand")
+@pytest.mark.parametrize("rating, other, score, at_home, points", [
+    (80, 80, (20, 10), 0, 1.0),  # two equal teams on neutral ground
+    (80, 80, (20, 10), 1, 0.7),  # whoever is at home is taken for three points better
+    (80, 80, (20, 10), -1, 1.3),
+    (80, 80, (10, 20), 1, -1.3),
+    (80, 80, (15, 15), 1, -0.3),
+    (80, 80, (15, 15), 0, 0.0),
+    (85, 80, (20, 10), 0, 0.5),  # the better one wins little
+    (80, 85, (20, 10), 0, 1.5),  # and loses a lot
+    (92, 62, (40, 30), 0, 0.0),  # ten points ahead is as good as thirty
+    (92, 62, (20, 21), 0, -2.0),
+    (80, 80, (25, 10), 0, 1.0),  # fifteen points aren't a clear victory yet
+    (80, 80, (26, 10), 0, 1.5),
+])
+def test_the_rule_of_world_rugby(rating, other, score, at_home, points):
+    assert points_exchanged(rating, other, *score, at_home) == pytest.approx(points)
+    assert points_exchanged(other, rating, *reversed(score), -at_home) == pytest.approx(-points)
+    assert points_exchanged(rating, other, *score, at_home, is_world_cup=True) == pytest.approx(2 * points)
 
 
-def test_non_historical_tracker_still_uses_the_real_seed_by_default():
-    tracker = TeamRankingTracker()
-    assert tracker.rating("New Zealand") == WR_RANKING_SEED["New Zealand"]
+def test_a_competition_of_today_starts_with_the_real_points_and_one_of_the_past_level():
+    today, past = TeamRankingTracker(), TeamRankingTracker(use_real_seed=False)
+    assert today.rating("New Zealand") == WR_RANKING_SEED["New Zealand"] > DEFAULT_RATING
+    assert today.rating("A Made Up Invitational XV") == DEFAULT_RATING
+    assert past.rating("New Zealand") == past.rating("Italy") == HISTORICAL_NEUTRAL_RATING
 
 
-def test_expected_result_monotonic():
-    low = expected_result(70.0, 90.0)
-    mid = expected_result(80.0, 80.0)
-    high = expected_result(90.0, 70.0)
-    assert low < mid < high
-    assert 0.0 <= low <= 1.0 and 0.0 <= high <= 1.0
+def test_what_one_side_wins_the_other_one_loses_and_it_adds_up():
+    ranking = TeamRankingTracker()
+    wales, fiji = ranking.rating("Wales"), ranking.rating("Fiji")
+    ranking.record_result("Wales", "Fiji", 30, 10)
+    once = ranking.rating("Wales")
+    ranking.record_result("Wales", "Fiji", 30, 10)
+    assert wales < once < ranking.rating("Wales")
+    assert ranking.rating("Wales") + ranking.rating("Fiji") == pytest.approx(wales + fiji)
 
 
-def test_expected_result_neutral_gap_is_half():
-    assert expected_result(80.0, 80.0, home_advantage=0.0) == 0.5
+def test_nobody_gets_beyond_the_best_by_beating_everybody():
+    """A long season without a defeat: New Zealand stays below the hundred points of the scale."""
+    ranking = TeamRankingTracker()
+    others = [name for name in WR_RANKING_SEED if name != "New Zealand"]
+    for _ in range(3):
+        for other in others:
+            ranking.record_result("New Zealand", other, 40, 10, at_home="New Zealand")
+    assert WR_RANKING_SEED["New Zealand"] < ranking.rating("New Zealand") < 100
 
 
-def test_upset_swings_more_than_expected_win():
-    # Big underdog (B) beating big favourite (A): result_a = 0 (A lost).
-    upset_a, upset_b = update_after_match(95.0, 60.0, result_a=0.0)
-    upset_swing = abs(upset_a - 95.0)
-
-    # Near-even match, favourite wins as expected.
-    expected_win_a, _ = update_after_match(81.0, 79.0, result_a=1.0)
-    expected_swing = abs(expected_win_a - 81.0)
-
-    assert upset_swing > expected_swing
+def _team(name):
+    lineup = Lineup()
+    for player in ENGLAND_SAMPLE:
+        lineup.set_starter(player.natural_position, player)
+    lineup.captain = lineup.starters[Position.FLY_HALF].player
+    return Team(name=name, short_code=name[:3].upper(), lineup=lineup)
 
 
-def test_world_cup_factor_doubles_swing():
-    normal_a, normal_b = update_after_match(85.0, 80.0, result_a=1.0, is_world_cup=False)
-    rwc_a, rwc_b = update_after_match(85.0, 80.0, result_a=1.0, is_world_cup=True)
-    normal_swing = normal_a - 85.0
-    rwc_swing = rwc_a - 85.0
-    assert rwc_swing == normal_swing * 2
-
-
-def test_draw_moves_both_ratings_toward_each_other():
-    a, b = update_after_match(90.0, 70.0, result_a=0.5)
-    assert a < 90.0
-    assert b > 70.0
-
-
-def test_tracker_seeds_known_team_and_defaults_unknown_team():
-    tracker = TeamRankingTracker()
-    assert tracker.rating("New Zealand") > DEFAULT_RATING
-    assert tracker.rating("A Made Up Invitational XV") == DEFAULT_RATING
-
-
-def test_tracker_record_result_updates_and_returns_deltas():
-    tracker = TeamRankingTracker()
-    before_home = tracker.rating("Italy")
-    before_away = tracker.rating("South Africa")
-    home_delta, away_delta = tracker.record_result("Italy", "South Africa", 10, 40)
-    assert tracker.rating("Italy") == before_home + home_delta
-    assert tracker.rating("South Africa") == before_away + away_delta
-    assert home_delta < 0
-    assert away_delta > 0
-
-
-def test_tracker_shared_across_sequential_matches_accumulates():
-    tracker = TeamRankingTracker()
-    tracker.record_result("Wales", "Fiji", 30, 10)
-    r1 = tracker.rating("Wales")
-    tracker.record_result("Wales", "Fiji", 30, 10)
-    r2 = tracker.rating("Wales")
-    assert r2 > r1  # repeated wins keep climbing, same tracker, same team
+@pytest.mark.parametrize("at_home, side", [(None, 0), ("Alpha", 1), ("Beta", -1)])
+def test_a_match_moves_the_ranking_and_it_counts_who_is_at_home(at_home, side):
+    tournament = Tournament(teams={name: _team(name) for name in ("Alpha", "Beta")})
+    before = tournament.rankings.rating("Alpha")
+    result = tournament.play_match(NextMatch("Alpha", "Beta", seed=1, home_advantage_for=at_home))
+    expected = points_exchanged(before, before, result.score_home, result.score_away, side)
+    assert tournament.rankings.rating("Alpha") == pytest.approx(before + expected)

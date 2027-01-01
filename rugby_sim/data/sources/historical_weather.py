@@ -8,7 +8,7 @@ rate-limited to 10,000 calls/day on the free tier), covers 1940-present
 be shown wherever this data is displayed (see `rugby_sim/web/index.html`).
 
 Used only for the curated Classic Matches catalog (see
-`rugby_sim.data.classic_match_objectives.ClassicMatch.venue` + `date`) -
+`rugby_sim.data.classics.objectives.ClassicMatch.venue` + `date`) -
 NOT for procedural real-fixture replay modes (Six Nations/Rugby
 Championship/Season mode), which have no real per-match venue data to key
 a weather lookup off at all.
@@ -23,6 +23,7 @@ import urllib.request
 from pathlib import Path
 from typing import Optional
 
+from .online import open_url
 from .rugby_data_client import CACHE_DIR
 from .wikipedia_squad import USER_AGENT
 
@@ -61,7 +62,7 @@ def fetch_historical_weather(latitude: float, longitude: float, date: str) -> Op
 
     for attempt in range(5):
         try:
-            with urllib.request.urlopen(req, timeout=20) as resp:
+            with open_url(req, timeout=20) as resp:
                 raw = json.loads(resp.read())
             break
         except urllib.error.HTTPError as e:

@@ -1,16 +1,35 @@
-"""Generic MediaWiki `{|class="wikitable"|}` table-parsing helpers - real
-wikitext cell/row cleanup that doesn't belong to any one squad source.
-Originally written inside `historical_rwc.py` (for the RWC statistics
-tables) and used as-is by `invitational_squads.py` (for the Lions tour
-squad table) - hoisted here so a module named after one specific squad
-source isn't the de facto owner of utilities every wikitable parser in
-this project needs.
-"""
+"""Reads the tables of Wikipedia (`{|class="wikitable"|}`): `table_rows` for the rows of one, and
+`split_wiki_row_cells` for the cells of a row."""
 
 from __future__ import annotations
 
 import re
-from typing import List
+from typing import Iterable, List, Tuple
+
+
+def table_rows(lines: Iterable[str]) -> Tuple[List[str], List[List[str]]]:
+    """The names of the columns, and the lines of each row as they are. `lines`: a table from its
+    `{|` on, or from below it. What comes after its `|}` doesn't matter."""
+    columns: List[str] = []
+    rows: List[List[str]] = [[]]
+    in_the_head = True
+    for line in lines:
+        text = line.strip()
+        if text.startswith("|}"):
+            break
+        if text.startswith("|+"):  # its title
+            continue
+        if text.startswith("|-"):
+            in_the_head = in_the_head and not columns
+            rows.append([])
+            if in_the_head:
+                rows = [[]]
+        elif text.startswith("!") and in_the_head:
+            names = re.sub(r"<br\s*/?>", " ", text.lstrip("!").strip()).split("!!")
+            columns += [clean_wiki_cell(strip_wiki_cell_attrs(name)) for name in names]
+        else:
+            rows[-1].append(line)
+    return columns, [] if in_the_head else [row for row in rows if row]
 
 
 def clean_wiki_cell(text: str) -> str:

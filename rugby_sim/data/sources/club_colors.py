@@ -12,12 +12,15 @@ documents, just automated instead of manually researched since club kit
 colors ARE a structured infobox field (unlike `team_colors.py`'s unions,
 whose own infobox has no equivalent field).
 
-3 of the 51 registered clubs (BAY/Aviron Bayonnais, CHF/Chiefs, HUR/
-Hurricanes) have no usable hex or named value in ANY of the fields this
-script checked - their own Wikipedia infobox leaves every kit-color field
-blank - so they are honestly left OUT of this dict rather than guessed;
-the frontend's existing "no known color" fallback applies to them, same
-as any union missing from `TEAM_COLORS`.
+The pages of Aviron Bayonnais, the Chiefs and the Hurricanes name no colour
+in any of these fields, only a drawing of the shirt (`pattern_b1`, a file
+`Kit body <name>.png` on Wikimedia Commons). Theirs is the main colour of that
+drawing, or of the shirt the Italian page describes (Hurricanes 2023).
+
+On five more pages `body1` is only the white under such a drawing, which hides
+it: the Brumbies, Castres, Racing 92, the Stormers and Bordeaux Begles. They
+have the colour of the drawing as well, and with it the patterns of
+`club_kit_patterns.py` show.
 """
 
 from __future__ import annotations
@@ -29,9 +32,9 @@ CLUB_COLORS = {
     "BEN": "#01915C",
     "BLU": "#0000CC",
     "BRI": "#000066",
-    "BRU": "#FFFFFF",
+    "BRU": "#222442",
     "BUL": "#75C2EE",
-    "CAS": "#FFFFFF",
+    "CAS": "#3574C2",
     "CDF": "#71C8F3",
     "CLE": "#FFF000",
     "CON": "#00492C",
@@ -62,7 +65,7 @@ CLUB_COLORS = {
     "OSP": "#000000",
     "PAU": "#004231",
     "PER": "#94D4EF",
-    "RAC": "#FFFFFF",
+    "RAC": "#AED3F4",
     "RED": "#62003D",
     "ROC": "#000000",
     "SAL": "#000099",
@@ -70,10 +73,10 @@ CLUB_COLORS = {
     "SCA": "#CB1B1B",
     "SFP": "#FE84C2",
     "SHA": "#444444",
-    "STO": "#FFFFFF",
+    "STO": "#313AB5",
     "TLN": "#EB2D3A",
     "TLS": "#000000",
-    "UBB": "#FFFFFF",
+    "UBB": "#632B34",
     "ULS": "#FCFCFC",
     "WAR": "#86D1FD",
     "ZEB": "#FFFF00",
@@ -106,4 +109,11 @@ CLUB_COLORS = {
     # Currie Cup/JRLO block above, these were missing their base color
     # entirely until hand-added from the user's own real-kit notes. --
     "WAS": "#1C1C1C", "WOR": "#0B1838", "LIR": "#00592C", "REB": "#0B1838",
+
+    # -- Read from a drawing of the shirt, see above. Black Lion: from its page
+    # on the French Wikipedia. --
+    "BAY": "#8DBEE0", "CHF": "#000000", "HUR": "#FEDE00", "BLL": "#1C191C",
+
+    # -- The Top 14 years of clubs that are OYP, BRP and VNP in the Pro D2: the same shirts. --
+    "OYO": "#111111", "BRV": "#111111", "VAN": "#002B49",
 }

@@ -10,14 +10,14 @@ clean method (NEVER a permanent change to `match_engine.py` itself - this
 script only measures, it doesn't ship a behavior change):
 
   A. baseline        - today's real engine behavior, unmodified.
-  B. form_disabled   - `_roll_form_level` always returns 0 (every player's
-                        per-match form level is neutral; the roll still
-                        happens so no RNG-stream shift is introduced).
+  B. form_disabled   - `rules.form.roll_level` always returns 0 (nobody has
+                        a good or a bad day, or comes in a mood; the roll
+                        still happens so no RNG-stream shift is introduced).
   C. tactics_neutral - `_attack_shape_tendency`/`_defensive_style`/
                         `_kick_tendency` always return 0.0 (every team's
                         attribute-derived tactical tendency is flattened to
                         dead-neutral, regardless of its real lineup).
-  D. home_advantage  - `home_advantage=True` passed to `MatchEngine` ONLY
+  D. home_advantage  - `home_advantage_for` passed to `MatchEngine` ONLY
                         for a fixture where the home side's real country
                         genuinely matches the real venue's own country
                         (`rugby_sim/data/sources/venues.py` - a neutral-
@@ -48,15 +48,21 @@ Run: `python scripts/ablation_study.py`
 
 from __future__ import annotations
 
+import sys
 import time
+import zlib
 from collections import defaultdict
 from contextlib import contextmanager
+from pathlib import Path
 from statistics import mean
-from typing import Callable, Optional
+from typing import Callable
 
-from rugby_sim.data.classic_matches import CLASSIC_MATCHES
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from rugby_sim.data.classics import CLASSIC_MATCHES
 from rugby_sim.engine import match_engine as me_mod
 from rugby_sim.engine.match_engine import MatchEngine
+from rugby_sim.engine.rules import form
 from scripts.calibrate_ratings_broad import (
     build_team, is_genuine_home_fixture, parse_real_score, real_winner,
 )
@@ -65,7 +71,7 @@ RUNS_PER_FIXTURE = 9  # odd; reduced from calibrate_ratings_broad.py's 15 for 5x
 
 
 @contextmanager
-def _patch(obj_path: str, attr: str, replacement: Callable):
+def _patch(obj_path: object, attr: str, replacement: Callable):
     original = getattr(obj_path, attr)
     setattr(obj_path, attr, replacement)
     try:
@@ -81,7 +87,8 @@ def condition_baseline():
 
 @contextmanager
 def condition_form_disabled():
-    with _patch(me_mod.MatchEngine, "_roll_form_level", lambda self: 0):
+    roll = form.roll_level
+    with _patch(form, "roll_level", lambda rng: 0 * roll(rng)):
         yield lambda match: False
 
 
@@ -154,8 +161,8 @@ def run_condition(fixtures: list[dict], home_advantage_fn: Callable) -> dict:
         outcomes: dict[str, int] = defaultdict(int)
         home_scores, away_scores = [], []
         for run_i in range(RUNS_PER_FIXTURE):
-            seed = hash((match.id, run_i)) & 0xFFFFFFFF
-            result = MatchEngine(home, away, seed=seed, home_advantage=use_home_advantage).run()
+            seed = zlib.crc32(repr((match.id, run_i)).encode())  # the same matches every time
+            result = MatchEngine(home, away, seed=seed, home_advantage_for=home.name if use_home_advantage else None).run()
             w = result.winner
             outcomes[w.name if w else "draw"] += 1
             home_scores.append(result.score_home)

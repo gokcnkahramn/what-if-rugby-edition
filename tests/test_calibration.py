@@ -6,9 +6,9 @@ of minutes) - it just checks the harness's own logic (real-winner
 derivation, modal-vote tie-break) is correct, and that the real-results
 table has exactly 15 rows (6 choose 2, i.e. nothing missing or duplicated).
 For the actual calibration number, run
-`python scripts/calibrate_ratings.py` directly - see the README's
-"Calibration: does the engine pick real winners?" section for the current
-figure.
+`python scripts/calibrate_ratings.py` directly. The figures for every result
+since 2022 are in `rugby_sim/engine/MATCH_ENGINE_MODEL.md` ("Is it like real
+rugby?").
 """
 
 from __future__ import annotations

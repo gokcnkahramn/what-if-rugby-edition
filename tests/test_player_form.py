@@ -1,94 +1,125 @@
-"""Verification for per-match player form ("gunun formu"): a real
-FIFA/PES-style concept this engine had no equivalent of before - every
-player gets a randomly rolled, discrete form level (-2..+2, bell-weighted,
-see `PLAYER_FORM_LEVELS`/`PLAYER_FORM_WEIGHTS`) for THIS match only, which
-nudges (never replaces) the specific individual's own rating wherever a
-named player's own attribute already decides a real outcome (goal-kicking
-success, the per-phase individual-break/kick mechanics) - never a whole
-team's average, and never who gets picked for a role."""
+"""A player's day: some have a good one, some a bad one, most an ordinary one. It counts
+for how well he does something, in both engines, and never for who is picked to do it."""
 
+import random
 from collections import Counter
-from unittest.mock import patch
 
-from rugby_sim.data import ENGLAND_SAMPLE
+import pytest
+
 from rugby_sim.engine import MatchEngine
-from rugby_sim.engine.match_engine import PLAYER_FORM_LEVELS, PLAYER_FORM_WEIGHTS
-from rugby_sim.models import Lineup, Position, Team
+from rugby_sim.engine.rules.form import (
+    MOMENTUM_RATING_DELTA, PLAYER_FORM_LEVELS, PLAYER_FORM_RATING_DELTA, PLAYER_FORM_WEIGHTS, Mood, roll_level,
+)
+from rugby_sim.engine.spatial import scoring
+from tests.spatial_moments import make_match
+from tests.squads import make_squad
 
 
-def _team(name):
-    lineup = Lineup()
-    for p in ENGLAND_SAMPLE:
-        lineup.set_starter(p.natural_position, p)
-    lineup.captain = lineup.starters[Position.FLY_HALF].player
-    return Team(name=name, short_code=name[:3].upper(), lineup=lineup)
+# -- the rule ------------------------------------------------------------------------------
 
-
-def test_every_player_in_both_squads_gets_a_real_form_level_at_match_start():
-    home, away = _team("Home"), _team("Away")
-    engine = MatchEngine(home, away, seed=1)
-    engine.start()
-    all_players = (
-        [slot.player for slot in home.lineup.starters.values()] + list(home.lineup.bench)
-        + [slot.player for slot in away.lineup.starters.values()] + list(away.lineup.bench)
-    )
-    assert all_players, "sample squads must have real starters/bench to check"
-    for player in all_players:
-        level = engine._player_form.get(id(player))
-        assert level is not None
-        assert level in PLAYER_FORM_LEVELS
-
-
-def test_form_roll_distribution_roughly_matches_the_bell_shaped_weights():
-    engine = MatchEngine(_team("Home"), _team("Away"), seed=1)
-    counts = Counter(engine._roll_form_level() for _ in range(6000))
-    total_weight = sum(PLAYER_FORM_WEIGHTS)
+def test_most_have_an_ordinary_day():
+    rng = random.Random(1)
+    counts = Counter(roll_level(rng) for _ in range(6000))
     for level, weight in zip(PLAYER_FORM_LEVELS, PLAYER_FORM_WEIGHTS):
-        expected_share = weight / total_weight
-        actual_share = counts[level] / 6000
-        assert abs(actual_share - expected_share) < 0.035
-    # The centre level (0) must clearly dominate - a real bell shape, not
-    # a flat/uniform roll.
-    assert counts[0] > counts[-2] and counts[0] > counts[2]
+        assert counts[level] / 6000 == pytest.approx(weight / sum(PLAYER_FORM_WEIGHTS), abs=0.03)
 
 
-def test_elite_form_measurably_raises_a_kickers_conversion_and_penalty_success_rate():
-    def run_with_forced_form(level: int, seeds: int = 150) -> int:
-        made = 0
-        for seed in range(seeds):
-            home, away = _team("Home"), _team("Away")
-            engine = MatchEngine(home, away, seed=seed)
-            with patch.object(MatchEngine, "_roll_form_level", return_value=level):
-                result = engine.run()
-            made += result.stats["Home"].conversions + result.stats["Home"].penalty_goals
-        return made
-
-    elite_made = run_with_forced_form(2)
-    poor_made = run_with_forced_form(-2)
-    assert elite_made > poor_made
+@pytest.fixture
+def mood():
+    """Of one player, who has an ordinary day."""
+    player = make_squad("Home", 1).lineup.captain
+    mood = Mood()
+    mood.arrives(player, random.Random(1))
+    mood._form[id(player)], mood._momentum[id(player)] = 0, (0, 0.0)
+    mood.player = player
+    return mood
 
 
-def test_form_is_also_applied_team_wide_via_team_sub_rating_scrum_and_discipline():
-    # `_team_sub_rating` (the chokepoint behind `scrum_atk/def`,
-    # `discipline_atk/def`, `tackling_def`, `attack_rating`,
-    # `handling_rating`, etc.) now runs every player's own sub-rating
-    # through `_form_adjusted` too, not just the handful of individually-
-    # named mechanics (goal-kicking, snipe/jackal/wing-break) - so a whole
-    # front row having a poor day should concede measurably more scrum
-    # penalties than one having a great day, with every real attribute
-    # otherwise identical.
-    def run_with_forced_home_form(level: int, seeds: int = 150) -> int:
-        conceded = 0
-        for seed in range(seeds):
-            home, away = _team("Home"), _team("Away")
-            engine = MatchEngine(home, away, seed=seed)
-            engine.start()
-            for slot in home.lineup.starters.values():
-                engine._player_form[id(slot.player)] = level
-            result = engine.finish()
-            conceded += result.stats["Home"].penalties_conceded
-        return conceded
+def test_a_step_of_form_is_worth_more_than_one_of_momentum(mood):
+    mood._form[id(mood.player)] = 1
+    assert mood.worth(mood.player, 0) == PLAYER_FORM_RATING_DELTA
+    mood.move(id(mood.player), +1, 0)
+    assert mood.worth(mood.player, 0) == PLAYER_FORM_RATING_DELTA + MOMENTUM_RATING_DELTA < 2 * PLAYER_FORM_RATING_DELTA
 
-    elite_conceded = run_with_forced_home_form(2)
-    poor_conceded = run_with_forced_home_form(-2)
-    assert poor_conceded > elite_conceded
+
+@pytest.mark.parametrize("step", [+1, -1])
+def test_momentum_has_ends_and_wears_off_by_the_clock(mood, step):
+    for _ in range(5):
+        mood.move("Home", step, 1)
+    assert mood.momentum("Home", 1) == 2 * step
+    assert [mood.momentum("Home", minute) for minute in (9, 11, 21, 60)] == [2 * step, step, 0, 0]
+
+
+@pytest.mark.parametrize("looks", [(), (12,), (3, 12, 19)])
+def test_looking_at_the_momentum_changes_nothing(mood, looks):
+    for minute in looks:
+        mood.shown_momentum(mood.player, "Home", minute)
+    mood.move("Home", +1, 21)
+    assert [mood.momentum("Home", minute) for minute in (21, 30, 31)] == [1, 1, 0]
+
+
+def test_the_smiley_shows_a_player_and_his_side_together(mood):
+    mood.move(id(mood.player), +1, 0)
+    mood.move("Home", +1, 0)
+    assert mood.shown_momentum(mood.player, "Home", 0) == 2
+    mood.move("Home", +1, 0)
+    assert mood.shown_momentum(mood.player, "Home", 0) == 2, "the scale ends there"
+
+
+# -- both engines --------------------------------------------------------------------------
+
+def _old_engine() -> MatchEngine:
+    engine = MatchEngine(make_squad("Home", 1), make_squad("Away", 2), seed=1)
+    engine.start()
+    return engine
+
+
+def test_everybody_in_both_squads_has_a_day_the_bench_included():
+    engine, sim = _old_engine(), make_match()
+    for mood, teams in ((engine._mood, (engine.home, engine.away)), (sim.day._mood, (sim.home, sim.away))):
+        squads = [player for team in teams for player in team.lineup.matchday_squad()]
+        assert len(squads) == 46 and all(id(player) in mood._form for player in squads)
+
+
+def test_a_kicker_on_a_good_day_makes_more_of_his_kicks():
+    def made(level: int) -> int:
+        engine = _old_engine()
+        kicker = engine._best_kicker(engine.home)
+        engine._mood._form[id(kicker)] = level
+        for _ in range(400):
+            engine._mood._momentum.clear()
+            engine._on_the_day.clear()
+            engine._convert(engine.home)
+        return engine.result.stats["Home"].conversions
+
+    assert made(+2) > made(-2) + 15
+
+    sim = make_match()
+    kicker, mark = sim.personnel.kicker("home"), (75.0, 35.0)
+    chances = []
+    for level in (-2, 0, +2):
+        sim.day._mood._form[id(kicker.player)] = level
+        chances.append(scoring.chance_of_a_goal(sim, kicker, mark))
+    assert chances == sorted(chances) and chances[2] > chances[0] + 0.05
+
+
+def test_a_whole_side_on_a_bad_day_is_worse_at_everything_it_does_together():
+    engine, sim = _old_engine(), make_match()
+    home = engine.home.lineup.starters.values()
+
+    def together(level: int) -> tuple:
+        for slot in home:
+            engine._mood._form[id(slot.player)] = level
+        for a in sim.state.playing("home"):
+            sim.day._mood._form[id(a.player)] = level
+        engine._on_the_day.clear()
+        return engine._team_sub_rating(engine.home, "scrum"), sim.day.side_rating("home", "scrum")
+
+    assert all(good > bad + 5 for good, bad in zip(together(+2), together(-2)))
+
+
+def test_a_bad_day_doesnt_change_who_kicks():
+    engine, sim = _old_engine(), make_match()
+    kicker, agent = engine._best_kicker(engine.home), sim.personnel.kicker("home")
+    engine._mood._form[id(kicker)] = sim.day._mood._form[id(agent.player)] = -2
+    assert engine._best_kicker(engine.home) is kicker and sim.personnel.kicker("home") is agent

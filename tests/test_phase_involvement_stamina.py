@@ -5,11 +5,9 @@ of the existing once-per-drive team-wide decay - so a team's go-to
 ball-carrier/tackler genuinely tires faster than a teammate who's rarely
 involved, which the old once-per-drive-only model had no way to express."""
 
-from unittest.mock import patch
-
 from rugby_sim.data import ENGLAND_SAMPLE
 from rugby_sim.engine import MatchEngine
-from rugby_sim.engine.match_engine import PHASE_INVOLVEMENT_STAMINA_COST, STAMINA_FLOOR
+from rugby_sim.engine.old.stamina import PHASE_INVOLVEMENT_STAMINA_COST, STAMINA_FLOOR
 from rugby_sim.models import Lineup, Position, Team
 
 
@@ -38,26 +36,19 @@ def test_apply_phase_involvement_stamina_is_small_and_floored():
     assert engine.condition_for(player) == STAMINA_FLOOR
 
 
-def test_forcing_every_phases_involvement_onto_one_player_lowers_their_final_condition():
-    # Same seed, same squads, same simulated outcomes either way (forcing
-    # WHO gets picked for stat-crediting purposes never changes the
-    # underlying roll/outcome, only the bookkeeping) - the ONLY difference
-    # between these two runs is whether one specific player is forced to
-    # receive every "continue" phase's carry/tackle involvement credit.
-    # Isolates the new mechanism directly: if their final condition is
-    # measurably lower in the "forced busy" run than in the plain run,
-    # that drop can only be the new per-phase involvement cost.
-    engine_plain = MatchEngine(_team("Home"), _team("Away"), seed=9)
-    engine_plain.run()
-    plain_condition = engine_plain.condition_for(
-        engine_plain.home.lineup.starters[Position.OUTSIDE_CENTRE].player
-    )
+def test_the_player_who_does_all_the_work_is_more_tired_at_the_end():
+    # The same seed twice. Who carries and tackles never changes what comes of
+    # it, so the condition can only differ by the work itself.
+    def condition_at_the_end(does_everything):
+        engine = MatchEngine(_team("Home"), _team("Away"), seed=9)
+        centre = engine.home.lineup.starters[Position.OUTSIDE_CENTRE]
+        shares_of = engine._shares_of
+        if does_everything:
+            engine._shares_of = lambda team, statistic: (
+                ([centre], [1.0]) if team is engine.home and statistic in ("carries", "tackles_made")
+                else shares_of(team, statistic)
+            )
+        engine.run()
+        return engine.condition_for(centre.player)
 
-    engine_forced = MatchEngine(_team("Home"), _team("Away"), seed=9)
-    forced_target = engine_forced.home.lineup.starters[Position.OUTSIDE_CENTRE].player
-    with patch.object(MatchEngine, "_pick_try_scorer", return_value=forced_target), \
-         patch.object(MatchEngine, "_pick_defender", return_value=forced_target):
-        engine_forced.run()
-    forced_condition = engine_forced.condition_for(forced_target)
-
-    assert forced_condition < plain_condition
+    assert condition_at_the_end(True) < condition_at_the_end(False)

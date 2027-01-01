@@ -1,175 +1,151 @@
-"""Tactical (box/clearance) kicking - Phase 5.
-
-Scope: ONE simple kick type - a territorial box/clearance kick a pressured
-carrier deep in their own territory may choose instead of passing or
-carrying. No conversions/penalty kicks/drop goals/restarts (those involve
-scoring, out of scope until a later phase).
-
-The ball travels in a straight line upfield (a simplification - no real
-trajectory/hang-time physics) to a landing point, then a simple contest
-(real `Attributes.aerial`/`kicking_game`) between the chasing kicker's side
-and the receiving side's nearest back decides who recovers it.
-"""
+"""Kicks from hand: when a side kicks, which kick it takes and where that goes. What
+happens while the ball is in the air is in `kicks.py`."""
 
 from __future__ import annotations
 
-import math
-import random
-from typing import List, Optional
+from typing import TYPE_CHECKING, Dict, NamedTuple, Optional, Sequence, Tuple
 
-from .match_state import SpatialMatchState
-from .player_agent import PlayerAgent, form_adjusted
+from ...models.position import Position
+from ..rules.goal_kicks import tries_a_drop_goal
+from . import attack
+from .constants import FIELD_Y_MAX
+from .pitch import (
+    OTHER, Point, ahead, angle_to_posts, between, distance, in_own_22, nearer_touchline, own_metres, room, to_go,
+)
+from .player_agent import PlayerAgent
+from .steering import nearest
 
-KICK_OWN_TERRITORY_THRESHOLD_M = 45.0  # kicker must be within this of their own try line
-KICK_PRESSURE_RANGE_M = 8.0  # a defender this close counts as pressuring the kicker
-# Phase 5.5: lowered from 0.15 - kicks were firing almost every time a
-# carrier was pressured deep in their own territory (observed ~8 kicks in a
-# 90s run), reading as far too trigger-happy for a tactical option that
-# should be occasional, not a default reflex under any pressure.
-# Phase 8 calibration: a full 80-minute baseline run (seeds 1-5) still showed
-# ~243-264 kicks/match at 0.03 - real top-level matches see roughly 35-45
-# kicks PER TEAM (~70-90 combined). Reduced further, ~2.7x.
-# Phase 8 deep calibration R2 (2026-12-19): after the defensive-line sign fix
-# (see utility_ai.py's `_decide_defender`), a re-run at 0.011 still showed
-# 111-167/match - still above the ~70-90 combined target. A cut to 0.0075
-# overshot the other way (23-69/match, undershooting the target) once
-# combined with the sign fix's own effect on how often a carrier is actually
-# "under pressure deep in own territory" (the kick trigger's own gate) -
-# nudged back up partway.
-KICK_CHANCE_PER_TICK = 0.009
-KICK_DISTANCE_M = 35.0
-
-KICK_CHASER_ADVANTAGE = 5.0
-KICK_RECOVERY_LOSS_LOGISTIC_SCALE = 14.0
-KICK_RECOVERY_LOSS_CHANCE_MIN = 0.2
-KICK_RECOVERY_LOSS_CHANCE_MAX = 0.6
+if TYPE_CHECKING:
+    from .open_play import OpenPlay
+    from .simulation import SpatialSimulation
 
 
-def _attack_direction(team_side: str) -> int:
-    return 1 if team_side == "home" else -1
+class Kick(NamedTuple):
+    metres: float  # up the field, by an ordinary kicker
+    spread: float
+    hang_s: float
 
 
-def _distance(a: PlayerAgent, b: PlayerAgent) -> float:
-    return math.hypot(a.x - b.x, a.y - b.y)
-
-
-def _own_try_line_distance(carrier: PlayerAgent) -> float:
-    from .constants import AWAY_TRY_LINE_X, HOME_TRY_LINE_X
-
-    if carrier.team_side == "home":
-        return carrier.x - HOME_TRY_LINE_X
-    return AWAY_TRY_LINE_X - carrier.x
-
-
-# Wired in the recent rules-compliance pass: `kick_style` (the manager's
-# "grubber"/"chip"/"cross_field"/"box_kick" preference, `team_tactics.py`'s
-# `KICK_STYLE_CHOICES`) was picked in the UI but read nowhere in this engine -
-# a real but narrowly
-# scoped wiring, consistent with this module's own single-kick-type scope
-# (no new trajectory/physics system): the style now biases HOW this one kick
-# plays out (distance, landing width, and the chasing-vs-receiving aerial
-# contest), not just whether a kick happens at all (`kick_tendency` already
-# covered that axis). "box_kick" - this engine's one modeled kick type - also
-# gets the same frequency boost `match_engine.py`'s own `_kick_style_boost`
-# gives a matching preference, on top of the distance/recovery differentiation
-# every style gets.
-KICK_STYLE_DISTANCE_M = {
-    "box_kick": KICK_DISTANCE_M,
-    "grubber": 18.0,
-    "chip": 12.0,
-    "cross_field": 30.0,
-}
-KICK_STYLE_FREQUENCY_BOOST = 1.4
-KICK_STYLE_CHASER_ADVANTAGE_DELTA = {
-    "box_kick": 0.0,
-    "grubber": 4.0,
-    "chip": 3.0,
-    "cross_field": -2.0,
+KICKS: Dict[str, Kick] = {
+    "box_kick": Kick(25, 4, 3.9),
+    "long": Kick(42, 6, 3.4),
+    "touch": Kick(33, 6, 2.4),
+    "grubber": Kick(13, 4, 1.6),
+    "chip": Kick(14, 3, 1.9),
+    "cross_field": Kick(14, 5, 2.8),
 }
 
+# How often a side kicks the ball it has won at a ruck, by the metres from its
+# own line; in between it goes from one to the next.
+_KICKS_FROM: Sequence[Tuple[float, float]] = ((0, 0.72), (22, 0.66), (32, 0.48), (45, 0.34), (55, 0.20), (70, 0.07), (100, 0.03))
+TENDENCY_COUNTS = 0.5
+# Which kick: out of trouble, to win ground, or behind the defence.
+_OUT = {"touch": 0.46, "box_kick": 0.42, "long": 0.12}
+_GROUND = {"box_kick": 0.54, "long": 0.27, "touch": 0.19}
+_BEHIND_THEM = {"grubber": 0.30, "chip": 0.20, "cross_field": 0.30, "box_kick": 0.20}
+# How often somebody who has caught a kick sends the ball back, if he has time.
+KICKS_BACK, KICKS_BACK_FROM_THE_22, HAS_TIME_M = 0.62, 0.75, 6.0
+_BACK = {"long": 0.62, "touch": 0.28, "box_kick": 0.10}
 
-def should_consider_kick(
-    state: SpatialMatchState,
-    carrier: PlayerAgent,
-    rng: random.Random,
-    kick_tendency: float = 0.0,
-    kick_style: str = "auto",
-) -> bool:
-    """`kick_tendency` (Phase 7, see `team_tactics.py`): a team's own
-    [-1, 1] kick-tendency tactic scales this engine's single kick type's
-    per-tick chance - "kick_heavy" (+1) roughly doubles it, "ball_in_hand"
-    (-1) roughly halves it, mirroring `match_engine.py`'s own kick-tendency
-    axis applying a real, bounded multiplier rather than a hard switch.
+# From where somebody can drop a goal: metres to the line, and degrees to the side.
+DROP_GOAL_FROM_M, DROP_GOAL_ANGLE = (7, 38), 35
 
-    `kick_style`: "box_kick" is the only style that
-    exactly matches this engine's single implemented kick type, so choosing
-    it gets the same real frequency boost `match_engine.py`'s own matching-
-    preference boost gives; the other three styles don't change HOW OFTEN a
-    kick is considered (that stays `kick_tendency`'s job), only what happens
-    once one is - see `compute_landing_point`/`resolve_kick_recovery`."""
-    if _own_try_line_distance(carrier) > KICK_OWN_TERRITORY_THRESHOLD_M:
+KICKER_WITHIN_M = 25.0
+FINDS_TOUCH = 0.62  # with a kick that has to bounce first
+SKILL_COUNTS_M = 0.14  # metres for a point of ability
+ORDINARY_KICKER = 60
+
+
+def _wants_to(sim: SpatialSimulation, side: str, x: float) -> float:
+    metres = between(own_metres(side, x), 0, 100)
+    for (start, low), (end, high) in zip(_KICKS_FROM, _KICKS_FROM[1:]):
+        if metres <= end:
+            chance = low + (high - low) * (metres - start) / (end - start)
+            return chance * (1 + TENDENCY_COUNTS * sim.plans[side].kick_tendency)
+    return 0.0
+
+
+def _one_of(sim: SpatialSimulation, side: str, chances: Dict[str, float]) -> str:
+    return sim.rng.choices(list(chances), [c * sim.plans[side].likes_kick(kind) for kind, c in chances.items()])[0]
+
+
+def _sees_the_posts(sim: SpatialSimulation, side: str, ball: Point) -> bool:
+    """Does this side go for a drop goal now?"""
+    nearest_m, furthest_m = DROP_GOAL_FROM_M
+    if not nearest_m <= to_go(side, ball[0]) <= furthest_m or angle_to_posts(side, ball) > DROP_GOAL_ANGLE:
         return False
-    defending_side = "away" if carrier.team_side == "home" else "home"
-    defenders = state.active_agents_for(defending_side)
-    if not defenders:
-        return False
-    nearest = min(_distance(carrier, d) for d in defenders)
-    if nearest > KICK_PRESSURE_RANGE_M:
-        return False
-    multiplier = max(0.4, min(2.0, 1.0 + kick_tendency))
-    if kick_style == "box_kick":
-        multiplier *= KICK_STYLE_FREQUENCY_BOOST
-    return rng.random() < KICK_CHANCE_PER_TICK * multiplier
+    liked = sim.plans[side].kick_style == "drop_goal"
+    return sim.rng.random() < tries_a_drop_goal(sim.state.minutes, sim.state.lead(side), liked)
 
 
-def compute_landing_point(state: SpatialMatchState, carrier: PlayerAgent, kick_style: str = "auto") -> tuple:
-    from .constants import FIELD_X_MAX, FIELD_X_MIN, FIELD_Y_MAX, FIELD_Y_MIN
-
-    direction = _attack_direction(carrier.team_side)
-    distance = KICK_STYLE_DISTANCE_M.get(kick_style, KICK_DISTANCE_M)
-    landing_x = carrier.x + direction * distance
-    landing_x = max(FIELD_X_MIN, min(FIELD_X_MAX, landing_x))
-
-    landing_y = carrier.y
-    if kick_style == "cross_field":
-        # A real diagonal kick-pass toward whichever touchline is further
-        # from the carrier's current position - the wide channel a cross-
-        # field kick is actually aimed at in real rugby, not just a longer
-        # version of the same straight kick.
-        landing_y = FIELD_Y_MAX if carrier.y < (FIELD_Y_MIN + FIELD_Y_MAX) / 2 else FIELD_Y_MIN
-
-    return (landing_x, landing_y)
+def at_a_ruck(sim: SpatialSimulation, side: str, ball: Point) -> Optional[str]:
+    """The kick a side takes from here, or None if it keeps the ball."""
+    if _sees_the_posts(sim, side, ball):
+        return "drop_goal"
+    if sim.periods.time_is_up:
+        return "touch" if sim.periods.happy_with_it(side) else None
+    if sim.rng.random() >= _wants_to(sim, side, ball[0]):
+        return None
+    metres = own_metres(side, ball[0])
+    return _one_of(sim, side, _OUT if metres < 25 else _GROUND if metres < 55 else _BEHIND_THEM)
 
 
-def resolve_kick_recovery(
-    landing_point: tuple,
-    kicking_side_chasers: List[PlayerAgent],
-    receiving_side_agents: List[PlayerAgent],
-    rng: random.Random,
-    kick_style: str = "auto",
-) -> dict:
-    """Resolve who recovers a chased kick. Returns
-    {"outcome": "kicking_team_recovers" | "receiving_team_recovers",
-     "receiver": PlayerAgent | None}.
+def as_a_play(sim: SpatialSimulation, half: PlayerAgent, kind: Optional[str]) -> Optional[attack.Play]:
+    """`half` has the ball, and his side wants this kick: a box kick he takes himself, for
+    any other he passes to the fly-half. None if there is no kick, or nobody for a drop goal."""
+    if kind is None:
+        return None
+    if kind != "box_kick":
+        kickers = [a for a in attack.can_pass_to(sim, half, KICKER_WITHIN_M) if a.position is Position.FLY_HALF]
+        if kickers:
+            return attack.Play("kick", kickers[0], kind)
+    return None if kind == "drop_goal" else attack.Play("kick", None, "box_kick")
 
-    `kick_style`: shifts `KICK_CHASER_ADVANTAGE` per
-    style - a low/bouncing grubber or chip is genuinely harder for a back to
-    field cleanly than a high, well-flighted box kick (real rugby), while a
-    long cross-field ball gives the defense more time to realign and
-    therefore less chasing advantage.
-    """
-    nearest_chaser = min(kicking_side_chasers, key=lambda a: math.hypot(a.x - landing_point[0], a.y - landing_point[1])) if kicking_side_chasers else None
-    nearest_receiver = min(receiving_side_agents, key=lambda a: math.hypot(a.x - landing_point[0], a.y - landing_point[1])) if receiving_side_agents else None
 
-    chaser_power = form_adjusted(nearest_chaser, nearest_chaser.player.attributes.aerial) if nearest_chaser is not None else 0.0
-    receiver_power = form_adjusted(nearest_receiver, nearest_receiver.player.attributes.aerial) if nearest_receiver is not None else 50.0
+def means_to(sim: SpatialSimulation, play: OpenPlay) -> Optional[str]:
+    """The kick that somebody who gets the ball in open play has in mind."""
+    if play.play is not None and play.play.kick and play.carrier is play.play.first:
+        return play.play.kick
+    if not play.is_loose or play.carrier.point != play.start or own_metres(play.side, play.start[0]) > 60:
+        return None
+    opponent = nearest(sim.state.free(OTHER[play.side]), play.start)
+    if opponent is None or distance(opponent.point, play.start) < HAS_TIME_M:
+        return None
+    chance = KICKS_BACK_FROM_THE_22 if in_own_22(play.side, play.start[0]) else KICKS_BACK
+    if sim.rng.random() < chance * (1 + TENDENCY_COUNTS * sim.plans[play.side].kick_tendency):
+        return _one_of(sim, play.side, _BACK)
+    return None
 
-    chaser_advantage = KICK_CHASER_ADVANTAGE + KICK_STYLE_CHASER_ADVANTAGE_DELTA.get(kick_style, 0.0)
-    diff = chaser_power - receiver_power - chaser_advantage
-    # "loss_chance" here means the chance the RECEIVING team fails to claim it cleanly.
-    receiving_loss_chance = 1.0 / (1.0 + math.exp(diff / KICK_RECOVERY_LOSS_LOGISTIC_SCALE))
-    receiving_loss_chance = max(KICK_RECOVERY_LOSS_CHANCE_MIN, min(KICK_RECOVERY_LOSS_CHANCE_MAX, receiving_loss_chance))
 
-    if rng.random() < receiving_loss_chance:
-        return {"outcome": "kicking_team_recovers", "receiver": nearest_chaser}
-    return {"outcome": "receiving_team_recovers", "receiver": nearest_receiver}
+def kick(sim: SpatialSimulation, kicker: PlayerAgent, kind: str) -> None:
+    """He kicks the ball from where he is."""
+    if kind == "drop_goal":
+        sim.next.drop_goal(kicker)
+        return
+    side, start = kicker.team_side, kicker.point
+    shape, rng = KICKS[kind], sim.rng
+    skill = sim.day.ability(kicker, kicker.player.attributes.kicking_game)
+    metres = max(5.0, rng.gauss(shape.metres + (skill - ORDINARY_KICKER) * SKILL_COUNTS_M, shape.spread))
+    metres = min(metres, to_go(side, start[0]) + 6)
+    y, goes_out = _across(sim, side, kind, start)
+    sim.box.note(kicker, kicks=1)
+    sim.next.kick(kicker, kind, start, (ahead(side, start[0], metres), y), shape.hang_s * (0.85 + metres / shape.metres * 0.15),
+                  goes_out=goes_out)
+
+
+def _across(sim: SpatialSimulation, side: str, kind: str, start: Point) -> tuple:
+    """Where it comes down across the pitch, and whether it goes into touch."""
+    rng, y = sim.rng, start[1]
+    edge = nearer_touchline(y)
+    way = 1 if edge else -1
+    if kind == "touch":
+        goes_out = rng.random() < (0.93 if in_own_22(side, start[0]) else FINDS_TOUCH)
+        return edge - way * (0 if goes_out else rng.uniform(4, 10)), goes_out
+    if kind == "box_kick":
+        return between(y + way * rng.uniform(-3, 7), 4, FIELD_Y_MAX - 4), False
+    if kind == "cross_field":
+        far = -1 if room(y, -1) > room(y, 1) else 1
+        return between(y + far * rng.gauss(30, 5), 3, FIELD_Y_MAX - 3), False
+    if kind == "long":
+        return between(rng.uniform(8, FIELD_Y_MAX - 8) * 0.6 + y * 0.4, 5, FIELD_Y_MAX - 5), False
+    return between(y + rng.uniform(-7, 7), 3, FIELD_Y_MAX - 3), False

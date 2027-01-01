@@ -1,9 +1,22 @@
-"""Synthetic fixture generators for custom (not real-world) tournaments."""
+"""Who plays whom if no real fixture list says it: round robins, pools and brackets."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Tuple
+from typing import List, NamedTuple, Optional, Tuple
+
+
+class NextMatch(NamedTuple):
+    """What a competition wants to see played next."""
+
+    home: str
+    away: str
+    seed: Optional[int] = None
+    # The side that is really at home (the home side of a real fixture, the host of a World
+    # Cup), None on neutral ground.
+    home_advantage_for: Optional[str] = None
+    decide_winner: bool = False  # a knockout match, a draw goes to extra time
+    date: Optional[str] = None  # YYYYMMDD, if anybody knows it
 
 
 @dataclass

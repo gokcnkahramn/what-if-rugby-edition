@@ -1,7 +1,7 @@
 """Broad calibration harness: the same sanity-check idea as
 `calibrate_ratings.py`/`calibrate_ratings_out_of_sample.py`, but across
 ALL 90 of this project's real, curated "Classic Matches" catalog entries
-(`rugby_sim/data/classic_matches.py` - real Rugby World Cup finals/classics,
+(`rugby_sim/data/classics/` - real Rugby World Cup finals/classics,
 real Six Nations matches 1995-2026, real Rugby Championship/Tri Nations
 matches 1996-2025) instead of a single 15-fixture season.
 
@@ -35,11 +35,17 @@ Run: `python scripts/calibrate_ratings_broad.py`
 from __future__ import annotations
 
 import re
+import sys
 import time
+import zlib
 from collections import Counter, defaultdict
+from pathlib import Path
 from statistics import mean
 
-from rugby_sim.data.classic_matches import CLASSIC_MATCHES, resolve_pools
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from rugby_sim.data.classics import CLASSIC_MATCHES
+from rugby_sim.data.classics.squads import resolve_pools
 from rugby_sim.data.sources.auto_draft import auto_draft_lineup
 from rugby_sim.data.sources.venues import VENUES
 from rugby_sim.engine.match_engine import MatchEngine
@@ -143,8 +149,8 @@ def main() -> None:
         outcomes = Counter()
         home_scores, away_scores = [], []
         for run_i in range(RUNS_PER_FIXTURE):
-            seed = hash((match.id, run_i)) & 0xFFFFFFFF
-            result = MatchEngine(home, away, seed=seed, home_advantage=use_home_advantage).run()
+            seed = zlib.crc32(repr((match.id, run_i)).encode())  # the same matches every time
+            result = MatchEngine(home, away, seed=seed, home_advantage_for=home.name if use_home_advantage else None).run()
             w = result.winner
             outcomes[w.name if w else "draw"] += 1
             home_scores.append(result.score_home)

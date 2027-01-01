@@ -9,7 +9,7 @@ fixture to fixture, exactly like a real interactive Tournament-mode run),
 what's the real percentage distribution of who tops the table / wins it?"
 This stays purely a diagnostic script - it is deliberately NOT wired into
 the web app's own Tournament mode, which stays single-outcome "what if" by
-design (see README's "Monte Carlo" section for that scoping decision).
+design.
 
 Each run uses `Tournament(squads=..., historical=False).run_real(...)` -
 the same real-fixture-order, auto-drafted-per-match mechanism Tournament
@@ -21,7 +21,11 @@ Run: `python scripts/monte_carlo_tournament.py`
 
 from __future__ import annotations
 
+import sys
 from collections import Counter
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from rugby_sim.data.sources.pool_builder import build_union_pool
 from rugby_sim.tournament.tournament import Tournament

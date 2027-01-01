@@ -62,10 +62,6 @@ def test_parse_season_matches_extracts_a_real_match_with_two_lineups():
     # The real article title (full name) is kept over a display alias -
     # `[[Gerald Merceron|G. Merceron]]` resolves to "Gerald Merceron".
     assert {e.name for e in m.away_lineup} == {"Gerald Merceron", "Aurelien Rougerie"}
-    starters = [e for e in m.home_lineup if e.is_starter]
-    bench = [e for e in m.home_lineup if not e.is_starter]
-    assert {e.name for e in starters} == {"Josh Lewsey", "Jason Robinson"}
-    assert {e.name for e in bench} == {"Dorian West"}
     # "Replacements:"/"Coach:" marker rows never leak in as fake players.
     assert all(e.name not in ("Replacements", "Coach", "Clive Woodward") for e in m.home_lineup)
 

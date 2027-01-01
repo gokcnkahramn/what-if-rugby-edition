@@ -26,7 +26,7 @@ def test_parse_six_nations_squads_groups_by_team_and_dedupes():
     teams = parse_six_nations_squads(SAMPLE_WIKITEXT)
     assert set(teams.keys()) == {"England", "France"}
     names = [e["name"] for e in teams["England"]]
-    assert names == ["Alex Hooker", "S. Prop"]  # dedup keeps the repeated prop once
+    assert names == ["Alex Hooker", "Sam Prop"]  # once, and with his full name
     assert [e["name"] for e in teams["France"]] == ["Jo Flyhalf"]
 
 
@@ -38,10 +38,8 @@ def test_2012_six_nations_squads_resolve_to_all_6_teams():
         player_names = [p.name for p in pool]
         assert len(player_names) == len(set(player_names)), f"{name} has a duplicate player"
         assert all(p.era == "'12" for p in pool)
-        assert all(
-            p.data_source in ("historical_wikipedia", "historical_archetype", "rugby08_dataset")
-            for p in pool
-        )
+        assert {p.data_source for p in pool} <= {
+            "legends_curated", "rugby08_dataset", "historical_wikipedia", "historical_proxy", "historical_archetype"}
 
 
 def test_run_historical_six_nations_2012_end_to_end():

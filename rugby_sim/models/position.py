@@ -55,25 +55,48 @@ FORWARDS = {
 }
 BACKS = set(Position) - FORWARDS
 
-# Which positions actually feed a given team-level sub-rating category
-# (`Lineup.team_sub_rating` / `MatchEngine._team_sub_rating`). Before this
-# existed, EVERY category was averaged across all 15 starters - so a
-# team's scrum rating, say, was diluted by 10 backs who barely scrummage,
-# and a winger's weak lineout_jumping dragged down a category they're
-# never actually involved in. A category not listed here (tackling,
-# attack, handling, discipline) genuinely is whole-team, so it still
-# averages over all 15 - that's a deliberate "team-wide" choice, not an
-# oversight.
+_FRONT_ROW = {Position.LOOSEHEAD_PROP, Position.HOOKER, Position.TIGHTHEAD_PROP}
+
+# What somebody keeps of his ability in a position that is new to him, by how
+# much its work is like that of his own.
+_ALIKE = {
+    (1, 3): 0.92, (1, 2): 0.80, (2, 3): 0.78,
+    (4, 5): 1.00, (4, 6): 0.92, (4, 7): 0.82, (4, 8): 0.88, (5, 6): 0.92, (5, 7): 0.82, (5, 8): 0.88,
+    (6, 7): 0.95, (6, 8): 0.95, (7, 8): 0.93,
+    (9, 10): 0.80, (10, 12): 0.90, (10, 13): 0.82, (10, 15): 0.90,
+    (12, 13): 0.95, (12, 15): 0.85, (13, 15): 0.88,
+    (11, 12): 0.85, (12, 14): 0.85, (11, 13): 0.92, (13, 14): 0.92,
+    (11, 14): 0.98, (11, 15): 0.93, (14, 15): 0.93,
+}
+_SAME_HALF = 0.72
+_OTHER_HALF = 0.60
+_NEW_TO_THE_FRONT_ROW = 0.50  # it takes years to learn, and the laws ask for trained players
+
+
+def likeness(own: Position, other: Position) -> float:
+    """1 for the same work, 0.5 for the least alike."""
+    if own == other:
+        return 1.0
+    alike = _ALIKE.get(tuple(sorted((JERSEY_NUMBER[own], JERSEY_NUMBER[other]))))
+    if alike:
+        return alike
+    if other in _FRONT_ROW:
+        return _NEW_TO_THE_FRONT_ROW
+    return _SAME_HALF if (own in FORWARDS) == (other in FORWARDS) else _OTHER_HALF
+
+
+# Who is there for a part of the game (`Player.sub_ratings`): only they count for what
+# a side is worth in it (`MatchEngine._team_sub_rating`). Everything else, like
+# attack, tackling and handling, is the work of all fifteen.
 CATEGORY_POSITION_GROUPS: dict[str, set] = {
     "scrum": {
         Position.LOOSEHEAD_PROP, Position.HOOKER, Position.TIGHTHEAD_PROP,
         Position.LOCK_1, Position.LOCK_2,
     },
-    "lineout": {
-        Position.HOOKER, Position.LOCK_1, Position.LOCK_2,
+    "lineout": {  # who jumps; the hooker throws
+        Position.LOCK_1, Position.LOCK_2,
         Position.BLINDSIDE_FLANKER, Position.OPENSIDE_FLANKER, Position.NUMBER_8,
     },
-    "lineout_throw": {Position.HOOKER},
     "aerial": {
         Position.FULLBACK, Position.LEFT_WING, Position.RIGHT_WING,
         Position.LOCK_1, Position.LOCK_2,

@@ -1,0 +1,81 @@
+/* The colours, fonts and sizes of the game. Elsewhere there are only shadows and shades: black, white
+   and the dark of the panels, more or less transparent. */
+:root {
+  --bg: #0b1310;
+  --photo: none;                       /* the stadium behind everything, see core/pictures.js */
+  --rail: rgba(9, 16, 13, .82);        /* the panels let some of it through */
+  --panel: rgba(18, 30, 25, .84);
+  --panel-2: rgba(30, 49, 42, .86);
+  --panel-3: rgba(44, 69, 59, .9);
+  --solid: #14211c;                    /* a window: nothing shines through */
+  --solid-2: #1a2a23;
+  --ground: #0c1411;                   /* where a photo comes later */
+  --line: #25392f;
+  --line-strong: #3d574b;
+  --text: #edf3ee;
+  --text-2: #b1c2b9;
+  --text-3: #849a90;
+  --text-off: #5f7a6e;     /* what can't be opened now */
+  --ink: #17211c;          /* words on something light */
+  --chalk: #f3f0e3;        /* what is selected: like a line on the grass */
+  --action: #4fc38c;       /* the one button that moves the game on */
+  --action-ink: #06140d;
+  --danger: #e2705f;
+  --danger-ink: #1d0a06;
+  --gold: #ffd24a;         /* whoever has just scored */
+  --yellow-card: #f2cf3b;
+  --red-card: #d9483b;
+  --grass: #1f4a33;
+  --grass-2: #1b432e;
+  --ball: #f4ead0;
+  --star: #f2cf3b;
+  --behind-crests: #f6f7f4; /* many are dark */
+
+  /* Match ratings and condition, bad to very good. */
+  --grade-1: #e2705f;
+  --grade-2: #e39a4d;
+  --grade-3: #d9c25a;
+  --grade-4: #8fc96a;
+  --grade-5: #4fc38c;
+
+  /* The two sides of a match, see components/kit.js: their colour in bars and lines, and
+     the number on the shirt, what is around it, and the edge of the shirt. */
+  --home: #2fae74;
+  --home-ink: #ffffff;
+  --home-halo: transparent;
+  --home-edge: rgba(0, 0, 0, .35);
+  --away: #74acdf;
+  --away-ink: #14233a;
+  --away-halo: #ffffff;
+  --away-edge: rgba(0, 0, 0, .35);
+
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-number: "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Segoe UI", sans-serif;
+  --size: 13px;
+  --size-small: 11.5px;
+  --size-title: 15px;
+
+  --bar: 44px;
+  --rail-width: 64px;
+  --tabs: 34px;
+  --gap: 10px;
+  --radius: 4px;
+}
+
+/* On an ordinary monitor the same screens as on a laptop, with larger letters. */
+@media (min-width: 1700px) {
+  :root { --size: 14px; --size-small: 12px; --size-title: 16px; }
+}
+/* A very wide one has room for more columns. */
+@media (min-width: 2400px) {
+  :root {
+    --size: 14.5px;
+    --size-small: 12.5px;
+    --size-title: 17px;
+    --rail-width: 172px;
+    --gap: 12px;
+  }
+}
+@media (max-width: 1450px) {
+  :root { --size: 12.5px; --size-small: 11px; --gap: 8px; }
+}

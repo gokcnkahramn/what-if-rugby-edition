@@ -4,8 +4,13 @@ already resolves that real outcome (no new rolls), and the new DERIVED
 percentages (possession/scrum/lineout/kicking/try-conversion/red-zone)
 stay internally consistent with their underlying raw counts."""
 
+import pytest
+
 from rugby_sim.data import ENGLAND_SAMPLE
 from rugby_sim.engine import MatchEngine
+from rugby_sim.engine.results import TeamMatchStats
+from rugby_sim.engine.rules.match_rating import ORDINARY
+from rugby_sim.match_json import box_score_json
 from rugby_sim.models import Attributes, Lineup, Player, Position, Team
 
 
@@ -29,27 +34,13 @@ def test_new_team_stats_are_non_negative_and_internally_consistent():
         assert s.defenders_beaten >= 0
         assert s.turnovers_conceded >= 0
         assert s.rucks_lost >= 0
-        # NOT `scrums_contested >= scrums_won`/`lineouts_contested >=
-        # lineouts_won` - a real, pre-existing (not new) design fact this
-        # seed happened to finally expose: `_won` can be credited to the
-        # DEFENDING team on a steal "against the head"/a lineout turnover
-        # (see `_resolve_scrum`/`_resolve_lineout`), while `_contested`
-        # only ever credits the ATTACKING team's own throw/put-in - so a
-        # team's own `_won` total can legitimately exceed its own
-        # `_contested` total once enough of its wins came from stealing
-        # the OTHER team's ball, not its own. The real, always-true
-        # invariant is across both teams combined instead.
+        # Of its own scrums and lineouts a side can't win more than all.
+        assert 0 <= s.scrums_won <= s.scrums_contested
+        assert 0 <= s.lineouts_won <= s.lineouts_contested
         assert s.kicks_attempted >= s.kicks_successful
         assert s.red_zone_possessions >= s.red_zone_tries
         if s.kicks_successful:
             assert s.kicking_metres > 0
-    # The real, always-true invariant: every contested scrum/lineout is won
-    # by EXACTLY ONE of the two teams (whether that's the throwing/put-in
-    # team keeping it, or the other team stealing it) - so the totals
-    # across BOTH teams combined must match exactly.
-    home_s, away_s = result.stats[home.name], result.stats[away.name]
-    assert home_s.scrums_won + away_s.scrums_won == home_s.scrums_contested + away_s.scrums_contested
-    assert home_s.lineouts_won + away_s.lineouts_won == home_s.lineouts_contested + away_s.lineouts_contested
 
 
 def test_defenders_beaten_is_rare_for_an_even_matchup_and_common_for_a_dominant_attack():
@@ -84,37 +75,26 @@ def test_turnovers_conceded_mirrors_the_opponents_turnovers_won():
     assert result.stats["Away"].turnovers_won == result.stats["Home"].turnovers_conceded
 
 
-def test_performance_score_rewards_non_scoring_involvement_not_just_points():
-    home, away = _team("Home"), _team("Away")
-    result = MatchEngine(home, away, seed=7).run()
-    non_scorers_with_stats = [
-        ps for ps in result.player_stats
-        if ps.tries == 0 and ps.conversions == 0 and ps.penalty_goals == 0 and ps.drop_goals == 0
-        and (ps.carries > 0 or ps.tackles_made > 0)
-    ]
-    assert non_scorers_with_stats, "expected at least one non-scoring player with real involvement"
-    assert any(ps.performance_score > 0 for ps in non_scorers_with_stats)
+def test_a_good_rating_does_not_need_points():
+    result = MatchEngine(_team("Home"), _team("Away"), seed=7).run()
+    assert any(ps.rating10 > ORDINARY + 0.5 for ps in result.player_stats if not ps.points)
 
 
-def test_webapp_stats_json_exposes_consistent_derived_percentages():
-    from rugby_sim.webapp import _team_stats_json
+def test_the_box_score_works_out_shares_and_rates():
+    result = MatchEngine(_team("Home"), _team("Away"), seed=7).run()
+    stats = box_score_json(result.stats)
+    assert stats["Home"]["possession_pct"] + stats["Away"]["possession_pct"] == pytest.approx(100, abs=0.2)
+    rates = {
+        "scrum_success_rate": ("scrums_won", "scrums_contested"), "lineout_success_rate": ("lineouts_won", "lineouts_contested"),
+        "kicking_accuracy": ("kicks_successful", "kicks_attempted"), "try_conversion_rate": ("conversions", "tries"),
+        "red_zone_efficiency": ("red_zone_tries", "red_zone_possessions"),
+    }
+    for team in stats.values():
+        for rate, (made, attempted) in rates.items():
+            assert team[rate] == (round(100 * team[made] / team[attempted], 1) if team[attempted] else None), rate
 
-    home, away = _team("Home"), _team("Away")
-    result = MatchEngine(home, away, seed=7).run()
-    stats = _team_stats_json(result)
 
-    total_pct = stats["Home"]["possession_pct"] + stats["Away"]["possession_pct"]
-    assert abs(total_pct - 100.0) < 0.2
-
-    for name in ("Home", "Away"):
-        s = stats[name]
-        if s["scrums_contested"]:
-            expected = round(100 * s["scrums_won"] / s["scrums_contested"], 1)
-            assert s["scrum_success_rate"] == expected
-        else:
-            assert s["scrum_success_rate"] is None
-        if s["tries"]:
-            expected_conv = round(100 * s["conversions"] / s["tries"], 1)
-            assert s["try_conversion_rate"] == expected_conv
-        else:
-            assert s["try_conversion_rate"] is None
+def test_a_box_score_before_anything_has_happened():
+    stats = box_score_json({"home": TeamMatchStats(), "away": TeamMatchStats()})
+    assert stats["home"]["possession_pct"] == stats["away"]["possession_pct"] == 50
+    assert stats["home"]["kicking_accuracy"] is None

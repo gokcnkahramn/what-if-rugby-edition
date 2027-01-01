@@ -1,82 +1,90 @@
-"""Shared steering helpers - Phase 2.
-
-Extracted from the seek-style pattern already validated standalone in
-`rugby_sim/engine/spatial_prototype.py`. Kept deliberately simple (seek +
-arrive only) - richer steering (separation, pursuit, obstacle avoidance) is
-a later-phase refinement, not required for Phase 2's AI-picks-a-target loop.
-"""
+"""How a player gets from where he is to where he is going."""
 
 from __future__ import annotations
 
 import math
-from typing import Tuple
+from operator import attrgetter
+from typing import Iterable, Optional
+
+from .pitch import Point
+from .player_agent import PlayerAgent
+
+ACCELERATION = 7.0  # m/s2
+SLOWS_DOWN_FOR_S = 0.4  # the last moments before he arrives
+CLOSE_ENOUGH_M = 0.05
+# Players on their feet keep this far apart. It is less than an arm's length, so
+# a tackler still gets there.
+APART_M = 0.9
+
+_BY_X = attrgetter("x")
 
 
-def seek(x: float, y: float, target: Tuple[float, float], max_speed: float) -> Tuple[float, float]:
-    """Velocity (vx, vy) that drives straight toward `target` at `max_speed`.
-
-    Returns (0, 0) if already essentially at the target (avoids div-by-zero
-    and jittery heading at the destination).
-    """
-    tx, ty = target
-    dx, dy = tx - x, ty - y
-    dist = math.hypot(dx, dy)
-    if dist < 1e-6:
-        return 0.0, 0.0
-    return (dx / dist) * max_speed, (dy / dist) * max_speed
-
-
-def arrive(x: float, y: float, target: Tuple[float, float], max_speed: float, slow_radius: float = 3.0) -> Tuple[float, float]:
-    """Like `seek`, but linearly decelerates within `slow_radius` metres of the target."""
-    tx, ty = target
-    dx, dy = tx - x, ty - y
-    dist = math.hypot(dx, dy)
-    if dist < 1e-6:
-        return 0.0, 0.0
-    speed = max_speed if dist > slow_radius else max_speed * (dist / slow_radius)
-    return (dx / dist) * speed, (dy / dist) * speed
+def run(agent: PlayerAgent, dt: float) -> float:
+    """One step towards his target. Returns the metres he ran."""
+    target = agent.target or agent.point
+    to_x, to_y = target[0] - agent.x, target[1] - agent.y
+    distance = math.hypot(to_x, to_y)
+    want_x = want_y = 0.0
+    if distance > CLOSE_ENOUGH_M:
+        speed = min(agent.speed_ms() * agent.effort, distance / SLOWS_DOWN_FOR_S)
+        want_x, want_y = to_x / distance * speed, to_y / distance * speed
+    change_x, change_y = want_x - agent.vx, want_y - agent.vy
+    change, most = math.hypot(change_x, change_y), ACCELERATION * dt
+    if change > most:
+        change_x, change_y = change_x * most / change, change_y * most / change
+    agent.vx += change_x
+    agent.vy += change_y
+    agent.x += agent.vx * dt
+    agent.y += agent.vy * dt
+    return math.hypot(agent.vx, agent.vy) * dt
 
 
-def separation(agent_x: float, agent_y: float, others: list, radius: float = 4.0, strength: float = 7.0) -> Tuple[float, float]:
-    """A small repulsion vector pushing `agent` away from nearby `others`.
-
-    `others` is a list of (x, y) tuples (already filtered to the relevant
-    team/exclude-self, and - per round 4's fix - excluding the legitimate
-    carrier/presser pair, by the caller). Added on top of a seek/arrive
-    velocity to guarantee real minimum spacing even when two agents are
-    independently steered toward nearby or identical targets (e.g. a crowded
-    support line) - target-spacing alone (see `utility_ai.py`'s per-position
-    lane/depth offsets) reduces but does not guarantee this, since targets
-    can still coincide transiently while agents are converging toward them.
-
-    Round 4: the linear `(radius - dist) / radius` falloff used in rounds 2-3
-    was too weak at close range to break up a dense, already-overlapping
-    cluster (agents sitting almost on top of each other only felt a push
-    barely above zero). Switched to an inverse-distance falloff
-    (`1/dist - 1/radius`), which grows sharply as `dist` approaches zero
-    (clamped with a `dist` floor so it can't divide by ~0) while still
-    tapering smoothly to zero at `radius`, same as before.
-    """
-    fx = fy = 0.0
-    radius_sq = radius * radius
-    for ox, oy in others:
-        dx, dy = agent_x - ox, agent_y - oy
-        dist_sq = dx * dx + dy * dy
-        # Cheap squared-distance reject before the expensive sqrt below -
-        # with a 4.0m/1.2m radius against ~30 agents spread over a full
-        # pitch, most pairs are out of range most of the time, so this
-        # skips the sqrt call for the common case without changing the
-        # result for any in-range pair (same math.hypot value as before).
-        if 0.0 < dist_sq < radius_sq:
-            dist = math.hypot(dx, dy)
-            safe_dist = max(dist, 0.3)
-            push = (1.0 / safe_dist - 1.0 / radius) * strength
-            fx += (dx / dist) * push
-            fy += (dy / dist) * push
-    return fx, fy
+def keep_apart(agents: Iterable[PlayerAgent]) -> None:
+    """Pushes those apart who have come too close. Sorted by x, everybody only
+    has to look at the few next to him."""
+    row = sorted((a for a in agents if a.on_field and not a.bound), key=_BY_X)
+    for i, one in enumerate(row):
+        for other in row[i + 1:i + 9]:
+            dx = other.x - one.x
+            if dx >= APART_M:
+                break
+            dy = other.y - one.y
+            distance = math.hypot(dx, dy)
+            if distance >= APART_M:
+                continue
+            push = (APART_M - distance) / 4
+            if distance < 1e-6:
+                one.y -= push
+                other.y += push
+                continue
+            one.x -= dx / distance * push
+            one.y -= dy / distance * push
+            other.x += dx / distance * push
+            other.y += dy / distance * push
 
 
-def heading_from_velocity(vx: float, vy: float, fallback_deg: float = 0.0) -> float:
-    if abs(vx) < 1e-9 and abs(vy) < 1e-9:
-        return fallback_deg
-    return math.degrees(math.atan2(vy, vx))
+def meeting_point(chaser: PlayerAgent, runner: PlayerAgent) -> Optional[tuple]:
+    """(seconds, point) for the earliest moment at which one can get to the
+    other, if that one runs on as now. None if he never does."""
+    to_x, to_y = runner.x - chaser.x, runner.y - chaser.y
+    speed = chaser.speed_ms()
+    a = runner.vx ** 2 + runner.vy ** 2 - speed ** 2
+    b = 2 * (to_x * runner.vx + to_y * runner.vy)
+    c = to_x ** 2 + to_y ** 2
+    if abs(a) < 1e-6:
+        seconds = -c / b if b < -1e-6 else None
+    else:
+        root = b * b - 4 * a * c
+        if root < 0:
+            return None
+        root = math.sqrt(root)
+        found = [t for t in ((-b - root) / (2 * a), (-b + root) / (2 * a)) if t >= 0]
+        seconds = min(found, default=None)
+    if seconds is None:
+        return None
+    return seconds, (runner.x + runner.vx * seconds, runner.y + runner.vy * seconds)
+
+
+def nearest(agents: Iterable[PlayerAgent], point: Point) -> Optional[PlayerAgent]:
+    x, y = point
+    return min(agents, key=lambda a: (a.x - x) ** 2 + (a.y - y) ** 2, default=None)

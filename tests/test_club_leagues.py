@@ -1,15 +1,11 @@
-"""Unit tests for domestic club-league configuration
-(`rugby_sim/data/sources/club_registry.py`) and the real-season-window /
-playoff-split logic (`rugby_sim/tournament/real_fixtures.py`). Deliberately
-network-free: every test either checks the static registry itself or builds
-its own small, synthetic `RealFixture` lists rather than hitting the real
-rugbydata dataset - the season-window stitching and playoff-detection logic
-is pure and deterministic, so it doesn't need real data to be tested
-correctly (see `test_transfers.py` for the same convention applied to the
-transfer system).
-"""
+"""The clubs and their leagues (`club_list.py`, `club_registry.py`), how a season is split into
+rounds and playoffs (`rounds.py`), and the real fixture lists (`club_fixtures.py`)."""
 
 from __future__ import annotations
+
+from collections import Counter
+
+import pytest
 
 from rugby_sim.data.sources.club_registry import (
     CLUB_REGISTRY,
@@ -19,15 +15,13 @@ from rugby_sim.data.sources.club_registry import (
     LEAGUE_SEASON_MONTHS,
     clubs_active_in_season,
 )
-from rugby_sim.tournament.real_fixtures import (
-    RealFixture,
-    _group_fixtures_into_rounds,
-    load_real_club_fixtures,
-    split_regular_season_and_playoffs,
-)
+from rugby_sim.tournament import club_fixtures
+from rugby_sim.tournament.club_fixtures import load_real_club_fixtures
+from rugby_sim.tournament.real_fixtures import RealFixture
+from rugby_sim.tournament.rounds import rounds_of, split_regular_season_and_playoffs
 
 
-# -- club_registry.py static integrity ----------------------------------
+# -- the clubs --------------------------------------------------------------
 
 def test_every_club_has_a_unique_code():
     codes = [e.code for e in CLUB_REGISTRY]
@@ -40,17 +34,8 @@ def test_every_club_has_a_real_dataset_team_id():
 
 
 def test_four_leagues_with_the_expected_real_club_counts():
-    # Confirmed real CURRENT league sizes (see club_registry.py's own
-    # docstring): Premiership 10, Top 14 14, URC 16, Super Rugby Pacific
-    # 11 = 51 total - counting only currently-active clubs (`last_season`
-    # is None), since the registry also carries real historical clubs
-    # (Wasps RFC, Worcester Warriors, London Irish, Brive, Oyonnax, Vannes,
-    # Melbourne Rebels) that were genuinely in-league for some past 2022+
-    # season but aren't today. Plus 3 single-club "leagues" (Currie Cup/
-    # Georgia Rugby/Pro D2) added for the Challenge Cup's own 3 real pool
-    # members (Cheetahs/Black Lion/Biarritz Olympique) that don't belong
-    # to any of the 4 tracked leagues - see `club_registry.py`'s own
-    # comment on why each needed its own single-club league bucket.
+    """Only the clubs of today: the list also has those that are gone. Black Lion is the only
+    Georgian club, it is there for the Challenge Cup."""
     counts = {}
     for e in CLUB_REGISTRY:
         if e.last_season is not None:
@@ -60,10 +45,11 @@ def test_four_leagues_with_the_expected_real_club_counts():
     assert counts.get("top14") == 14
     assert counts.get("urc") == 16
     assert counts.get("super_rugby") == 11
-    assert counts.get("currie_cup") == 1
+    assert counts.get("currie_cup") == 8
     assert counts.get("georgia_rugby") == 1
-    assert counts.get("pro_d2") == 1
-    assert sum(counts.values()) == 54
+    assert counts.get("pro_d2") == 16
+    assert counts.get("japan_league_one") == 12
+    assert sum(counts.values()) == 88
 
 
 def test_historical_clubs_have_a_confirmed_real_season_window():
@@ -117,7 +103,12 @@ def test_northern_hemisphere_leagues_wrap_the_calendar_year_super_rugby_does_not
     assert not (LEAGUE_SEASON_MONTHS["super_rugby"] - spring)
 
 
-# -- real_fixtures.py: round-grouping / playoff-split --------------------
+# -- rounds and playoffs ------------------------------------------------------
+
+def _played(fixtures) -> Counter:
+    """{club: matches}"""
+    return Counter(club for match in fixtures for club in (match.home, match.away))
+
 
 def _fx(home: str, away: str, date: str) -> RealFixture:
     return RealFixture(home=home, away=away, date=date, match_id=f"{home}-{away}-{date}", competition_id=None)
@@ -137,20 +128,20 @@ def _round_robin_round(teams, week_offset_days, start_date="20240901"):
     return fixtures
 
 
-def test_group_fixtures_into_rounds_splits_on_real_date_gaps():
+def test_rounds_of_splits_on_real_date_gaps():
     teams = ["A", "B", "C", "D"]
     week1 = _round_robin_round(teams, 0)
     week2 = _round_robin_round(teams, 7)  # a week later - clearly a new round
-    rounds = _group_fixtures_into_rounds(week1 + week2)
+    rounds = rounds_of(week1 + week2)
     assert len(rounds) == 2
     assert len(rounds[0]) == 2 and len(rounds[1]) == 2
 
 
-def test_group_fixtures_into_rounds_keeps_a_real_weekend_as_one_round():
+def test_rounds_of_keeps_a_real_weekend_as_one_round():
     # A real round-robin round is often spread Fri/Sat/Sun (<=2 real days
     # apart) - that should stay a SINGLE round, not split into several.
     fixtures = [_fx("A", "B", "20240906"), _fx("C", "D", "20240907"), _fx("E", "F", "20240908")]
-    rounds = _group_fixtures_into_rounds(fixtures)
+    rounds = rounds_of(fixtures)
     assert len(rounds) == 1
     assert len(rounds[0]) == 3
 
@@ -222,10 +213,7 @@ def test_completed_historical_top14_seasons_have_equal_regular_season_match_coun
     for season in ("2023", "2024"):
         fixtures = load_real_club_fixtures("top14", season)
         regular, _playoffs = split_regular_season_and_playoffs(fixtures)
-        counts = {}
-        for fx in regular:
-            counts[fx.home] = counts.get(fx.home, 0) + 1
-            counts[fx.away] = counts.get(fx.away, 0) + 1
+        counts = _played(regular)
         assert len(set(counts.values())) == 1, (season, counts)
 
 
@@ -233,10 +221,7 @@ def test_premiership_and_urc_regular_season_match_counts_stay_balanced():
     for league, season in (("premiership", "2024"), ("urc", "2024"), ("urc", "2025")):
         fixtures = load_real_club_fixtures(league, season)
         regular, _playoffs = split_regular_season_and_playoffs(fixtures)
-        counts = {}
-        for fx in regular:
-            counts[fx.home] = counts.get(fx.home, 0) + 1
-            counts[fx.away] = counts.get(fx.away, 0) + 1
+        counts = _played(regular)
         assert len(set(counts.values())) == 1, (league, season, counts)
 
 
@@ -258,11 +243,18 @@ def test_rugby_data_repo_is_the_primary_club_fixture_source():
         fixtures = load_real_club_fixtures(league, season)
         assert all(fx.match_id.startswith("rugbydatarepo:") for fx in fixtures), (league, season)
         regular, _playoffs = split_regular_season_and_playoffs(fixtures)
-        counts = {}
-        for fx in regular:
-            counts[fx.home] = counts.get(fx.home, 0) + 1
-            counts[fx.away] = counts.get(fx.away, 0) + 1
+        counts = _played(regular)
         assert len(set(counts.values())) == 1, (league, season, counts)
+
+
+@pytest.mark.parametrize("league, season", [("premiership", "2021"), ("top14", "2024"), ("urc", "2021")])
+def test_without_the_first_source_the_match_log_knows_the_season_as_well(monkeypatch, league, season):
+    def without_days(fixtures):
+        return Counter((match.home, match.away) for match in fixtures)
+
+    first = without_days(load_real_club_fixtures(league, season))
+    monkeypatch.setattr(club_fixtures, "fetch_club_season_fixtures_from_rugby_data_repo", lambda *_which: None)
+    assert without_days(load_real_club_fixtures(league, season)) == first
 
 
 def test_top14_and_urc_2026_in_progress_season_resolves_without_error():
@@ -277,10 +269,7 @@ def test_top14_and_urc_2026_in_progress_season_resolves_without_error():
         fixtures = load_real_club_fixtures(league, "2026")
         assert len(fixtures) > 0, league
         regular, _playoffs = split_regular_season_and_playoffs(fixtures)
-        counts = {}
-        for fx in regular:
-            counts[fx.home] = counts.get(fx.home, 0) + 1
-            counts[fx.away] = counts.get(fx.away, 0) + 1
+        counts = _played(regular)
         assert len(set(counts.values())) == 1, (league, counts)
 
 
@@ -295,10 +284,7 @@ def test_premiership_2022_models_the_real_worcester_and_wasps_expulsion():
     # split - see `split_regular_season_and_playoffs`'s module comment.
     fixtures = load_real_club_fixtures("premiership", "2022")
     regular, playoffs = split_regular_season_and_playoffs(fixtures)
-    counts: dict[str, int] = {}
-    for fx in regular:
-        counts[fx.home] = counts.get(fx.home, 0) + 1
-        counts[fx.away] = counts.get(fx.away, 0) + 1
+    counts = _played(regular)
     assert counts["Worcester Warriors"] == 3, counts
     assert counts["Wasps RFC"] == 4, counts
     survivors = {t: c for t, c in counts.items() if t not in ("Worcester Warriors", "Wasps RFC")}

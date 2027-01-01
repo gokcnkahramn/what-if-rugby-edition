@@ -1,7 +1,15 @@
+from dataclasses import replace
+
 from rugby_sim.data import ENGLAND_SAMPLE
 from rugby_sim.engine import MatchEngine
-from rugby_sim.engine.match_engine import MAX_SUBSTITUTIONS
+from rugby_sim.engine.rules.match_day import MAX_SUBSTITUTIONS
 from rugby_sim.models import Lineup, Position, Team
+
+
+def _reserve(number):
+    """A player as good as one of the starters, under another name."""
+    starter = ENGLAND_SAMPLE[number]
+    return replace(starter, name=f"{starter.name} (reserve)")
 
 
 def _team_with_bench(name):
@@ -23,12 +31,11 @@ def test_match_runs_fine_with_no_bench_at_all():
 def test_injury_substitution_swaps_in_a_bench_player_and_is_logged():
     home = _team_with_bench("Home")
     away = _team_with_bench("Away")
-    # Reuse a couple of starters as makeshift bench depth for the test.
-    home.lineup.add_bench(ENGLAND_SAMPLE[0])
+    home.lineup.add_bench(_reserve(0))
 
     engine = MatchEngine(home, away, seed=1)
     # Force at least one injury roll to fire deterministically.
-    import rugby_sim.engine.match_engine as me
+    from rugby_sim.engine.old import personnel as me
     original = me.P_INJURY_PER_DRIVE
     me.P_INJURY_PER_DRIVE = 1.0
     try:
@@ -37,14 +44,13 @@ def test_injury_substitution_swaps_in_a_bench_player_and_is_logged():
         me.P_INJURY_PER_DRIVE = original
 
     assert result.stats["Home"].injuries >= 1
-    injury_events = [e for e in result.events if "Injury" in e.text]
-    assert injury_events
+    assert "injury" in [e.kind for e in result.events]
 
 
 def test_apply_substitution_hook_respects_bench_and_cap():
     home = _team_with_bench("Home")
     away = _team_with_bench("Away")
-    home.lineup.add_bench(ENGLAND_SAMPLE[0])
+    home.lineup.add_bench(_reserve(0))
     engine = MatchEngine(home, away, seed=5)
     engine.run()  # populates _active/_bench
 
@@ -55,10 +61,10 @@ def test_apply_substitution_hook_respects_bench_and_cap():
 def test_no_more_than_max_substitutions_per_team():
     home = _team_with_bench("Home")
     away = _team_with_bench("Away")
-    for p in ENGLAND_SAMPLE[:8]:
-        home.lineup.add_bench(p)
+    for number in range(8):
+        home.lineup.add_bench(_reserve(number))
     engine = MatchEngine(home, away, seed=1)
-    import rugby_sim.engine.match_engine as me
+    from rugby_sim.engine.old import personnel as me
     original = me.P_INJURY_PER_DRIVE
     me.P_INJURY_PER_DRIVE = 1.0
     try:
@@ -91,7 +97,8 @@ def test_advance_to_and_finish_produce_the_same_shape_as_run():
 def test_run_interactive_allows_a_manual_substitution_at_a_checkpoint():
     home = _team_with_bench("Home")
     away = _team_with_bench("Away")
-    home.lineup.add_bench(ENGLAND_SAMPLE[0])
+    reserve = _reserve(0)
+    home.lineup.add_bench(reserve)
     # Reseeded (7 -> 1): a later engine addition this session (grubber/chip
     # kick types, the period-caution strategy tier) shifted this seed's RNG
     # consumption enough that an auto (injury/tactical) substitution now
@@ -106,9 +113,9 @@ def test_run_interactive_allows_a_manual_substitution_at_a_checkpoint():
         checkpoints_seen.append(minute)
         if len(checkpoints_seen) == 2:  # the "40" checkpoint
             starting_hooker = eng.active_lineup(home)[Position.HOOKER].player
-            made_sub = eng.apply_substitution(home, Position.HOOKER, bench_player=ENGLAND_SAMPLE[0])
+            made_sub = eng.apply_substitution(home, Position.HOOKER, bench_player=reserve)
             assert made_sub is True
-            assert eng.active_lineup(home)[Position.HOOKER].player is ENGLAND_SAMPLE[0]
+            assert eng.active_lineup(home)[Position.HOOKER].player is reserve
             assert eng.active_lineup(home)[Position.HOOKER].player is not starting_hooker
 
     result = engine.run_interactive([20, 40, 60], on_checkpoint)
@@ -118,14 +125,13 @@ def test_run_interactive_allows_a_manual_substitution_at_a_checkpoint():
     for target, seen in zip([20, 40, 60], checkpoints_seen):
         assert target <= seen <= target + 4
     assert result.stats["Home"].substitutions >= 1
-    sub_events = [e for e in result.events if "Substitution" in e.text]
-    assert sub_events
+    assert "substitution" in [e.kind for e in result.events]
 
 
 def test_apply_substitution_rejects_a_player_not_on_the_bench():
     home = _team_with_bench("Home")
     away = _team_with_bench("Away")
-    home.lineup.add_bench(ENGLAND_SAMPLE[0])
+    home.lineup.add_bench(_reserve(0))
     engine = MatchEngine(home, away, seed=1)
     engine.start()
     not_on_bench = ENGLAND_SAMPLE[1]

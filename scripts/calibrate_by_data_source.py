@@ -30,19 +30,17 @@ sources with different richness (see `rugby_sim/data/sources/ATTRIBUTE_MAPPING.m
                           same as tier 1, this measures CONSISTENCY, not
                           accuracy against a real score.
 
-Real time budget (spatial engine ~47-52s/match, confirmed in prior calibration
-rounds): tier 2 gets 3 real fixtures x 3 seeds on the spatial engine (9 matches,
-~7-8 min) and 3 fixtures x 21 seeds on the old engine (fast, <1s/match); tiers
-1 and 3 get one real matchup each x 5 seeds on the spatial engine (10 matches,
-~8 min) and x 21 seeds on the old engine.
+A match on the Spatial Engine takes some seconds, one on the Old Engine less than
+a tenth of one, so the Spatial Engine gets fewer seeds.
 
-Run: `PYTHONPATH=. python scripts/calibrate_by_data_source.py`
+Run: `PYTHONPATH=. python scripts/calibrate_by_data_source.py` (a few minutes)
 """
 
 from __future__ import annotations
 
 import sys
 import time
+import zlib
 from collections import Counter
 from pathlib import Path
 
@@ -50,40 +48,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from calibrate_ratings_full_history import build_national_teams, collect_national_fixtures
+from calibrate_spatial_ratings import spatial_score, winner
 
 from rugby_sim.data.dream_team import DREAM_TEAM_DEFAULT_NAME, available_dream_team_years, get_dream_team_pool
 from rugby_sim.data.legends import get_all_legends
 from rugby_sim.data.sources.auto_draft import auto_draft_lineup, auto_draft_team
-from rugby_sim.data.sources.pool_builder import build_union_pool, build_union_pool_2026
+from rugby_sim.data.sources.pool_builder import build_union_pool_2026
 from rugby_sim.engine.match_engine import MatchEngine
-from rugby_sim.engine.spatial.constants import SIM_DT
-from rugby_sim.engine.spatial.simulation import SpatialSimulation
 from rugby_sim.models.team import Team
 
 OLD_SEEDS = 21
-SPATIAL_SEEDS_TIER2 = 3
-SPATIAL_SEEDS_TIER13 = 5
-FULL_MATCH_SECONDS = 4800.0
-
-
-def real_winner(hs, as_):
-    if hs == as_:
-        return "draw"
-    return "home" if hs > as_ else "away"
+SPATIAL_SEEDS_TIER2 = 9
+SPATIAL_SEEDS_TIER13 = 11
 
 
 def run_old(home, away, seed):
     result = MatchEngine(home, away, seed=seed).run()
-    return real_winner(result.score_home, result.score_away), result.score_home, result.score_away
+    return winner(result.score_home, result.score_away), result.score_home, result.score_away
 
 
 def run_spatial(home, away, seed):
-    sim = SpatialSimulation(home, away, seed=seed)
-    ticks = int(round(FULL_MATCH_SECONDS / SIM_DT))
-    for _ in range(ticks):
-        sim.step()
-    hs, as_ = sim.state.score_home, sim.state.score_away
-    return real_winner(hs, as_), hs, as_
+    hs, as_ = spatial_score(home, away, seed)
+    return winner(hs, as_), hs, as_
 
 
 def dedupe_by_name(pool):
@@ -107,9 +93,9 @@ def accuracy_check(label, fixtures_with_teams, engine_runner, seeds):
         margins = []
         t0 = time.perf_counter()
         for i in range(seeds):
-            seed = hash((name, i)) & 0xFFFFFFFF
-            winner, hs, as_ = engine_runner(home, away, seed)
-            outcomes[winner] += 1
+            seed = zlib.crc32(repr((name, i)).encode())  # the same matches every time
+            won_by, hs, as_ = engine_runner(home, away, seed)
+            outcomes[won_by] += 1
             margins.append(hs - as_)
         elapsed = time.perf_counter() - t0
         n_distinct = len(outcomes)
@@ -143,7 +129,7 @@ def main():
     tier2_fixtures = []
     for year, home, away, hs, as_ in picks:
         tier2_fixtures.append((f"{year} {home} v {away}", teams[(year, home)], teams[(year, away)],
-                                real_winner(hs, as_)))
+                                winner(hs, as_)))
         print(f"  picked: {year} {home} v {away} (real score {hs:.0f}-{as_:.0f})")
 
     accuracy_check("Tier 2 / Old Engine", tier2_fixtures, run_old, OLD_SEEDS)

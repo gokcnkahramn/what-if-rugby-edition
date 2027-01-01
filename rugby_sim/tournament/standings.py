@@ -6,10 +6,10 @@ Points: 4 for a win, 2 for a draw, 0 for a loss, +1 bonus point for scoring
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Dict, List
 
-from ..engine.match_engine import MatchResult
+from ..engine.results import MatchResult
 
 
 @dataclass
@@ -23,11 +23,8 @@ class StandingsRow:
     points_against: int = 0
     try_bonus_points: int = 0
     losing_bonus_points: int = 0
-    # Season-end league-standings deduction for failing a real quota rule
-    # (e.g. Top14/Pro D2 JIFF matchday-average shortfall). Never set from
-    # match results - applied once, after the regular season is over, by
-    # tournament.transfers' qualification-penalty helpers. Zero for every
-    # league/row that has no such real rule.
+    # Taken away once after the regular season from a French club that hasn't named enough
+    # home-grown players, see home_grown.py.
     penalty_points: int = 0
 
     @property

@@ -24,11 +24,18 @@ def test_extract_logo_filename_returns_none_when_the_field_is_empty():
 
 
 def test_competition_logo_pages_cover_every_real_round_robin_competition_except_the_two_with_no_usable_logo():
-    from rugby_sim.tournament.real_fixtures import list_tournaments
+    from rugby_sim.tournament.named_tournaments import list_tournaments
 
-    covered_or_known_missing = set(competition_logos.COMPETITION_LOGO_PAGES) | {
-        "autumn_nations_series", "rugby_europe_championship",
-    }
+    # `international_test_matches` DOES have a usable logo - it's one of
+    # the 3 `HAND_SOURCED_LOGO_CODES` (hand-placed since the catch-all
+    # bucket has no real Wikipedia competition article of its own to
+    # auto-fetch a `logo =` field from - see that constant's own module
+    # docstring), not one of the 2 genuinely-missing-everywhere cases.
+    covered_or_known_missing = (
+        set(competition_logos.COMPETITION_LOGO_PAGES)
+        | set(competition_logos.HAND_SOURCED_LOGO_CODES)
+        | {"autumn_nations_series", "rugby_europe_championship"}
+    )
     assert set(list_tournaments()) <= covered_or_known_missing
 
 

@@ -1,40 +1,27 @@
-"""Tournament-wide awards: aggregated team/player stats across every match
-played, a "Team of the Tournament" (best performer per starting slot), and
-a Player of the Tournament.
+"""Totals over a whole competition: per team, per player, a "Team of the
+Tournament" and a Player of the Tournament.
 
-Deliberately takes a loosely-typed `report` (duck-typed: `.results` and
-`.bracket`) rather than importing `TournamentReport` from `tournament.py`,
-since `tournament.py` calls into this module to fill those fields in -
-importing the other way round would be circular.
+`report` only needs `.results` and `.bracket`; `TournamentReport` is not
+imported because `tournament.py` calls this module.
 
-The "performance score" a player gets per match they started is a
-heuristic, not a real advanced-stats model (the engine doesn't track
-per-player tackles/metres/etc. - only who scored): `rating_at(position)`
-(their quality at the slot they were actually picked in) plus a bonus for
-anything they personally scored that match. This means a prop who starts
-every match and does their job well still ranks on their real quality,
-while a back who racks up tries gets rewarded for actually producing -
-reasonably fair across forwards and backs, unlike a pure points-scored
-ranking (which would never pick a single prop or lock).
+Both awards go by the average of a player's match ratings, 1 to 10. They say
+what he has done, not how good he is, so a prop can win them as well.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Set, Tuple
 
 from ..models.player import Player
 from ..models.position import JERSEY_NUMBER, Position
 
-# How much one match's personal points total nudges the performance score,
-# relative to the player's own quality rating at the position they started
-# in. Tuned so a big scoring game matters, without making a fly-half who
-# nabbed a couple of penalties automatically outrank a dominant lock.
-POINTS_SCORE_WEIGHT = 2.0
-
-# Stages that count as "played deep into the tournament" for Player of the
-# Tournament eligibility - see `pick_player_of_tournament`.
+# Only someone who started in one of these can be Player of the Tournament.
 LATE_STAGES = ("semi-final", "final")
+
+# (team name, `Player.key`): who somebody is, not which object. After a
+# restart the same player is a new object.
+PlayerId = Tuple[str, str]
 
 
 def _qualifying_starts_threshold(matches_started_values: List[int]) -> int:
@@ -91,54 +78,51 @@ class TeamTournamentStats:
 
 @dataclass
 class PlayerTournamentStats:
+    """`primary_position` is the first position they started in, their
+    natural one if they only came on as a substitute."""
     player: Player
     team: str
-    primary_position: Optional[Position] = None
+    primary_position: Position
     matches_started: int = 0
+    minutes: float = 0
     tries: int = 0
     conversions: int = 0
     penalty_goals: int = 0
+    drop_goals: int = 0
     played_late_stage: bool = False
-    _performance_sum: float = 0.0
-    # Real per-match 1-10 rating (`PlayerMatchStats.rating10`), separate from
-    # the static-ability-based `average_performance` above. Only ever
-    # incremented for a match that actually produced `PlayerMatchStats` -
-    # today that's every Old Engine match; a Spatial Engine match's
-    # `MatchResult.player_stats` is empty (no per-player rating system there
-    # yet), so `matches_rated` stays below `matches_started` rather than
-    # crashing or silently mixing in a fabricated number.
+    # The 1-10 rating of every match they did something in.
     _rating10_sum: float = 0.0
     matches_rated: int = 0
 
     @property
     def points(self) -> int:
-        return self.tries * 5 + self.conversions * 2 + self.penalty_goals * 3
+        return self.tries * 5 + self.conversions * 2 + self.penalty_goals * 3 + self.drop_goals * 3
 
     @property
-    def average_performance(self) -> float:
-        return round(self._performance_sum / self.matches_started, 1) if self.matches_started else 0.0
+    def rating(self) -> float:
+        """The average of his match ratings, 0 without one."""
+        return self._rating10_sum / self.matches_rated if self.matches_rated else 0.0
 
     @property
     def average_rating10(self) -> Optional[float]:
-        """None (not just 0.0) when no rated match exists yet, so a caller
-        can render "not available" instead of a misleading zero."""
-        return round(self._rating10_sum / self.matches_rated, 1) if self.matches_rated else None
+        """The same for the screen."""
+        return round(self.rating, 1) if self.matches_rated else None
 
 
-def _late_stage_player_keys(report) -> set:
-    keys = set()
-    for rnd in (getattr(report, "bracket", None) or []):
-        if rnd.stage not in LATE_STAGES:
-            continue
-        for result in rnd.results:
-            for team in (result.home, result.away):
-                for slot in team.lineup.starters.values():
-                    keys.add((team.name, id(slot.player)))
-    return keys
+def _late_rounds(report) -> list:
+    return [rnd for rnd in report.bracket or [] if rnd.stage.lower() in LATE_STAGES]
+
+
+def _late_stage_starters(report) -> Set[PlayerId]:
+    return {
+        (team.name, slot.player.key)
+        for rnd in _late_rounds(report) for result in rnd.results
+        for team in (result.home, result.away) for slot in team.lineup.starters.values()
+    }
 
 
 def has_late_knockout_stage(report) -> bool:
-    return any(rnd.stage in LATE_STAGES for rnd in (getattr(report, "bracket", None) or []))
+    return bool(_late_rounds(report))
 
 
 def aggregate_team_stats(report) -> Dict[str, TeamTournamentStats]:
@@ -165,48 +149,43 @@ def aggregate_team_stats(report) -> Dict[str, TeamTournamentStats]:
     return out
 
 
-def aggregate_player_stats(report) -> Dict[Tuple[str, int], PlayerTournamentStats]:
-    late_stage_keys = _late_stage_player_keys(report)
-    out: Dict[Tuple[str, int], PlayerTournamentStats] = {}
+def aggregate_player_stats(report) -> Dict[PlayerId, PlayerTournamentStats]:
+    late_stage_starters = _late_stage_starters(report)
+    totals: Dict[PlayerId, PlayerTournamentStats] = {}
+
+    def line_of(team_name: str, player: Player) -> PlayerTournamentStats:
+        new = PlayerTournamentStats(player, team_name, player.natural_position)
+        return totals.setdefault((team_name, player.key), new)
 
     for result in report.results:
         for team in (result.home, result.away):
-            team_name = team.name
-            scoring_by_key = {
-                (ps.team, id(ps.player)): ps for ps in result.player_stats if ps.team == team_name
-            }
             for position, slot in team.lineup.starters.items():
-                player = slot.player
-                key = (team_name, id(player))
-                agg = out.get(key)
-                if agg is None:
-                    agg = PlayerTournamentStats(player=player, team=team_name, primary_position=position)
-                    out[key] = agg
-                agg.matches_started += 1
-                ps = scoring_by_key.get(key)
-                match_points = 0
-                if ps is not None:
-                    agg.tries += ps.tries
-                    agg.conversions += ps.conversions
-                    agg.penalty_goals += ps.penalty_goals
-                    match_points = ps.points
-                    agg._rating10_sum += ps.rating10
-                    agg.matches_rated += 1
-                agg._performance_sum += player.rating_at(position) + match_points * POINTS_SCORE_WEIGHT
-                if key in late_stage_keys:
-                    agg.played_late_stage = True
-    return out
+                s = line_of(team.name, slot.player)
+                if not s.matches_started:
+                    s.primary_position = position
+                s.matches_started += 1
+                s.played_late_stage = (team.name, slot.player.key) in late_stage_starters
+        for ps in result.player_stats:
+            s = line_of(ps.team, ps.player)
+            s.minutes += ps.minutes
+            s.tries += ps.tries
+            s.conversions += ps.conversions
+            s.penalty_goals += ps.penalty_goals
+            s.drop_goals += ps.drop_goals
+            s._rating10_sum += ps.rating10
+            s.matches_rated += 1
+    return totals
 
 
 def pick_team_of_tournament(
-    player_stats: Dict[Tuple[str, int], PlayerTournamentStats],
+    player_stats: Dict[PlayerId, PlayerTournamentStats],
 ) -> Dict[Position, PlayerTournamentStats]:
-    """Best average-performance player per starting slot, across every team
-    in the tournament - one each at their own primary (started) position,
-    never double-booking the same real person into two slots."""
+    """The best rated player of every position, across every team in the
+    tournament - one each at their own primary (started) position, never
+    double-booking the same real person into two slots."""
     by_position: Dict[Position, List[PlayerTournamentStats]] = {}
     for s in player_stats.values():
-        if s.matches_started == 0 or s.primary_position is None:
+        if s.matches_started == 0:
             continue
         by_position.setdefault(s.primary_position, []).append(s)
 
@@ -214,9 +193,9 @@ def pick_team_of_tournament(
     used_keys = set()
     for position in JERSEY_NUMBER:  # canonical 1-15 order
         qualifiers = _restrict_to_qualifiers(by_position.get(position, []))
-        pool = sorted(qualifiers, key=lambda s: s.average_performance, reverse=True)
+        pool = sorted(qualifiers, key=lambda s: s.rating, reverse=True)
         for candidate in pool:
-            key = (candidate.team, id(candidate.player))
+            key = (candidate.team, candidate.player.key)
             if key in used_keys:
                 continue
             chosen[position] = candidate
@@ -226,10 +205,10 @@ def pick_team_of_tournament(
 
 
 def pick_player_of_tournament(
-    player_stats: Dict[Tuple[str, int], PlayerTournamentStats],
+    player_stats: Dict[PlayerId, PlayerTournamentStats],
     report,
 ) -> Optional[PlayerTournamentStats]:
-    """The single best average-performance player - restricted to players
+    """The best rated player of all - restricted to players
     who started at least one semi-final/final if the tournament actually
     has a knockout stage that deep (a round-robin-only competition, e.g.
     Six Nations, has no such restriction - there's no "semi-final" to have
@@ -244,7 +223,17 @@ def pick_player_of_tournament(
         eligible = [s for s in pool if s.played_late_stage]
         if eligible:
             pool = eligible
-    return max(pool, key=lambda s: s.average_performance)
+    return max(pool, key=lambda s: s.rating)
+
+
+def top_scorers(player_stats: Dict[PlayerId, PlayerTournamentStats], count: int = 15) -> List[PlayerTournamentStats]:
+    return sorted((s for s in player_stats.values() if s.points), key=lambda s: s.points, reverse=True)[:count]
+
+
+def top_rated(player_stats: Dict[PlayerId, PlayerTournamentStats], count: int = 15) -> List[PlayerTournamentStats]:
+    """The best average match ratings, of those who have played enough of the matches."""
+    rated = _restrict_to_qualifiers([s for s in player_stats.values() if s.matches_rated])
+    return sorted(rated, key=lambda s: s.rating, reverse=True)[:count]
 
 
 def attach_tournament_awards(report):

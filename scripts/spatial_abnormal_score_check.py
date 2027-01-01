@@ -2,6 +2,7 @@
 matchup TYPES - not a win-rate accuracy check (see
 `calibrate_spatial_ratings.py`/`calibrate_spatial_ratings_full.py` for that),
 but a direct "does this engine ever produce an unrealistic scoreline" check.
+How close its matches are to real ones on average is in `realism.py`.
 
 Matchup types sampled, each with real squads (never invented):
 - rich-rich: England vs France (both real, fully-rated 2024 national squads)
@@ -19,25 +20,25 @@ or beyond 70 margin, as abnormal - clearly past what the project's own
 research called a plausible "worst realistic" result, not just a strict
 boundary nudge.
 
-Run: `PYTHONPATH=. python scripts/spatial_abnormal_score_check.py`
+Run: `PYTHONPATH=. python scripts/spatial_abnormal_score_check.py` (about two minutes)
 """
 
 from __future__ import annotations
 
 import time
 from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
+
+from calibrate_spatial_ratings import WORKERS, spatial_score
 
 from rugby_sim.data.legends import get_all_legends
 from rugby_sim.data.dream_team import DREAM_TEAM_DEFAULT_NAME, available_dream_team_years, get_dream_team_pool
 from rugby_sim.data.sources.auto_draft import auto_draft_lineup, auto_draft_team
 from rugby_sim.data.sources.club_pool_builder import build_club_pool
 from rugby_sim.data.sources.pool_builder import build_union_pool
-from rugby_sim.engine.spatial.constants import SIM_DT
-from rugby_sim.engine.spatial.simulation import SpatialSimulation
 from rugby_sim.models.team import Team
 
-SEEDS_PER_TYPE = 8
-FULL_MATCH_SECONDS = 4800.0
+SEEDS_PER_TYPE = 30
 ABNORMAL_SIDE_SCORE = 90   # either side reaching this is flagged
 ABNORMAL_MARGIN = 70       # a margin at/beyond this is flagged
 
@@ -84,14 +85,6 @@ def build_matchups() -> dict:
     }
 
 
-def run_match(home: Team, away: Team, seed: int) -> tuple[float, float]:
-    sim = SpatialSimulation(home, away, seed=seed)
-    ticks = int(round(FULL_MATCH_SECONDS / SIM_DT))
-    for _ in range(ticks):
-        sim.step()
-    return sim.state.score_home, sim.state.score_away
-
-
 def main() -> None:
     matchups = build_matchups()
     print(f"\nRunning {SEEDS_PER_TYPE} seeds per matchup type "
@@ -103,11 +96,9 @@ def main() -> None:
 
     for label, (home, away) in matchups.items():
         print(f"--- {label} ---", flush=True)
-        for i in range(SEEDS_PER_TYPE):
-            seed = hash((label, i)) & 0xFFFFFFFF
-            t0 = time.perf_counter()
-            hs, as_ = run_match(home, away, seed)
-            dt = time.perf_counter() - t0
+        with ProcessPoolExecutor(WORKERS) as pool:
+            scores = list(pool.map(spatial_score, [home] * SEEDS_PER_TYPE, [away] * SEEDS_PER_TYPE, range(SEEDS_PER_TYPE)))
+        for i, (hs, as_) in enumerate(scores):
             margin = abs(hs - as_)
             is_abnormal = hs >= ABNORMAL_SIDE_SCORE or as_ >= ABNORMAL_SIDE_SCORE or margin >= ABNORMAL_MARGIN
             all_scores_by_type[label].append((hs, as_))
@@ -115,7 +106,7 @@ def main() -> None:
             if is_abnormal:
                 abnormal_by_type[label].append((hs, as_, margin))
                 flag = "  <-- ABNORMAL"
-            print(f"  seed {i}: {hs:.0f}-{as_:.0f} (margin {margin:.0f}, {dt:.1f}s){flag}", flush=True)
+            print(f"  seed {i}: {hs:.0f}-{as_:.0f} (margin {margin:.0f}){flag}", flush=True)
 
     total_matches = SEEDS_PER_TYPE * len(matchups)
     total_abnormal = sum(len(v) for v in abnormal_by_type.values())

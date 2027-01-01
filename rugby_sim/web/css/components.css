@@ -1,0 +1,122 @@
+/* -- panels -------------------------------------------------------------- */
+.panel { min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.panel > header { flex: none; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-bottom: 1px solid var(--line); }
+.panel > header b { font: 600 var(--size-title)/1 var(--font-number); }
+.panel > header .note { margin-left: auto; color: var(--text-3); font-size: var(--size-small); white-space: nowrap; }
+.panel > .body { flex: 1; min-height: 0; padding: 10px; }
+
+.number { font-family: var(--font-number); font-variant-numeric: tabular-nums; }
+.muted { color: var(--text-3); }
+.crest { width: var(--crest); height: var(--crest); display: inline-grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; background: var(--behind-crests); border-radius: 3px; padding: 2px; flex: none; }
+.crest img { width: 100%; height: 100%; min-height: 0; object-fit: contain; display: block; }
+.crest.none { visibility: hidden; }
+.bar .crest.none, header .crest.none { display: none; }
+.trophy { display: block; object-fit: contain; min-width: 0; min-height: 0; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .5)); }
+.trophy.small { height: 38px; }
+.trophy.large { height: 92px; }
+
+/* -- buttons ------------------------------------------------------------- */
+.button { height: 28px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel-2); font-weight: 600; white-space: nowrap; }
+.button:hover { background: var(--panel-3); }
+.button:disabled { opacity: .45; cursor: default; }
+.continue { height: 32px; min-width: 168px; padding: 0 14px 0 18px; border: 0; border-radius: var(--radius); background: var(--action); color: var(--action-ink);
+  font: 600 var(--size-title)/1 var(--font-number); display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; }
+.continue:hover { filter: brightness(1.08); }
+.continue:disabled { background: var(--panel-3); color: var(--text-3); filter: none; cursor: default; }
+.segments { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; }
+.segments button { height: 26px; padding: 0 10px; border: 0; border-left: 1px solid var(--line-strong); background: var(--panel); color: var(--text-2); white-space: nowrap; }
+.segments button:first-child { border-left: 0; }
+.segments button:hover { background: var(--panel-2); }
+.segments button:disabled { background: none; opacity: .45; cursor: default; }
+.segments button[aria-pressed="true"] { background: var(--chalk); color: var(--ink); font-weight: 600; }
+select.pick { height: 28px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel-2); max-width: 100%; }
+
+/* -- players: shirt, rating, condition, form, mood ----------------------- */
+.shirt { width: 1.9em; height: 1.9em; flex: none; display: block; overflow: visible; }
+.shirt > path { stroke: var(--side-edge); stroke-width: .6; }
+.shirt text { font: 600 10.5px var(--font-number); text-anchor: middle; }
+.home { --side: var(--home); --side-ink: var(--home-ink); --side-halo: var(--home-halo); --side-edge: var(--home-edge); --kit: url(#kit-home); }
+.away { --side: var(--away); --side-ink: var(--away-ink); --side-halo: var(--away-halo); --side-edge: var(--away-edge); --kit: url(#kit-away); }
+.shirt > path { fill: var(--kit); }
+.shirt text { fill: var(--side-ink); paint-order: stroke; stroke: var(--side-halo); stroke-width: 2.6px; stroke-linejoin: round; }
+.waits .shirt path, .bench .shirt path { fill: var(--panel-3); stroke: var(--side); stroke-width: 1.4; }
+.waits .shirt text, .bench .shirt text { fill: var(--text); stroke: none; }
+
+.rating { display: inline-block; min-width: 2.35em; padding: 0 .3em; border-radius: 3px; text-align: center; font: 600 1em/1.5 var(--font-number); font-variant-numeric: tabular-nums; color: var(--ink); }
+.g1 { background: var(--grade-1); } .g2 { background: var(--grade-2); } .g3 { background: var(--grade-3); } .g4 { background: var(--grade-4); } .g5 { background: var(--grade-5); }
+.condition { display: grid; grid-template-columns: minmax(0, 1fr) 2em; align-items: center; gap: 6px; font-size: var(--size-small); color: var(--text-2); }
+.condition i { height: 5px; border-radius: 3px; background: var(--panel-3); overflow: hidden; }
+.condition i::before { content: ""; display: block; height: 100%; width: var(--value); background: var(--grade); border-radius: 3px; }
+.form { width: 14px; height: 14px; display: block; }
+.mood { width: 16px; height: 16px; display: block; }
+
+/* -- tables: rows share the height that is there, so a full squad always fits -- */
+.players { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); }
+.players > div { display: grid; grid-template-columns: var(--columns); align-items: center; gap: 0 8px; padding: 0 10px; min-height: 0; min-width: 0; border-top: 1px solid transparent; }
+.players > .head, .players > .divider { color: var(--text-3); font-size: var(--size-small); background: rgba(0, 0, 0, .16); }
+.players > .divider > :last-child { grid-column: 2 / -1; white-space: nowrap; }
+.players > .player { border-top-color: rgba(255, 255, 255, .035); cursor: pointer; }
+.players > .player:hover { background: var(--panel-2); }
+.players > .player.selected { background: var(--panel-3); box-shadow: inset 3px 0 0 var(--chalk); }
+.players > .player.can-swap .name { color: var(--action); }
+.players > .player.cannot { opacity: .42; }
+.players .shirt { width: 20px; height: 20px; }
+@media (min-width: 2400px) { .players .shirt { width: 26px; height: 26px; } }
+.players .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.players .name small { font-weight: 400; color: var(--text-3); margin-left: 6px; font-size: var(--size-small); }
+.players .position { color: var(--text-2); font-size: var(--size-small); white-space: nowrap; }
+.players .right { text-align: right; }
+.fit { color: var(--grade); font-weight: 600; }
+.card { display: inline-grid; place-items: center; width: 1.5em; height: 1.9em; border-radius: 2px; background: var(--yellow-card); color: var(--ink); font: 600 .9em/1 var(--font-number); justify-self: center; }
+.card.red { background: var(--red-card); }
+.tag { display: inline-grid; place-items: center; min-width: 1.5em; padding: 0 .3em; border: 1px solid var(--line-strong); border-radius: 3px; color: var(--text-2); font: 600 .82em/1.45 var(--font-number); }
+
+.pager { flex: none; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-top: 1px solid var(--line); color: var(--text-3); font-size: var(--size-small); }
+.pager .button { height: 22px; padding: 0 9px; }
+.pager .dots { display: flex; gap: 5px; margin: 0 auto; }
+.pager .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--panel-3); }
+.pager .dots i.on { background: var(--chalk); }
+
+/* -- the pitch ----------------------------------------------------------- */
+.pitch { position: relative; overflow: hidden; border-radius: var(--radius); background: var(--grass); }
+.pitch > svg.lines { position: absolute; inset: 0; width: 100%; height: 100%; }
+.marker { position: absolute; transform: translate(-50%, -50%); display: grid; grid-template-columns: 100%; justify-items: center; width: 92px; padding: 0; border: 0; background: none; line-height: 1.15; }
+.marker .shirt { width: 34px; height: 34px; }
+/* A long name may be wider than its shirt, but on the wings it has to end with the pitch. */
+.marker .who { max-width: 116px; overflow: hidden; text-overflow: ellipsis; padding: 0 5px; border-radius: 3px; background: rgba(8, 20, 14, .74); font-size: var(--size-small); font-weight: 600; white-space: nowrap; }
+.marker .sub { display: flex; align-items: center; gap: 5px; margin-top: 1px; padding: 0 5px; border-radius: 3px; background: rgba(8, 20, 14, .74); font-size: 11px; }
+.marker .sub i { width: 26px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .2); overflow: hidden; }
+.marker .sub i::before { content: ""; display: block; width: var(--value); height: 100%; background: var(--grade); }
+.marker:hover .who, .marker.selected .who { background: var(--chalk); color: var(--ink); }
+.marker.can-swap .who { box-shadow: 0 0 0 1px var(--action); }
+@media (min-width: 2400px) { .marker { width: 128px; } .marker .who { max-width: 160px; } .marker .shirt { width: 44px; height: 44px; } }
+@media (max-width: 1450px) { .marker .shirt { width: 30px; height: 30px; } .marker { width: 84px; } }
+
+/* -- a decision over the stage ------------------------------------------- */
+.window { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(6, 12, 9, .58); }
+.window[hidden] { display: none; }
+.window > .wide { width: min(1080px, 94%); }
+.window > div { width: min(560px, 92%); max-height: 94%; display: flex; flex-direction: column; background: var(--solid); border: 1px solid var(--line-strong); border-radius: 6px; overflow: hidden; }
+.window h2 { margin: 0; padding: 12px 16px 2px; font: 600 20px/1.2 var(--font-number); }
+.window p { margin: 0; padding: 0 16px 12px; color: var(--text-2); }
+.window .choices.two button { padding: 14px 16px; }
+.window .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border-top: 1px solid var(--line); }
+.window .choices button { display: grid; grid-template-columns: 26px 1fr; gap: 2px 10px; align-items: center; padding: 12px 16px; border: 0; background: var(--panel); text-align: left; }
+.window .choices button:hover { background: var(--panel-3); }
+.window .choices kbd { grid-row: span 2; width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: 3px; font: 600 13px var(--font-number); color: var(--text-2); }
+.window .choices b { font-weight: 600; }
+.window .choices small { color: var(--text-3); font-size: var(--size-small); }
+.window-head { display: flex; align-items: center; gap: 12px; padding: 0 12px 0 0; border-bottom: 1px solid var(--line); }
+.window-head h2 { padding: 12px 16px; } .window-head span { color: var(--text-3); } .window-head .button { margin-left: auto; }
+.window-row { display: flex; align-items: center; gap: 10px; padding: 10px 16px; color: var(--text-2); }
+.empty { margin: 0; padding: 14px 12px; color: var(--text-3); }
+
+/* -- a comparison: both bars start at the words between them -------------------- */
+.versus { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); padding: 6px 12px 8px; }
+.versus > div { display: grid; grid-template-columns: 44px minmax(0, 1fr) 116px minmax(0, 1fr) 44px; align-items: center; gap: 8px; min-height: 0; }
+.versus span { text-align: center; color: var(--text-2); font-size: var(--size-small); line-height: 1.1; white-space: nowrap; }
+.versus b { font: 600 var(--size)/1 var(--font-number); font-variant-numeric: tabular-nums; }
+.versus .first { text-align: right; }
+.versus i { display: flex; height: 7px; border-radius: 0 4px 4px 0; background: var(--panel-3); }
+.versus i.home { justify-content: flex-end; border-radius: 4px 0 0 4px; }
+.versus i::before { content: ""; width: var(--value); height: 100%; border-radius: inherit; background: var(--side); }

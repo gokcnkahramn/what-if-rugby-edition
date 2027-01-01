@@ -1,24 +1,10 @@
-"""Shared filesystem path for writable cache/checkpoint data - a single
-source of truth so the Wikipedia/rugbydata scrape cache, season checkpoints,
-and Classic Matches progress all land in the right place whether running
-from source (`python -m rugby_sim.webapp`) or from a packaged, Python-less
-build (PyInstaller).
+"""Where the app keeps what it writes, the same place for everybody who asks.
 
-A PyInstaller `--onefile` executable extracts its bundled files to a FRESH
-temp directory (`sys._MEIPASS`) on every single launch, then deletes that
-directory on exit - any `__file__`-relative path computed from inside the
-frozen bundle silently points into that ephemeral temp dir, so anything
-written there (season checkpoints, Classic Matches progress, the scrape
-cache) would vanish the moment the app closes instead of persisting between
-sessions like it does today. When frozen, writable data instead goes to a
-persistent per-user app-data folder. Read-only bundled assets
-(`rugby_sim/web/...`, served via `--add-data`) are unaffected by this -
-re-extracting them fresh on every run is fine, the app never writes to them.
+Run from source that is `rugby_sim/data/cache`. A packaged build (`rugby_sim.spec`) has its
+own files in a folder that is replaced with every new version, so it writes to the user's
+app data instead.
 
-Deliberately a standalone module with no imports from the rest of this
-package (just the standard library) - every one of its callers (top-level
-`api_*.py` modules, `data/sources/*.py` modules) needs this before almost
-anything else is safe to import, so it must not risk a circular import.
+Imports nothing else of this package: nearly every module needs it first.
 """
 
 from __future__ import annotations
@@ -26,18 +12,27 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+from typing import Optional
 
 
 def cache_root() -> Path:
-    """The cache directory's root - `rugby_sim/data/cache` (unchanged, same
-    place it's always been) when running from source, or
-    `%LOCALAPPDATA%/WhatIfRugbyEdition/cache` (falling back to the user's
-    home directory if `LOCALAPPDATA` isn't set, e.g. on non-Windows) when
-    running from a frozen build. Does not create the directory itself -
-    every caller already creates whatever it needs lazily, right before its
-    own first write, exactly as it did before this helper existed."""
+    """Downloads and everything that is worked out from them. Whoever writes there makes the folder."""
     if getattr(sys, "frozen", False):
         base = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "WhatIfRugbyEdition"
     else:
         base = Path(__file__).resolve().parent
     return base / "data" / "cache"
+
+
+def shipped_cache() -> Optional[Path]:
+    """The part of a cache that a packaged build brings along (`shipped_data.py`)."""
+    folder = Path(getattr(sys, "_MEIPASS", "")) / "shipped_cache"
+    return folder if getattr(sys, "frozen", False) and folder.is_dir() else None
+
+
+def save_root() -> Path:
+    """The player's own progress: saved games and the stars of Classic Matches. Next to the
+    downloads unless `RUGBY_SIM_SAVE_DIR` says otherwise. The tests set it (`tests/conftest.py`),
+    so they can never touch a real save."""
+    override = os.environ.get("RUGBY_SIM_SAVE_DIR")
+    return Path(override) if override else cache_root()

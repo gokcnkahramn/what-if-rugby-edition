@@ -1,12 +1,8 @@
 """Single source of truth for every union's cross-cutting configuration -
 dataset team_id/raw team-name, display nation, and (where relevant) a
-Wikipedia squad/crest page title. Before this module existed, this same
-information was scattered across up to 4 dicts in `pool_builder.py`
-(`TIER1_TEAM_IDS`/`TIER2_TEAM_IDS`/`TIER2_WIKI_ONLY_TEAM_IDS`/
-`WIKI_ONLY_NATIONS`) plus `wikipedia_squad.py`'s `WIKI_UNION_PAGES` and
-`team_logos.py`'s `TEAM_LOGO_PAGES` - so adding or editing one union meant
-touching up to 3 files. Those modules now just derive their own
-dicts (same names, same shapes, same contents) from `UNION_REGISTRY` below.
+Wikipedia squad/crest page title. The lookup tables at the end of this file,
+`wikipedia_squad.WIKI_UNION_PAGES` and `team_logos.TEAM_LOGO_PAGES` are all
+made from `UNION_REGISTRY`.
 
 `tier` is mostly a human-readable grouping label (Tier 1 vs Tier 2 vs the
 Rugby Europe Championship's wiki-only unions vs Hong Kong/Zimbabwe), but
@@ -19,7 +15,7 @@ module replaces:
   `ALL_TEAM_IDS` (unlike `"wiki_only"`, the Rugby Europe Championship
   group), because `ALL_TEAM_IDS` membership is used elsewhere as an
   "is this a real/known union" validity check (e.g. `tournament/season.py`,
-  `webapp.py`) - the two codes were simply never wired into that check
+  `api_season.py`) - the two codes were simply never wired into that check
   originally, and this migration preserves that exactly rather than
   silently changing it.
 
@@ -27,8 +23,7 @@ Not covered here: the Barbarians/British & Irish Lions/Pacific Islanders
 invitational sides. They have no `team_id`/Wikipedia-squad-page concept in
 the same shape as a real union (see `rugby_sim/data/national_teams/`'s
 `barbarians.py`/`lions.py`/`pacific_islanders.py` and their own bespoke
-squad sources) and are added to `pool_builder.NATION_DISPLAY`/
-`NON_RANKED_CODES` directly, not through this registry.
+squad sources), so only the lookup tables know them.
 """
 
 from __future__ import annotations
@@ -162,3 +157,20 @@ UNION_REGISTRY: List[UnionEntry] = [
     UnionEntry("ZIM", "Zimbabwe", "wiki_only_nation",
                wiki_page_title="Zimbabwe national rugby union team", needs_wiki_squad_fallback=True),
 ]
+
+# code -> (team id in the dataset, its spelling of the name, display name).
+# None as the id: no player data at all, the squad comes from Wikipedia.
+ALL_TEAM_IDS = {
+    e.code: (e.dataset_team_id, e.dataset_team_name, e.nation)
+    for e in UNION_REGISTRY if e.tier != "wiki_only_nation"
+}
+TIER1_TEAM_IDS = {e.code: ALL_TEAM_IDS[e.code] for e in UNION_REGISTRY if e.tier == "tier1"}
+WIKI_ONLY_NATIONS = {e.code: e.nation for e in UNION_REGISTRY if e.tier == "wiki_only_nation"}
+
+# Invitational sides: pickable like any union, but not in the world rankings.
+_INVITATIONAL_SIDES = {"BAR": "Barbarians", "LIO": "British & Irish Lions", "PAC": "Pacific Islanders"}
+NON_RANKED_CODES = set(_INVITATIONAL_SIDES)
+
+# Every code a squad can be built for -> display name, and back.
+NATION_DISPLAY = {**{e.code: e.nation for e in UNION_REGISTRY}, **_INVITATIONAL_SIDES}
+NATION_TO_CODE = {nation: code for code, nation in NATION_DISPLAY.items()}

@@ -12,16 +12,24 @@ the simulator never needs the network to run once a union has been pulled.
 
 from __future__ import annotations
 
-import os
+import difflib
+import json
+import logging
+import socket
 import time
-import urllib.request
-import uuid
-from functools import lru_cache
-from typing import Optional
+import urllib.error
+from pathlib import Path
+from typing import List, Optional, Sequence
 
 import pandas as pd
+import pyarrow.parquet as parquet
 
+from ...atomic_write import write_atomic
 from ...paths import cache_root
+from .missing_sources import remembered, source_missing
+from .online import open_url
+
+logger = logging.getLogger(__name__)
 
 RAW_BASE = "https://raw.githubusercontent.com/seanyboi/rugbydata/main/data/v3"
 CACHE_DIR = cache_root()
@@ -39,95 +47,91 @@ INTERNATIONAL_COMPETITIONS = {
 }
 
 
-def _cache_path(relative: str) -> Path:
-    path = CACHE_DIR / relative
-    path.parent.mkdir(parents=True, exist_ok=True)
-    return path
+def fuzzy_match_name(name: str, candidates: Sequence[str], n: int = 1, cutoff: float = 0.93) -> List[str]:
+    """Near-identical-spelling match for the "same real person, different
+    name spelling across two data sources" problem - a strict cutoff
+    (0.93) so this only ever catches a near-identical spelling, never a
+    loose/coincidental one. Shared by `club_pool_builder.py` and
+    `known_players.py`, which both have this exact need against two
+    different data sources."""
+    # Most candidates are too short or too long to reach the cutoff. difflib
+    # finds that out as well, only ten times slower.
+    possible = [c for c in candidates if 2.0 * min(len(c), len(name)) / (len(c) + len(name) or 1) >= cutoff]
+    return difflib.get_close_matches(name, possible, n=n, cutoff=cutoff)
 
 
-def _write_atomic(path: Path, data: bytes) -> None:
-    """Writes `data` to `path` without ever letting a concurrent reader see
-    a partial file. The Flask dev server runs `threaded=True` (see
-    `webapp.py`), and Tournament/Season mode routinely auto-drafts many
-    teams at once (e.g. every club in a league) - several of those
-    requests can race to fetch the SAME under-cached parquet file (a
-    team's match log, a season's combined fixture index) at the same
-    time. The old code did a plain `write_bytes` with no coordination: two
-    threads could both see "not cached yet", both download, and one's
-    write land while another thread's `pd.read_parquet` was reading the
-    same path mid-write - a truncated/corrupt file `pyarrow` can't parse,
-    surfacing in the browser as a raw Flask 500 HTML page (confirmed
-    live: several Top 14 clubs auto-drafting concurrently hit exactly
-    this - "Unexpected token '<'" is `JSON.parse` choking on that HTML).
-    Writing to a same-directory temp file first and `os.replace`-ing it
-    into place is atomic on both POSIX and Windows (same volume), so
-    every reader only ever sees either the old file or the fully-written
-    new one, never a partial one."""
-    tmp_path = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
-    tmp_path.write_bytes(data)
-    _replace_with_retry(tmp_path, path)
+def cached_file(relative_url: str) -> Path:
+    """Where a file of the dataset is kept. It is empty when the dataset
+    doesn't have that file: a few players in the match logs have none."""
+    return CACHE_DIR / relative_url
 
 
-def _replace_with_retry(tmp_path: Path, path: Path, attempts: int = 10) -> None:
-    """`os.replace` onto an existing file is atomic on POSIX even while a
-    reader has it open - but on Windows, replacing a file raises
-    `PermissionError` (WinError 5, "Erişim engellendi") for as long as ANY
-    process holds an open handle on the destination. Tournament mode's
-    concurrent auto-draft (many clubs fetching player/team parquets on
-    separate threads at once, see `_write_atomic`'s own docstring) means
-    another thread's `pd.read_parquet(cache_file)` a few lines below can
-    momentarily hold that handle right when this thread tries to replace
-    the same path - confirmed live (Premiership auto-draft, Bristol Bears'
-    player cache). The lock is only ever held for the instant of that read,
-    so a short retry loop clears it without the caller ever seeing the
-    error; if the destination appears mid-loop (another thread's own
-    replace already landed the same bytes), drop this thread's now-redundant
-    tmp file instead of still racing to replace it."""
-    for attempt in range(attempts):
+def _download(url: str, timeout: int = 20) -> Optional[bytes]:
+    """Empty bytes if there is no such file, None if it can't be reached. A
+    connection that breaks off gets a second chance, no connection doesn't."""
+    for last_try in (False, True):
         try:
-            os.replace(tmp_path, path)
-            return
-        except PermissionError:
-            if attempt == attempts - 1:
-                tmp_path.unlink(missing_ok=True)
-                raise
-            time.sleep(0.05 * (attempt + 1))
+            with open_url(url, timeout=timeout) as response:
+                return response.read()
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return b""
+            problem = e
+        except Exception as e:
+            problem = e
+        if last_try or isinstance(getattr(problem, "reason", None), socket.gaierror):
+            break
+        time.sleep(2)
+    logger.warning("could not fetch %s: %s", url, problem)
+    source_missing()
+    return None
 
 
-def _fetch_parquet(relative_url: str, use_cache: bool = True) -> Optional[pd.DataFrame]:
-    """Fetch a parquet file from the dataset, caching the raw bytes locally."""
-    cache_file = _cache_path(relative_url)
-    if use_cache and cache_file.exists():
-        try:
-            return pd.read_parquet(cache_file, engine="pyarrow")
-        except Exception:
-            pass  # corrupt/partial leftover from a past race - refetch below
+def refresh(relative_url: str) -> bool:
+    """Replaces our copy with what the dataset has now. False if that can't be
+    reached; the old copy, if there is one, stays."""
+    data = _download(f"{RAW_BASE}/{relative_url}")
+    if data is None:
+        return False
+    write_atomic(cached_file(relative_url), data)
+    return True
 
-    url = f"{RAW_BASE}/{relative_url}"
+
+def _read_parquet(file: Path) -> Optional[pd.DataFrame]:
     try:
-        with urllib.request.urlopen(url, timeout=20) as resp:
-            data = resp.read()
+        with parquet.ParquetFile(file) as table:  # small files: faster than `pd.read_parquet`
+            return table.read(use_threads=False).to_pandas(use_threads=False)
     except Exception as e:
-        print(f"[rugby_data_client] could not fetch {url}: {e}")
+        logger.warning("could not read %s: %s", file, e)
         return None
 
-    _write_atomic(cache_file, data)
-    return pd.read_parquet(cache_file, engine="pyarrow")
+
+def _fetch_parquet(relative_url: str) -> Optional[pd.DataFrame]:
+    """One table of the dataset, downloaded the first time it is needed."""
+    file = cached_file(relative_url)
+    if not file.exists() and not refresh(relative_url):
+        return None
+    if file.stat().st_size == 0:
+        return None
+    table = _read_parquet(file)
+    if table is None and refresh(relative_url):  # our copy was damaged
+        table = _read_parquet(file)
+    return table
 
 
-@lru_cache(maxsize=None)
+@remembered
 def fetch_team_matches(team_id: str) -> Optional[pd.DataFrame]:
     """One row per match this team played, including a `players` id list."""
     return _fetch_parquet(f"team/{team_id}.parquet")
 
 
-@lru_cache(maxsize=None)
+@remembered
 def fetch_player_history(player_id: str) -> Optional[pd.DataFrame]:
     """One row per match this player appeared in (club AND country)."""
     return _fetch_parquet(f"player/{player_id}.parquet")
 
 
-@lru_cache(maxsize=None)
+@remembered
 def fetch_player_registry() -> Optional[pd.DataFrame]:
     """The dataset's global `player_id -> player_name` index (~9,200 rows).
 
@@ -139,30 +143,20 @@ def fetch_player_registry() -> Optional[pd.DataFrame]:
     return _fetch_parquet("player/player_registry.parquet")
 
 
-@lru_cache(maxsize=None)
+@remembered
 def _dataset_file_tree() -> list:
-    """One GitHub API call listing every file in the dataset repo. Cached to
-    disk (it's a ~5MB JSON) so later runs/processes don't need the network
-    just to enumerate which `dates/*.parquet` files exist for a season."""
-    cache_file = _cache_path("_file_tree.json")
-    if cache_file.exists():
-        import json
-        try:
-            return json.loads(cache_file.read_text(encoding="utf-8"))["tree"]
-        except Exception:
-            pass  # corrupt/partial leftover from a past race - refetch below
-
-    import json
-    url = "https://api.github.com/repos/seanyboi/rugbydata/git/trees/main?recursive=1"
+    """Every file in the dataset's repository, from one GitHub API call. Also
+    kept on disk (about 5 MB)."""
+    file = cached_file("_file_tree.json")
     try:
-        with urllib.request.urlopen(url, timeout=30) as resp:
-            data = json.loads(resp.read())
-    except Exception as e:
-        print(f"[rugby_data_client] could not list dataset file tree: {e}")
+        return json.loads(file.read_text(encoding="utf-8"))["tree"]
+    except (OSError, ValueError, KeyError):
+        pass  # not there yet, or damaged
+    data = _download("https://api.github.com/repos/seanyboi/rugbydata/git/trees/main?recursive=1", timeout=30)
+    if not data:
         return []
-
-    _write_atomic(cache_file, json.dumps(data).encode("utf-8"))
-    return data["tree"]
+    write_atomic(file, data)
+    return json.loads(data)["tree"]
 
 
 def list_date_files(season: str) -> list[str]:
@@ -180,37 +174,21 @@ def fetch_season_fixture_index(season: str) -> Optional[pd.DataFrame]:
     """All fixtures (home/away team + id, competition_id, match_id) for a
     whole season, concatenated from the daily `dates/*.parquet` index files
     and cached as one combined file so repeat calls are instant."""
-    combined_cache = _cache_path(f"dates_by_season/{season}.parquet")
-    if combined_cache.exists():
-        try:
-            return pd.read_parquet(combined_cache, engine="pyarrow")
-        except Exception:
-            pass  # corrupt/partial leftover from a past race - rebuild below
+    combined_file = cached_file(f"dates_by_season/{season}.parquet")
+    if combined_file.exists():
+        combined = _read_parquet(combined_file)
+        if combined is not None:
+            return combined
 
-    relative_paths = list_date_files(season)
-    frames = []
-    for rel in relative_paths:
-        df = _fetch_parquet(rel)
-        if df is not None and not df.empty:
-            date_str = rel.split("/")[-1].replace(".parquet", "")
-            df = df.assign(game_date=date_str)
-            frames.append(df)
-    if not frames:
+    relative_urls = list_date_files(season)
+    days = []
+    for relative_url in relative_urls:
+        day = _fetch_parquet(relative_url)
+        if day is not None and not day.empty:
+            days.append(day.assign(game_date=relative_url.split("/")[-1].replace(".parquet", "")))
+    if not days:
         return None
-
-    combined = pd.concat(frames, ignore_index=True)
-    # Same atomic-write concern as `_fetch_parquet` - several teams/clubs
-    # in the same season can race to build this combined cache at once.
-    tmp_path = combined_cache.with_name(f"{combined_cache.name}.{uuid.uuid4().hex}.tmp")
-    combined.to_parquet(tmp_path, engine="pyarrow")
-    _replace_with_retry(tmp_path, combined_cache)
+    combined = pd.concat(days, ignore_index=True)
+    if all(cached_file(relative_url).exists() for relative_url in relative_urls):  # else some couldn't be reached
+        write_atomic(combined_file, combined.to_parquet(engine="pyarrow"))
     return combined
-
-
-def refresh_cache_for(team_id: str, player_ids: list[str]) -> None:
-    """Force a re-pull (bypassing the on-disk cache) for a union's data."""
-    _fetch_parquet(f"team/{team_id}.parquet", use_cache=False)
-    fetch_team_matches.cache_clear()
-    for pid in player_ids:
-        _fetch_parquet(f"player/{pid}.parquet", use_cache=False)
-    fetch_player_history.cache_clear()

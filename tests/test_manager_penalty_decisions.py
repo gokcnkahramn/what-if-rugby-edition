@@ -68,7 +68,7 @@ def test_resolve_pending_decision_quick_tap_never_scores_and_is_named():
     engine.resolve_pending_decision("quick_tap")
     assert engine._pending_penalty is None
     assert engine.result.stats["Home"].penalty_goals == before
-    assert "quick tap" in engine.result.events[-1].text
+    assert engine.result.events[-1].kind == "quick_tap"
 
 
 def test_resolve_pending_decision_touch_never_attempts_posts():
@@ -77,7 +77,7 @@ def test_resolve_pending_decision_touch_never_attempts_posts():
     engine.resolve_pending_decision("touch")
     assert engine._pending_penalty is None
     assert engine.result.stats["Home"].penalty_goals == before
-    assert "kick to the corner" in engine.result.events[-1].text
+    assert engine.result.events[-1].kind in ("to_the_corner", "to_touch")
 
 
 def test_match_can_be_finished_after_resolving_the_decision():
@@ -104,4 +104,4 @@ def test_auto_choice_falls_through_to_the_real_ai_roll():
     # guaranteed/forced outcome of its own).
     engine.resolve_pending_decision("auto")
     assert engine._pending_penalty is None
-    assert "quick tap" not in engine.result.events[-1].text  # "auto" never force-picks quick_tap
+    assert engine.result.events[-1].kind != "quick_tap"

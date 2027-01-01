@@ -32,7 +32,7 @@ constants apply unchanged to a club fixture.
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Dict, Optional
+from typing import Optional
 
 from .. import sport_eden_elo
 from .club_registry import CLUBS_BY_CODE
@@ -47,14 +47,6 @@ from .wikipedia_squad import fetch_wikitext, parse_current_squad
 CLUB_SQUAD_WEIGHT = 0.8
 CLUB_CAPPED_WEIGHT = 0.1
 CLUB_ELO_WEIGHT = 0.1
-
-# Renormalized weights (same ratio) when a club has no safe Sport Eden Elo
-# match (every Super Rugby Pacific club, plus Connacht/Edinburgh/Ospreys/
-# Scarlets - see `club_registry.py`) - never invent the third number, just
-# drop it and rescale the other two to still sum to 1.0.
-_NO_ELO_TOTAL = CLUB_SQUAD_WEIGHT + CLUB_CAPPED_WEIGHT
-CLUB_SQUAD_WEIGHT_NO_EUROCUP = CLUB_SQUAD_WEIGHT / _NO_ELO_TOTAL
-CLUB_CAPPED_WEIGHT_NO_EUROCUP = CLUB_CAPPED_WEIGHT / _NO_ELO_TOTAL
 
 # Real observed Sport Eden Elo range across this project's 36 matched clubs
 # (2022-2026 files): lowest ~1055 (Zebre), highest ~1600 (Leinster at its
@@ -96,11 +88,9 @@ def _capped_player_names() -> frozenset:
         if not wikitext:
             continue
         for row in parse_current_squad(wikitext):
-            if (row.get("caps") or 0) <= 0:
+            if row["caps"] <= 0:
                 continue
-            full = f"{row.get('first', '')} {row.get('last', '')}".strip()
-            if full:
-                names.add(full.lower())
+            names.add(row["name"].lower())
     return frozenset(names)
 
 
@@ -140,8 +130,8 @@ def club_legacy_rating(
 ) -> float:
     """The blended club strength rating fed into `MatchEngine.
     team_legacy_rating` for a real-club fixture - see module docstring for
-    the three real signals combined and `CLUB_*_WEIGHT`/
-    `CLUB_*_WEIGHT_NO_EUROCUP` for exactly how. `year` picks which Sport
+    the three real signals combined and `CLUB_*_WEIGHT` for how much each of
+    them counts. A club without an Elo rating goes by the other two. `year` picks which Sport
     Eden Elo snapshot to use (defaults to the most recent one on file).
     `weights`, if given, is `(squad_weight, capped_weight, elo_weight)` and
     overrides the module-level defaults (renormalized the same way when a

@@ -16,18 +16,17 @@ matches silently 'decided' a draw by home-side default" section):
   silently defaulted to the home side.
 """
 
+from dataclasses import replace
+
 import pytest
 
 from rugby_sim.data import ENGLAND_SAMPLE
-from rugby_sim.engine.match_engine import (
-    EXTRA_TIME_MINUTES,
-    MATCH_MINUTES,
-    MatchEngine,
-    SUDDEN_DEATH_CAP_MINUTES,
-)
+from rugby_sim.engine.match_engine import MatchEngine
+from rugby_sim.engine.rules.knockout import EXTRA_TIME_MINUTES, SUDDEN_DEATH_CAP_MINUTES
+from rugby_sim.engine.rules.match_day import MATCH_MINUTES
 from rugby_sim.models import Lineup, Team
 from rugby_sim.tournament.tournament import Tournament
-from rugby_sim.tournament.world_cup_2027 import ALL_TEAMS_2027, POOLS_2027
+from rugby_sim.tournament.world_cup_2027 import ALL_TEAMS_2027
 
 
 def make_team(name: str) -> Team:
@@ -47,7 +46,7 @@ def test_decide_winner_false_is_a_regression_noop_a_real_draw_still_stands(monke
     this feature existed - a tied scoreline at full time just ends the
     match, `winner` is None, and no shootout fields are ever set."""
     home, away = make_team("Home"), make_team("Away")
-    monkeypatch.setattr(MatchEngine, "_resolve_drive", lambda self, a, d, m, r: None)
+    monkeypatch.setattr(MatchEngine, "_resolve_drive", lambda self, attacking, defending: None)
 
     engine = MatchEngine(home, away, seed=1, decide_winner=False)
     result = engine.run()
@@ -66,10 +65,10 @@ def test_extra_time_plays_its_full_fixed_length_even_if_scoring_changes_early(mo
     home, away = make_team("Home"), make_team("Away")
     scored = {"done": False}
 
-    def resolve(self, attacking, defending, minute, result):
+    def resolve(self, attacking, defending):
         if self._knockout_stage == "extra_time" and not scored["done"]:
             scored["done"] = True
-            result.score_home += 7
+            self.result.score_home += 7
 
     monkeypatch.setattr(MatchEngine, "_resolve_drive", resolve)
     engine = MatchEngine(home, away, seed=3, decide_winner=True)
@@ -88,11 +87,11 @@ def test_sudden_death_stops_the_instant_the_score_changes(monkeypatch):
     home, away = make_team("Home"), make_team("Away")
     state = {"sudden_death_drives": 0}
 
-    def resolve(self, attacking, defending, minute, result):
+    def resolve(self, attacking, defending):
         if self._knockout_stage == "sudden_death":
             state["sudden_death_drives"] += 1
             if state["sudden_death_drives"] == 2:
-                result.score_away += 3
+                self.result.score_away += 3
 
     monkeypatch.setattr(MatchEngine, "_resolve_drive", resolve)
     engine = MatchEngine(home, away, seed=3, decide_winner=True)
@@ -111,7 +110,7 @@ def test_kicking_competition_resolves_a_still_tied_match_without_touching_the_sc
     competition, which decides a real winner WITHOUT changing the
     (still-tied) scoreline."""
     home, away = make_team("Home"), make_team("Away")
-    monkeypatch.setattr(MatchEngine, "_resolve_drive", lambda self, a, d, m, r: None)
+    monkeypatch.setattr(MatchEngine, "_resolve_drive", lambda self, attacking, defending: None)
 
     engine = MatchEngine(home, away, seed=5, decide_winner=True)
     result = engine.run()
@@ -128,16 +127,18 @@ def test_kicking_competition_resolves_a_still_tied_match_without_touching_the_sc
     assert result.winner is not None and result.winner.name == result.shootout_winner
 
 
-def test_kicking_competition_probability_formula_moves_with_goal_kicking_rating():
-    """House-style attribute->probability conversion sanity check: a better
-    goal-kicker has a strictly higher per-kick success probability than a
-    worse one, both inside the [0, 1] range."""
+def test_the_better_goal_kicker_wins_the_kicking_competition_far_more_often():
     home, away = make_team("Home"), make_team("Away")
-    engine = MatchEngine(home, away, seed=1, decide_winner=True)
-    weak = engine._kick_success_probability(10)
-    average = engine._kick_success_probability(50)
-    strong = engine._kick_success_probability(95)
-    assert 0.0 <= weak < average < strong <= 1.0
+    for position, slot in home.lineup.starters.items():
+        good = replace(slot.player, attributes=replace(slot.player.attributes, goal_kicking=95))
+        home.lineup.set_starter(position, good)
+    won = 0
+    for seed in range(60):
+        engine = MatchEngine(home, away, seed=seed, decide_winner=True)
+        engine.start()
+        engine._run_kicking_competition()
+        won += engine.result.shootout_winner == "Home"
+    assert 40 < won < 60
 
 
 # ---------------------------------------------------------------------------
@@ -154,7 +155,7 @@ def _force_every_knockout_fixture_to_a_tied_away_win_shootout(monkeypatch):
     win to the fixture's AWAY side - deterministic and fast (skips the
     actual kick-by-kick simulation), while still exercising the real
     `decide_winner`/`is_finished`/`winner` plumbing this fix added."""
-    monkeypatch.setattr(MatchEngine, "_resolve_drive", lambda self, a, d, m, r: None)
+    monkeypatch.setattr(MatchEngine, "_resolve_drive", lambda self, attacking, defending: None)
 
     def fake_shootout(self):
         self.result.shootout_winner = self.away.name
@@ -224,12 +225,6 @@ def test_run_nations_championship_finals_weekend_never_defaults_ties_to_home(mon
     grand_final = finals_round.fixtures[0]
     assert grand_final.stage == "Grand Final"
     assert report.champion == grand_final.away
-
-    # Every finals-weekend match's winner was recorded, not just the Grand
-    # Final's (the 5 placement matches get the same plumbing).
-    assert len(report.finals_placements) == 6
-    for fx in finals_round.fixtures:
-        assert report.finals_placements[fx.stage] == fx.away
 
 
 @pytest.mark.slow

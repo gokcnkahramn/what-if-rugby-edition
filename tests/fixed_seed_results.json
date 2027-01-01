@@ -1,0 +1,200 @@
+{
+ "old": {
+  "1": {
+   "score": [
+    7,
+    15
+   ],
+   "events": 93,
+   "digest": "dc6eae472d994817"
+  },
+  "2": {
+   "score": [
+    10,
+    22
+   ],
+   "events": 93,
+   "digest": "47b36fd832ac9132"
+  },
+  "3": {
+   "score": [
+    38,
+    10
+   ],
+   "events": 99,
+   "digest": "0b7612592104e666"
+  },
+  "4": {
+   "score": [
+    24,
+    17
+   ],
+   "events": 81,
+   "digest": "e6737caec5c2c769"
+  },
+  "5": {
+   "score": [
+    38,
+    10
+   ],
+   "events": 93,
+   "digest": "2c1168ec2d50e9ea"
+  },
+  "6": {
+   "score": [
+    23,
+    24
+   ],
+   "events": 88,
+   "digest": "4ca38e6a490745a1"
+  },
+  "7": {
+   "score": [
+    36,
+    21
+   ],
+   "events": 93,
+   "digest": "fc811701835aa63b"
+  },
+  "8": {
+   "score": [
+    22,
+    34
+   ],
+   "events": 80,
+   "digest": "4717d9fc8129c29e"
+  },
+  "9": {
+   "score": [
+    31,
+    10
+   ],
+   "events": 95,
+   "digest": "2fd643fd233f1584"
+  },
+  "10": {
+   "score": [
+    15,
+    33
+   ],
+   "events": 106,
+   "digest": "5a0f937351b8fc3c"
+  },
+  "11": {
+   "score": [
+    21,
+    30
+   ],
+   "events": 101,
+   "digest": "fc79f01d0a0a309d"
+  },
+  "12": {
+   "score": [
+    37,
+    15
+   ],
+   "events": 94,
+   "digest": "ad884ace2edff3c6"
+  },
+  "13": {
+   "score": [
+    25,
+    20
+   ],
+   "events": 92,
+   "digest": "c66d518e012098f0"
+  },
+  "14": {
+   "score": [
+    38,
+    28
+   ],
+   "events": 108,
+   "digest": "a3f85fbb0d11aaae"
+  },
+  "15": {
+   "score": [
+    17,
+    14
+   ],
+   "events": 96,
+   "digest": "e9f01304469ea403"
+  },
+  "16": {
+   "score": [
+    15,
+    22
+   ],
+   "events": 77,
+   "digest": "e9ad1c839942cfd9"
+  },
+  "17": {
+   "score": [
+    26,
+    14
+   ],
+   "events": 97,
+   "digest": "f2610cfa04a0a3f9"
+  },
+  "18": {
+   "score": [
+    13,
+    8
+   ],
+   "events": 81,
+   "digest": "d0b87c165d9a1369"
+  },
+  "19": {
+   "score": [
+    3,
+    29
+   ],
+   "events": 94,
+   "digest": "6b60f02bfcb43166"
+  },
+  "20": {
+   "score": [
+    34,
+    20
+   ],
+   "events": 111,
+   "digest": "d1908d43af4ce7e0"
+  }
+ },
+ "spatial_opening": {
+  "1": {
+   "score": [
+    7,
+    0
+   ],
+   "events": 20,
+   "digest": "dc0a91df0c1e6fd9"
+  },
+  "2": {
+   "score": [
+    0,
+    0
+   ],
+   "events": 21,
+   "digest": "788edc44d44c1b1c"
+  },
+  "3": {
+   "score": [
+    0,
+    7
+   ],
+   "events": 23,
+   "digest": "2310770bb65dd233"
+  }
+ },
+ "spatial_full": {
+  "4": {
+   "score": [
+    20,
+    8
+   ],
+   "events": 167,
+   "digest": "0f9b621abce032e7"
+  }
+ }
+}

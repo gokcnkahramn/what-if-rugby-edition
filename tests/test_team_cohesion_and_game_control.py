@@ -13,7 +13,8 @@
 
 from rugby_sim.data import ENGLAND_SAMPLE
 from rugby_sim.engine import MatchEngine
-from rugby_sim.engine.match_engine import TEAM_LEGACY_BASELINE, ZONE_TRY_MULTIPLIER
+from rugby_sim.engine.old.chances import ZONE_TRY_MULTIPLIER
+from rugby_sim.engine.old.territory import TEAM_LEGACY_BASELINE
 from rugby_sim.models import Attributes, Lineup, Player, Position, Team
 
 
@@ -61,19 +62,16 @@ def test_a_historically_successful_team_scores_more_over_many_seeds():
     assert home_scores > away_scores
 
 
-def test_passes_is_a_real_nonzero_byproduct_and_backs_heavy_teams_pass_more():
-    plain_passes = 0
-    backs_heavy_passes = 0
-    backs_positions = {Position.FLY_HALF, Position.INSIDE_CENTRE, Position.OUTSIDE_CENTRE, Position.LEFT_WING, Position.RIGHT_WING, Position.FULLBACK}
-    for seed in range(60):
-        plain = _team("Plain")
-        boosted = _team("Boosted", dict(handling=95, offload=95, passing=95, footwork=90), backs_positions)
-        opponent1 = _team("Opp1")
-        opponent2 = _team("Opp2")
-        plain_passes += MatchEngine(plain, opponent1, seed=seed).run().stats["Plain"].passes
-        backs_heavy_passes += MatchEngine(boosted, opponent2, seed=seed).run().stats["Boosted"].passes
-    assert plain_passes > 0
-    assert backs_heavy_passes > plain_passes
+def test_a_side_that_plays_through_its_backs_passes_more():
+    def passes_per_carry(shape):
+        passes = carries = 0
+        for seed in range(20):
+            engine = MatchEngine(_team("Home"), _team("Away"), seed=seed, tactics={"Home": {"attack_shape": shape}})
+            stats = engine.run().stats["Home"]
+            passes, carries = passes + stats.passes, carries + stats.carries
+        return passes / carries
+
+    assert passes_per_carry("backs_heavy") > passes_per_carry("balanced") > passes_per_carry("forward_heavy") > 0
 
 
 def test_defensive_zone_interventions_are_keyed_by_a_real_zone_and_a_real_team():

@@ -25,10 +25,15 @@ Run: `python scripts/analyze_rating_distributions.py`
 from __future__ import annotations
 
 import statistics
+import sys
 from collections import defaultdict
+from pathlib import Path
 from typing import Dict, List
 
-from rugby_sim.data.sources.pool_builder import TIER1_TEAM_IDS, build_union_pool
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from rugby_sim.data.sources.pool_builder import build_union_pool
+from rugby_sim.data.sources.union_registry import TIER1_TEAM_IDS
 from rugby_sim.models.player import Player
 from rugby_sim.models.position import Position
 

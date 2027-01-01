@@ -24,6 +24,7 @@ not silently papered over.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import time
@@ -31,8 +32,11 @@ import urllib.error
 import urllib.request
 from typing import Dict, Optional
 
+from .online import open_url
 from .union_registry import UNION_REGISTRY
 from .wikipedia_squad import USER_AGENT, fetch_wikitext
+
+logger = logging.getLogger(__name__)
 
 LOGO_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "web", "logos")
 # Subfolders under `LOGO_DIR`: national vs club (the two logo "sources" this
@@ -40,7 +44,7 @@ LOGO_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "web", "logos")
 # badges), tournaments (`comp_<code>.png`), and trophies (`trophy_<id>.png`)
 # - previously one single flat 120-file directory, reorganized for
 # readability. Served at the same `/logos/<nested path>.png` static URL
-# either way (see `webapp.py`'s catch-all static route - it already handles
+# either way (see `webapp_state.py`'s catch-all static route - it handles
 # arbitrary nested paths, so this split needed no route changes, only these
 # path-building constants and the writers/readers that use them).
 NATIONAL_CREST_DIR = os.path.join(LOGO_DIR, "national", "crests")
@@ -79,7 +83,7 @@ def safe_logo_stem(code: str) -> str:
 # covers - 6 Rugby Europe Championship unions are deliberately excluded,
 # `has_logo_page=False`, unverified whether their pages expose a `Badge=`
 # field) - same contents as the hand-written dict this replaced. Mirrors
-# `pool_builder.ALL_TEAM_IDS`/`NATION_DISPLAY` naming, plus the two
+# `union_registry.ALL_TEAM_IDS`/`NATION_DISPLAY` naming, plus the two
 # Wikipedia-only 2027-draw unions and the Barbarians/Lions/Pacific
 # Islanders (direct Commons files, not a national-team infobox, since
 # they're invitational sides - see below).
@@ -167,7 +171,7 @@ def _request_with_backoff(url: str, as_json: bool):
     req = urllib.request.Request(url, headers={"User-Agent": agent})
     for attempt in range(5):
         try:
-            with urllib.request.urlopen(req, timeout=15) as resp:
+            with open_url(req, timeout=15) as resp:
                 raw = resp.read()
             time.sleep(1)  # politeness delay between live calls
             return json.loads(raw.decode("utf-8")) if as_json else raw
@@ -323,21 +327,11 @@ def fetch_all_logos() -> Dict[str, bool]:
     return results
 
 
-def resolve_logo_code(nation_name_or_code: str) -> Optional[str]:
-    """Best-effort: given either a union code (already correct) or a real
-    nation display name (as historical squads use, e.g. "South Africa",
-    "Western Samoa"), returns the code to use for a logo lookup."""
-    if nation_name_or_code in TEAM_LOGO_PAGES or nation_name_or_code in ("BAR", "LIO", "PAC"):
-        return nation_name_or_code
-    aliased = HISTORICAL_NATION_ALIASES.get(nation_name_or_code, nation_name_or_code)
-    from .pool_builder import NATION_TO_CODE
-    return NATION_TO_CODE.get(aliased)
-
-
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     results = fetch_all_logos()
     ok = [c for c, found in results.items() if found]
     fail = [c for c, found in results.items() if not found]
-    print(f"Logos cached: {len(ok)}/{len(results)}")
+    logger.info("Logos cached: %d/%d", len(ok), len(results))
     if fail:
-        print(f"No badge found (no logo for these - not an error): {', '.join(fail)}")
+        logger.info("No badge found (no logo for these - not an error): %s", ', '.join(fail))

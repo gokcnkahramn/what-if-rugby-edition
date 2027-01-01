@@ -24,6 +24,7 @@ convention `team_logos.py` already uses, not an error.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from typing import Dict, Optional
@@ -32,6 +33,8 @@ from .team_logos import (
     CLUB_TOURNAMENT_DIR, NATIONAL_TOURNAMENT_DIR, _clean_filename, _ensure_png, _fetch_thumbnail_png,
 )
 from .wikipedia_squad import fetch_wikitext
+
+logger = logging.getLogger(__name__)
 
 # The 6 domestic/cross-league CLUB competitions this project tracks -
 # everything else in `COMPETITION_LOGO_PAGES`/`HAND_SOURCED_LOGO_CODES` is a
@@ -72,7 +75,7 @@ COMPETITION_LOGO_PAGES: Dict[str, str] = {
     # emblem for an RWC-tagged match (each edition has its own distinct
     # real logo, confirmed live for all 8 professional-era editions) rather
     # than the generic current `world_cup` logo above - `"rwc_<year>"` is
-    # the key `webapp.py`'s Classic Matches endpoints resolve by `match.year`.
+    # the key `logoOf` in `web/js/core/pictures.js` looks for first.
     # Six Nations/Rugby Championship Classic Matches reuse the two generic
     # competition logos above instead - those competitions don't have a
     # distinct emblem per individual year the way a World Cup does.
@@ -171,9 +174,10 @@ def fetch_all_competition_logos() -> Dict[str, bool]:
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     results = fetch_all_competition_logos()
     ok = [c for c, found in results.items() if found]
     fail = [c for c, found in results.items() if not found]
-    print(f"Competition logos cached: {len(ok)}/{len(results)}")
+    logger.info("Competition logos cached: %d/%d", len(ok), len(results))
     if fail:
-        print(f"No logo found (not an error): {', '.join(fail)}")
+        logger.info("No logo found (not an error): %s", ', '.join(fail))

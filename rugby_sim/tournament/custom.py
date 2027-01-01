@@ -7,7 +7,8 @@ from typing import Dict, List, Optional
 
 from ..models.player import Player
 from ..models.team import Team
-from .tournament import Tournament, TournamentReport
+from .team_sheet import TeamSheet
+from .tournament import SavedResults, Tournament, TournamentReport
 
 
 class CustomTournament:
@@ -15,20 +16,20 @@ class CustomTournament:
         self, teams: Optional[Dict[str, Team]] = None, format: str = "round_robin",
         squads: Optional[Dict[str, List[Player]]] = None,
         my_team: Optional[str] = None, pause_hook=None, on_match_played=None,
-        rankings=None, availability=None,
+        rankings=None, availability=None, codes: Optional[Dict[str, str]] = None, sheet: Optional[TeamSheet] = None,
+        saved_results: Optional[SavedResults] = None,
     ):
-        """`format`: "round_robin" | "round_robin_home_away" | "pool_knockout".
-        `squads`, like `Tournament`'s own, drafts a fresh lineup for that
-        team before every match instead of reusing one fixed lineup.
-        `my_team`/`pause_hook`/`on_match_played`: see `Tournament.__init__` -
-        lets an interactive tournament pause exactly on `my_team`'s fixtures
-        and stream a running results feed."""
+        """`format`: "round_robin" | "round_robin_home_away" | "pool_knockout". The rest: see
+        `Tournament.__init__`."""
         self.teams = teams or {}
         self.format = format
         self._tournament = Tournament(
             teams=teams, squads=squads, my_team=my_team, pause_hook=pause_hook, on_match_played=on_match_played,
-            rankings=rankings, availability=availability,
+            rankings=rankings, availability=availability, codes=codes, sheet=sheet, saved_results=saved_results,
         )
+
+    def squad(self, name: str) -> List[Player]:
+        return self._tournament.squad(name)
 
     # -- live-progress passthrough (see `Tournament.current_stage` etc.) --
     @property
@@ -42,6 +43,10 @@ class CustomTournament:
     @property
     def current_stage(self):
         return self._tournament.current_stage
+
+    @property
+    def current_date(self):
+        return self._tournament.current_date
 
     @property
     def current_standings(self):

@@ -1,16 +1,21 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import Dict, List, Optional
 
 from .player import Player
-from .position import CATEGORY_POSITION_GROUPS, Position, JERSEY_NUMBER
+from .position import Position, JERSEY_NUMBER
 
 
-@dataclass
+@dataclass(frozen=True)
 class SquadSlot:
     """One shirt in the matchday 23: a position mapped to the player chosen
-    for it. This is where the user builds the 'what if' lineup."""
+    for it. This is where the user builds the 'what if' lineup.
+
+    A slot never changes: a substitution or a swap makes a new one. That is
+    why the ratings below are worked out once, a match asks for them tens of
+    thousands of times."""
     position: Position
     player: Player
 
@@ -18,9 +23,14 @@ class SquadSlot:
     def jersey(self) -> int:
         return JERSEY_NUMBER.get(self.position, 0)
 
-    @property
+    @cached_property
     def fit_rating(self) -> float:
         return self.player.rating_at(self.position)
+
+    @cached_property
+    def sub_ratings(self) -> Dict[str, float]:
+        """What this player brings per category, playing in this shirt."""
+        return self.player.sub_ratings(self.position)
 
     def __repr__(self) -> str:
         return f"#{self.jersey} {self.position.value}: {self.player.name} (fit {self.fit_rating})"
@@ -42,6 +52,10 @@ class Lineup:
             raise ValueError("Bench is already full (8 replacements max).")
         self.bench.append(player)
 
+    def matchday_squad(self) -> List[Player]:
+        """Everyone named for the match: the starters, then the bench."""
+        return [slot.player for slot in self.starters.values()] + list(self.bench)
+
     def validate(self) -> List[str]:
         """Return a list of problems (empty = fully legal matchday squad)."""
         problems = []
@@ -50,48 +64,21 @@ class Lineup:
             problems.append(
                 "Missing starters for: " + ", ".join(p.value for p in missing)
             )
-        seen_players = {}
+        named = {}
         for slot in self.starters.values():
-            seen_players.setdefault(slot.player.name, []).append(slot.position.value)
-        for name, positions in seen_players.items():
+            named.setdefault(slot.player.name, []).append(slot.position.value)
+        for player in self.bench:
+            named.setdefault(player.name, []).append("bench")
+        for name, positions in named.items():
             if len(positions) > 1:
                 problems.append(f"{name} is named in multiple positions: {positions}")
         if self.captain is None:
             problems.append("No captain assigned.")
         return problems
 
-    def team_sub_rating(self, category: str) -> float:
-        """Average of a given sub-rating across the starting XV (0-100) -
-        or, for a category in `CATEGORY_POSITION_GROUPS` (scrum, lineout,
-        lineout_throw, aerial, kicking), only across the starters actually
-        involved in that phase of play (e.g. "scrum" averages the front
-        row + locks, not all 15 - a strong front five no longer gets
-        diluted by two wingers who barely scrummage)."""
-        group = CATEGORY_POSITION_GROUPS.get(category)
-        slots = (
-            [s for s in self.starters.values() if s.position in group]
-            if group else list(self.starters.values())
-        )
-        if not slots:
-            slots = list(self.starters.values())
-        values = [slot.player.sub_ratings(slot.position).get(category, 50) for slot in slots]
-        return sum(values) / len(values) if values else 50.0
-
     def squad_quality_score(self) -> float:
-        """Team strength/ranking system: a single 0-100 "squad quality"
-        number - the average `rating_at` FIT of every starter at the
-        position they're actually playing (already real, position-aware,
-        out-of-position-penalized per-player math via `SquadSlot.fit_rating`
-        - no new attribute reads). Deliberately kept SEPARATE from
-        `tournament/rankings.py`'s `TeamRankingTracker` rating: this number
-        is a snapshot of how good the CURRENT lineup's players are on
-        paper, while the ranking tracks real recorded PERFORMANCE over
-        time - the whole point of keeping them apart is to let a team's
-        actual results diverge from (over- or under-perform) what its
-        squad quality alone would predict, which a single blended number
-        couldn't show. 0.0 for an empty/incomplete lineup (no starters at
-        all), same "no starters, no claim" honesty as `team_sub_rating`'s
-        own empty-group fallback."""
+        """How good the fifteen are on paper, 0 to 100, each in the position he plays.
+        What a team has really achieved is in `tournament/rankings.py`."""
         slots = list(self.starters.values())
         if not slots:
             return 0.0
@@ -117,7 +104,6 @@ class Team:
     name: str
     short_code: str
     lineup: Lineup = field(default_factory=Lineup)
-    kit_colors: str = ""
 
     def __repr__(self) -> str:
         return f"<Team {self.name} ({self.short_code})>"

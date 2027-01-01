@@ -1,9 +1,9 @@
 from rugby_sim.data import ENGLAND_SAMPLE
 from rugby_sim.models import Team, Lineup
 from rugby_sim.tournament import ALL_TEAMS_2027, POOLS_2027, Tournament, round_robin, pool_stage
-from rugby_sim.tournament.availability import TournamentAvailability
 from rugby_sim.tournament.rankings import TeamRankingTracker
-from rugby_sim.tournament.real_fixtures import TOURNAMENTS, list_tournaments, load_real_fixtures
+from rugby_sim.tournament.named_tournaments import TOURNAMENTS, list_tournaments
+from rugby_sim.tournament.real_fixtures import load_real_fixtures
 
 
 def test_nations_championship_is_a_registered_tournament_with_12_teams():

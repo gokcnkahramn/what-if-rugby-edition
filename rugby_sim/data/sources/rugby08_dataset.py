@@ -14,9 +14,7 @@ HONESTY NOTES (checked live against the real repo, not assumed):
   project, not affiliated with or endorsed by EA." Every player built from
   this source is tagged `data_source="rugby08_dataset"` (never silently
   folded into a `"historical_wikipedia"`/`"historical_archetype"` tag) so
-  this provenance stays visible and inspectable, same transparency
-  convention `EA_RATED_PLAYERS` already uses for its own (smaller,
-  secondhand-article-sourced) Rugby 08 ratings.
+  this provenance stays visible and inspectable.
 - "Overall (OVR)" on that site is explicitly THEIR OWN computed estimate,
   not a game value - we never read or use their OVR; we read the 23 raw
   ratings directly and compute our own `rating_at`/`sub_ratings` as usual.
@@ -27,31 +25,30 @@ HONESTY NOTES (checked live against the real repo, not assumed):
   real) will collide on this key - the first real match found wins, not
   silently disambiguated by magic. Nationality, when the caller has it, is
   used as a real tie-breaker among same-key candidates.
-- Only 16 of the 23 real raw ratings have a clean, honest 1:1 equivalent in
-  this project's own `Attributes` model (see `RATING_TO_ATTRIBUTE` below) -
-  the other 7 (attack, ruck, hook, aggression, consistency, bravery,
-  stamina - the last because this project's own `fitness` field already
-  has a cleaner direct match at the game's own separate "fitness" rating)
-  are genuinely ambiguous/non-equivalent and are deliberately left
-  UNMAPPED rather than forced onto a field they don't really mean. A
-  Rugby08-sourced player therefore starts from that position's own
-  archetype baseline and only the 16 clean fields are overlaid with real
-  game data - a genuine, honestly-scoped partial real signal, same
-  "blend, don't force" spirit as `_proxy_attributes`'s own caps/tournament-
-  stats nudges.
+- 16 of the 23 raw ratings mean the same as one of our abilities
+  (`RATING_TO_ATTRIBUTE`). The other 7 (attack, ruck, hook, aggression,
+  consistency, bravery, fitness) don't: the game's "fitness" is how fresh
+  somebody is on match day, 100 for nearly everybody, and what we call
+  fitness is its "stamina". Abilities it doesn't rate are an average
+  player's of that position.
 """
 
 from __future__ import annotations
 
 import json
-import re
+import logging
 import urllib.request
-from pathlib import Path
 from typing import Dict, List, Optional
 
+from ...atomic_write import write_atomic
 from ...models.attributes import Attributes
 from ...models.position import Position
+from .ability_scale import attributes_at
+from .missing_sources import remembered, source_missing
+from .online import open_url
 from .rugby_data_client import CACHE_DIR
+
+logger = logging.getLogger(__name__)
 
 PLAYERS_JSON_URL = "https://raw.githubusercontent.com/marnoux/rugby08-player-explorer/main/players.json"
 DATASET_CACHE_DIR = CACHE_DIR / "rugby08_dataset"
@@ -82,7 +79,7 @@ RATING_TO_ATTRIBUTE: Dict[str, str] = {
     "scrummaging": "scrum",
     "lineout_jumping": "lineout",
     "discipline": "discipline",
-    "fitness": "fitness",
+    "fitness": "stamina",
     "tackle_technique": "defence",
     "tackling": "tackle",
     "composure": "temperament",
@@ -90,8 +87,6 @@ RATING_TO_ATTRIBUTE: Dict[str, str] = {
 }
 
 _RATING_INDEX = {name: i for i, name in enumerate(RUGBY08_RATING_NAMES)}
-
-_name_initial_surname_re = re.compile(r"^\s*(\S)\S*\s+.*?(\S+)\s*$")
 
 
 def _rugby08_key(full_name: str) -> Optional[str]:
@@ -108,28 +103,23 @@ def _rugby08_key(full_name: str) -> Optional[str]:
     return f"{first[0]}.{last}".lower()
 
 
-_PLAYERS_BY_KEY: Optional[Dict[str, List[dict]]] = None
-
-
 def _fetch_players_json() -> Optional[str]:
     if PLAYERS_CACHE_FILE.exists():
         return PLAYERS_CACHE_FILE.read_text(encoding="utf-8")
     try:
         req = urllib.request.Request(PLAYERS_JSON_URL, headers={"User-Agent": "what-if-rugby-edition-research"})
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with open_url(req, timeout=30) as resp:
             text = resp.read().decode("utf-8", errors="replace")
     except Exception as e:
-        print(f"[rugby08_dataset] could not fetch {PLAYERS_JSON_URL}: {e}")
+        logger.warning("could not fetch %s: %s", PLAYERS_JSON_URL, e)
+        source_missing()
         return None
-    DATASET_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    PLAYERS_CACHE_FILE.write_text(text, encoding="utf-8")
+    write_atomic(PLAYERS_CACHE_FILE, text.encode("utf-8"))
     return text
 
 
+@remembered
 def _load_players_by_key() -> Dict[str, List[dict]]:
-    global _PLAYERS_BY_KEY
-    if _PLAYERS_BY_KEY is not None:
-        return _PLAYERS_BY_KEY
     text = _fetch_players_json()
     by_key: Dict[str, List[dict]] = {}
     if text:
@@ -142,13 +132,12 @@ def _load_players_by_key() -> Dict[str, List[dict]]:
             if not name:
                 continue
             by_key.setdefault(name.strip().lower(), []).append(rec)
-    _PLAYERS_BY_KEY = by_key
     return by_key
 
 
 # The dataset's own `"nat"` field uses demonym (adjective) form - "English",
 # "Fijian", "Tongan" - while this project's own real union display names
-# (`pool_builder.NATION_DISPLAY`, what every caller actually has on hand)
+# (`union_registry.NATION_DISPLAY`, what every caller actually has on hand)
 # are the plain noun/country form - "England", "Fiji", "Tonga". Confirmed
 # live, not guessed: building the real 2008 Pacific Islanders tour squad
 # found 9 real players whose ONLY candidate at their abbreviated key was
@@ -209,15 +198,8 @@ def lookup_rugby08_record(full_name: str, nation: Optional[str] = None) -> Optio
 
 
 def rugby08_attributes(position: Position, full_name: str, nation: Optional[str] = None) -> Optional[Attributes]:
-    """Builds a real, partially-game-sourced `Attributes` for `full_name`:
-    starts from `position`'s own archetype baseline (so every field this
-    dataset doesn't cleanly cover still has a sensible value, never a raw
-    zero/default), then overlays the 16 honestly-mapped fields
-    (`RATING_TO_ATTRIBUTE`) with this player's REAL Rugby 08 ratings.
-    Returns `None` if this exact player isn't in the dataset at all - the
-    caller falls through to its own existing archetype/proxy chain
-    unchanged, same contract every other `_cross_reference_attributes`
-    tier already follows."""
+    """This player's ratings from the game, with an average player's
+    abilities where it has none. `None` if he isn't in it."""
     record = lookup_rugby08_record(full_name, nation)
     if record is None:
         return None
@@ -225,12 +207,11 @@ def rugby08_attributes(position: Position, full_name: str, nation: Optional[str]
     if not isinstance(ratings, list) or len(ratings) != len(RUGBY08_RATING_NAMES):
         return None
 
-    from .wikipedia_squad import _archetype_attributes
-    attrs = _archetype_attributes(position)
-    data = attrs.as_dict()
+    data = attributes_at(position, 0.5, full_name).as_dict()
     for our_field, rating_name in RATING_TO_ATTRIBUTE.items():
-        idx = _RATING_INDEX[rating_name]
-        value = ratings[idx]
+        value = ratings[_RATING_INDEX[rating_name]]
+        if our_field == "lineout_jumping" and position == Position.HOOKER:
+            our_field = "lineout_throwing"  # his part in a lineout
         if isinstance(value, (int, float)):
             data[our_field] = int(value)
     return Attributes.from_dict(data)

@@ -3,7 +3,7 @@ import os
 from PIL import Image
 
 from rugby_sim.data.sources.team_logos import (
-    NATIONAL_CREST_DIR, TEAM_LOGO_PAGES, _strip_flat_background, resolve_logo_code, safe_logo_stem,
+    NATIONAL_CREST_DIR, TEAM_LOGO_PAGES, _strip_flat_background, safe_logo_stem,
 )
 from rugby_sim.webapp import app
 
@@ -50,12 +50,6 @@ def test_strip_flat_background_is_a_no_op_when_real_alpha_already_exists():
     assert out.getpixel((5, 5)) == (255, 0, 0, 255)
 
 
-def test_resolve_logo_code_handles_historical_aliases():
-    assert resolve_logo_code("ENG") == "ENG"
-    assert resolve_logo_code("South Africa") == "RSA"
-    assert resolve_logo_code("Western Samoa") == "SAM"  # historical alias -> current union
-
-
 def test_api_logos_endpoint_matches_disk_cache():
     client = app.test_client()
     res = client.get("/api/logos")
@@ -63,6 +57,7 @@ def test_api_logos_endpoint_matches_disk_cache():
     data = res.get_json()
     assert "logos" in data and "name_to_code" in data and "colors" in data
     assert data["colors"]["ENG"].startswith("#") and len(data["colors"]["ENG"]) == 7
+    assert (data["name_to_code"]["South Africa"], data["name_to_code"]["Western Samoa"]) == ("RSA", "SAM")  # also a former name
     for code, url in data["logos"].items():
         stem = safe_logo_stem(code)
         assert url in (f"/logos/national/crests/{stem}.png", f"/logos/club/crests/{stem}.png")

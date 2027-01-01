@@ -1,137 +1,163 @@
-"""Scoring - Phase 6.75.
-
-Adds try detection, conversions, penalty kicks (via a minimal approximate
-offside check), and drop goals, so a spatial match can actually produce a
-score and keep playing afterward via a kickoff-equivalent restart. This is
-NOT full law compliance - the offside check is a simple approximation meant
-only to generate believable penalty opportunities, not to enforce every
-nuance of the real offside law.
-"""
+"""Tries and kicks at goal."""
 
 from __future__ import annotations
 
-import math
-import random
-from typing import Optional
+from typing import TYPE_CHECKING, Dict, NamedTuple, Optional
 
-from .constants import AWAY_TRY_LINE_X, HOME_TRY_LINE_X
-from .player_agent import PlayerAgent, form_adjusted
+from ...models.position import FORWARDS, Position
+from ..rules.goal_kicks import DROP_GOAL_POINTS, drops_it_over
+from . import shapes
+from .constants import MIDDLE_Y
+from .movement import move_everybody
+from .phase import Phase, Places
+from .pitch import OTHER, Point, angle_to_posts, between, distance, to_go, x_at
+from .player_agent import PlayerAgent
 
-TRY_POINTS = 5
-CONVERSION_POINTS = 2
-PENALTY_POINTS = 3
-DROP_GOAL_POINTS = 3
+if TYPE_CHECKING:
+    from .simulation import SpatialSimulation
 
-# Conversion/penalty/drop-goal success chance mapping: a real `goal_kicking`
-# attribute (0-100) scaled into a believable success-probability band, then
-# nudged down by distance from the posts - simple and explainable rather
-# than a physically modeled kick trajectory.
-GOAL_KICK_BASE_CHANCE = 0.55
-GOAL_KICK_ATTRIBUTE_WEIGHT = 0.35  # at attribute=100, adds +0.35 to base
-GOAL_KICK_MIN_CHANCE = 0.1
-GOAL_KICK_MAX_CHANCE = 0.95
-GOAL_KICK_DISTANCE_PENALTY_PER_M = 0.006  # chance lost per metre from the posts
-
-PENALTY_KICK_MAX_RANGE_M = 45.0  # beyond this, a team takes a tap-and-go instead
-DROP_GOAL_RANGE_M = 35.0
-DROP_GOAL_CENTRAL_CHANNEL_M = 20.0  # must be within this of the midline (y=35) to attempt
-# Phase 8 calibration: a full 80-minute baseline run (seeds 1-5) showed
-# 13-23 drop goals/match at the original 0.01/tick - real top-level rugby
-# sees roughly 0-2 per match. Reduced ~30x; a carrier inside range for a
-# sustained spell (the usual drop-goal situation) still gets a believable
-# number of attempts over a full match, just not several per minute.
-# Phase 8 deep calibration R2 (2026-12-19): after fixing the defensive-line
-# sign bug (utility_ai.py's `_decide_defender`) that was letting most carries
-# reach the try line untouched, a re-run at the above 0.0003 produced 1-9/
-# match - acceptable at the low end but still occasionally high. Halved
-# again given the now-much-lower overall possession-per-match count (fewer
-# untouched runaway carries means fewer total "carrier deep in range" ticks
-# to roll against, so this mild further cut keeps it in the 0-3 realistic
-# band rather than compounding on top of the newly-realistic baseline).
-DROP_GOAL_CHANCE_PER_TICK = 0.00012
-
-OFFSIDE_TOLERANCE_M = 2.0  # how far ahead of the ball counts as genuinely offside
-# Gates how often a genuinely-offside defender actually gets flagged - real
-# referees don't call every marginal case instantly; this keeps penalties
-# occasional rather than constant given the AI's positioning isn't law-perfect.
-# Phase 8 calibration: the original 0.01/tick produced ~200-225 penalties in
-# an 80-minute baseline run (seeds 1-5) - real matches award roughly 15-25.
-# Reduced ~10x so the same genuinely-offside defender over a sustained
-# open-play stretch still gets flagged eventually, just not within a second
-# or two of first drifting marginally ahead of the ball.
-# Phase 8 deep calibration R2 (2026-12-19): after the defensive-line sign fix
-# (see DROP_GOAL_CHANCE_PER_TICK's note above), a re-run at the above 0.001
-# still produced 42-73/match - real matches run ~15-25. Cut further;
-# defenders now spend much more time in a genuine press/hold-line shape
-# (rather than trailing the ball on the wrong side), so there are more
-# ticks where a defender is marginally offside relative to the ball, which
-# needed a bigger additional cut than the drop-goal constant above.
-# Phase 8 deep calibration R3: the multi-presser defensive-engagement fix
-# (utility_ai.py's `PRESSING_DEFENDER_COUNT=2`) puts more defenders into a
-# genuine press/hold-line shape more of the time, producing more marginal-
-# offside ticks than the single-presser model this constant was last tuned
-# against - nudged down again to keep the combined penalty+accidental-offside-
-# scrum count in a realistic band.
-OFFSIDE_PENALTY_CHANCE_PER_TICK = 0.00025
+TRY = 5
 
 
-def attack_direction(team_side: str) -> int:
-    return 1 if team_side == "home" else -1
+class AtGoal(NamedTuple):
+    """One of the three ways to kick at goal."""
+
+    points: int
+    counts_as: str  # field of the statistics
+    told_as: str  # kinds of `phrases.py`
+    missed: str
 
 
-def best_kicker(agents: list[PlayerAgent]) -> Optional[PlayerAgent]:
-    if not agents:
-        return None
-    return max(agents, key=lambda a: a.player.attributes.goal_kicking)
+KICKS_AT_GOAL: Dict[str, AtGoal] = {
+    "conversion": AtGoal(2, "conversions", "conversion", "conversion_missed"),
+    "penalty": AtGoal(3, "penalty_goals", "penalty_goal", "penalty_missed"),
+    "drop_goal": AtGoal(DROP_GOAL_POINTS, "drop_goals", "drop_goal", "drop_goal_missed"),
+}
+PENALTY_GOAL = KICKS_AT_GOAL["penalty"].points
+# How a kick at goal gets harder: by the metres beyond the 22, and by the degrees
+# to the side. For a good kicker in front of the posts it is nearly certain.
+IN_FRONT, PER_METRE, PER_DEGREE = 0.93, 0.007, 0.0034
+GOOD_KICKER, SKILL_COUNTS = 70, 1 / 170
+# How far somebody can kick from the ground with a range of 0 and of 100.
+SHORTEST_M, LONGEST_M = 34, 56
+CELEBRATES_WITHIN_M = 9
+
+# The kinds of try in `phrases.py` for what led to it, if anything special did.
+_TOLD_AS = {"break": "try_long", "grubber": "try_grubber", "chip": "try_chip", "cross_field": "try_cross_field",
+            "scrum": "try_scrum", "maul": "try_maul"}
 
 
-def goal_kick_success_chance(kicker: PlayerAgent, distance_m: float) -> float:
-    goal_kicking = form_adjusted(kicker, kicker.player.attributes.goal_kicking)
-    base = GOAL_KICK_BASE_CHANCE + (goal_kicking / 100.0) * GOAL_KICK_ATTRIBUTE_WEIGHT
-    chance = base - max(0.0, distance_m - 10.0) * GOAL_KICK_DISTANCE_PENALTY_PER_M
-    return max(GOAL_KICK_MIN_CHANCE, min(GOAL_KICK_MAX_CHANCE, chance))
+def score_try(sim: SpatialSimulation, scorer: PlayerAgent, told_as: Optional[str] = None,
+              kicker: Optional[PlayerAgent] = None) -> None:
+    """`told_as`: how it came about, one of `_TOLD_AS`."""
+    side, state = scorer.team_side, sim.state
+    state.score[side] += TRY
+    sim.box.try_scored(scorer)
+    sim.day.lifts(side, +1)
+    sim.day.lifts(OTHER[side], -1)
+    wing = " down the left wing" if scorer.y < 15 else " down the right wing" if scorer.y > 55 else ""
+    under_advantage = sim.advantage is not None and told_as is None
+    kind = "try_advantage" if under_advantage else _TOLD_AS.get(told_as or "", _by_position(scorer))
+    sim.advantage = None
+    sim.story.tell(kind, side, scorer, wing=wing, kicker=kicker.player.name if kicker else "")
+    for agent in state.playing(side):
+        agent.celebrating = distance(agent.point, scorer.point) < CELEBRATES_WITHIN_M
+    sim.next.conversion(side, scorer.point)
 
 
-def distance_to_posts(team_side: str, point: tuple) -> float:
-    """Distance from `point` to the try line this team is attacking."""
-    if team_side == "home":
-        return max(0.0, AWAY_TRY_LINE_X - point[0])
-    return max(0.0, point[0] - HOME_TRY_LINE_X)
+def _by_position(scorer: PlayerAgent) -> str:
+    if scorer.position in FORWARDS:
+        return "try_forward"
+    if scorer.position is Position.SCRUM_HALF:
+        return "try_snipe"
+    return "try_wing" if scorer.position in shapes.WINGS else "try_back"
 
 
-def try_scored(carrier: PlayerAgent) -> bool:
-    if carrier.team_side == "home":
-        return carrier.x >= AWAY_TRY_LINE_X
-    return carrier.x <= HOME_TRY_LINE_X
+def chance_of_a_goal(sim: SpatialSimulation, kicker: PlayerAgent, mark: Point) -> float:
+    side = kicker.team_side
+    away = distance(mark, (x_at(side, 100), MIDDLE_Y))
+    skill = sim.day.ability(kicker, kicker.player.attributes.goal_kicking)
+    chance = IN_FRONT + (skill - GOOD_KICKER) * SKILL_COUNTS
+    return between(chance - max(0.0, away - 22) * PER_METRE - angle_to_posts(side, mark) * PER_DEGREE, 0.1, 0.97)
 
 
-def find_offside_defender(
-    ball_x: float,
-    attacking_side: str,
-    defending_agents: list[PlayerAgent],
-    rng: random.Random,
-) -> Optional[PlayerAgent]:
-    """Simple, approximate offside check: a defender positioned further
-    toward the attacking try line than the ball (beyond a small tolerance)
-    during open play is a genuine law infringement in real rugby (offside at
-    open play). This is NOT a full implementation of the offside law (no
-    distinction for kicks/rucks/the 10m chase line etc. - those are a later,
-    deeper law-compliance concern) - just enough to generate occasional,
-    believable penalty opportunities. Gated by a low per-tick chance so it
-    doesn't fire on every borderline tick.
-    """
-    direction = attack_direction(attacking_side)
-    offenders = [a for a in defending_agents if direction * (a.x - ball_x) > OFFSIDE_TOLERANCE_M]
-    if not offenders:
-        return None
-    if rng.random() > OFFSIDE_PENALTY_CHANCE_PER_TICK:
-        return None
-    return max(offenders, key=lambda a: direction * (a.x - ball_x))
+def reaches_m(kicker: PlayerAgent) -> float:
+    return SHORTEST_M + (LONGEST_M - SHORTEST_M) * kicker.player.attributes.place_kicking_range / 100
 
 
-def should_attempt_drop_goal(carrier: PlayerAgent, rng: random.Random) -> bool:
-    if distance_to_posts(carrier.team_side, carrier.pos()) > DROP_GOAL_RANGE_M:
-        return False
-    if abs(carrier.y - 35.0) > DROP_GOAL_CENTRAL_CHANNEL_M:
-        return False
-    return rng.random() < DROP_GOAL_CHANCE_PER_TICK
+def conversion_mark(side: str, try_point: Point) -> Point:
+    """In line with the try, and the further back the wider it was."""
+    back = 16 + abs(try_point[1] - MIDDLE_Y) * 0.45
+    return x_at(side, 100 - back), try_point[1]
+
+
+class GoalKick(Phase):
+    """The ball is on its way to the posts."""
+
+    FLIES_S = 1.8
+
+    def __init__(self, by: str, mark: Point, kind: str):
+        """`by`: the side that kicks. `kind`: one of `KICKS_AT_GOAL`."""
+        self.by = by
+        self.mark = mark
+        self.kind = kind
+        self._good = False
+        self._since = 0.0
+
+    def places(self, sim: SpatialSimulation) -> Places:
+        return shapes.kick_at_goal(sim.personnel.kicker(self.by), self.mark, sim.state.playing(self.by),
+                                   sim.state.playing(OTHER[self.by]))
+
+    def begin(self, sim: SpatialSimulation) -> None:
+        self._since = sim.state.time
+        self._kicker = self._who_kicks(sim)
+        self._good = sim.rng.random() < self._chance(sim)
+        self._aims_at = x_at(self.by, 100), MIDDLE_Y + (0 if self._good else sim.rng.choice((-5.5, 5.5)))
+
+    def _who_kicks(self, sim: SpatialSimulation) -> PlayerAgent:
+        return sim.personnel.kicker(self.by)
+
+    def _chance(self, sim: SpatialSimulation) -> float:
+        return chance_of_a_goal(sim, self._kicker, self.mark)
+
+    def step(self, sim: SpatialSimulation, dt: float) -> None:
+        part = (sim.state.time - self._since) / self.FLIES_S
+        sim.state.ball.flies(self.mark, self._aims_at, min(1.0, part))
+        move_everybody(sim.state, dt)
+        if part >= 1:
+            self._is_over(sim)
+
+    def _is_over(self, sim: SpatialSimulation) -> None:
+        side, kicker, good, kick = self.by, self._kicker, self._good, KICKS_AT_GOAL[self.kind]
+        if good:
+            sim.state.score[side] += kick.points
+            sim.box.note(kicker, **{kick.counts_as: 1})
+            sim.advantage = None  # nobody goes back to a penalty after points
+        elif self.kind != "drop_goal":
+            sim.box.note(kicker, goal_kicks_missed=1)
+        sim.day.lifts_player(kicker.player, +1 if good else -1)
+        sim.story.tell(kick.told_as if good else kick.missed, side, kicker)
+        if good or self.kind == "conversion":
+            sim.next.kick_off(OTHER[side])
+        else:
+            sim.next.drop_out(OTHER[side], from_the_22=True)
+
+
+class DropGoal(GoalKick):
+    """The same out of play, from where the kicker stands and with everybody running."""
+
+    def __init__(self, kicker: PlayerAgent):
+        super().__init__(kicker.team_side, kicker.point, "drop_goal")
+        self._kicker = kicker
+
+    def _who_kicks(self, sim: SpatialSimulation) -> PlayerAgent:
+        return self._kicker
+
+    def _chance(self, sim: SpatialSimulation) -> float:
+        attributes = self._kicker.player.attributes
+        return drops_it_over(sim.day.ability(self._kicker, (attributes.goal_kicking + attributes.composure) / 2))
+
+
+def in_reach(kicker: PlayerAgent, mark: Point) -> bool:
+    side = kicker.team_side
+    return to_go(side, mark[0]) > 0 and distance(mark, (x_at(side, 100), MIDDLE_Y)) <= reaches_m(kicker)

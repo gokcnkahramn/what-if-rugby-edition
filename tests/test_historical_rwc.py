@@ -4,10 +4,10 @@ from rugby_sim.data.sources.historical_rwc import (
     parse_rwc_squads,
     parse_rwc_tournament_stats,
 )
-from rugby_sim.data.sources.wikipedia_squad import _archetype_attributes, _proxy_attributes
+from rugby_sim.data.sources.known_players import estimate, rate
 from rugby_sim.models.position import Position
 from rugby_sim.tournament import Tournament
-from tests.test_data_pipeline import assert_duplicates_are_only_real_twin_position_pairs
+from tests.test_data_pipeline import assert_nobody_is_listed_twice
 
 # Real wikitext fixture, taken from the live "1995 Rugby World Cup
 # statistics" Wikipedia page (fetched 2026-11-19) - exercises the genuine
@@ -95,11 +95,11 @@ def test_parse_rwc_squads_groups_by_pool_and_team_and_dedupes():
     assert set(pools["Pool B"].keys()) == {"Thirdland"}
 
     testland = pools["Pool A"]["Testland"]
-    names = [f"{e['first']} {e['last']}" for e in testland]
+    names = [e["name"] for e in testland]
     assert names == ["Alex Hooker", "Sam Prop"]  # the repeated prop line is deduped
 
     otherland = pools["Pool A"]["Otherland"]
-    assert [f"{e['first']} {e['last']}" for e in otherland] == ["Jo Flyhalf"]
+    assert [e["name"] for e in otherland] == ["Jo Flyhalf"]
 
 
 def test_2003_world_cup_squads_resolve_to_20_real_teams():
@@ -109,12 +109,12 @@ def test_2003_world_cup_squads_resolve_to_20_real_teams():
     assert all_teams == set(squads.keys())
     for name, pool in squads.items():
         assert pool, f"{name} squad came back empty"
-        assert_duplicates_are_only_real_twin_position_pairs(pool, label=f"{name}: ")
+        assert_nobody_is_listed_twice(pool, label=f"{name}: ")
         assert all(p.era == "'03" for p in pool)
         assert all(
             p.data_source in (
                 "historical_wikipedia", "historical_archetype", "historical_proxy",
-                "legends_curated", "ea_rugby08_rating", "rugby08_dataset",
+                "legends_curated", "rugby08_dataset",
             )
             for p in pool
         )
@@ -219,68 +219,35 @@ def test_parse_rwc_tournament_stats_against_real_fixture():
     }
 
 
-def test_proxy_attributes_zero_signal_matches_old_flat_archetype_exactly():
-    """A player with no real caps and no tournament-stats match must get
-    EXACTLY the old flat archetype value - no silent regression for the
-    genuine-nothing-to-go-on case."""
-    for position in (Position.FLY_HALF, Position.HOOKER, Position.LOCK_1):
-        attrs, source = _proxy_attributes(position, None, None)
-        assert source == "historical_archetype"
-        assert attrs == _archetype_attributes(position)
-
-        attrs0, source0 = _proxy_attributes(position, 0, {})
-        assert source0 == "historical_archetype"
-        assert attrs0 == _archetype_attributes(position)
+def test_an_unknown_name_gets_better_with_caps_but_stays_in_the_range_of_his_position():
+    unknown, regular = (estimate("Nobody Realname", Position.FLY_HALF, caps) for caps in (0, 200))
+    assert unknown.source == "historical_archetype" and regular.source == "historical_proxy"
+    for ability, value in unknown.attributes.as_dict().items():
+        assert value <= regular.attributes.as_dict()[ability] <= value + 20, ability
 
 
-def test_proxy_attributes_nudges_stay_small_and_bounded():
-    """A high-caps, high-output player's nudge must stay modest - the
-    explicit design goal is 'prevent anyone from becoming overpowered'."""
-    base = _archetype_attributes(Position.FLY_HALF)
-    attrs, source = _proxy_attributes(
-        Position.FLY_HALF, caps=200, tournament_stats={"tries": 10, "points": 300}
-    )
-    assert source == "historical_proxy"
-    for field in ("fitness", "game_intelligence", "discipline", "goal_kicking",
-                  "kicking_game", "pace", "footwork", "handling"):
-        delta = getattr(attrs, field) - getattr(base, field)
-        assert 0 <= delta <= 6, f"{field} nudge of {delta} exceeded the documented bound"
-
-
-def test_1995_thierry_lacroix_gets_a_real_proxy_nudge_not_a_flat_archetype():
-    """Thierry Lacroix has no rugbydata career (pre-2018) and isn't a
-    curated legend, so he used to get the exact same flat fly-half
-    archetype as every other anonymous 1995 fly-half. He has real caps
-    AND a real tournament-stats match (112 points, 4 tries in the 1995
-    RWC statistics page), so he must now resolve to `historical_proxy`
-    with attributes strictly above the flat archetype baseline."""
-    pools, squads = get_rwc_year_data(1995)
+def test_1995_thierry_lacroix_is_known_as_a_goal_kicker_by_his_points():
+    """He has no match data and isn't in `legends.py`, but scored 112 points
+    and 4 tries at that World Cup."""
+    _pools, squads = get_rwc_year_data(1995)
     lacroix = next(p for p in squads["France"] if p.name == "Thierry Lacroix")
-
     assert lacroix.data_source == "historical_proxy"
-    assert lacroix.caps is not None and lacroix.caps > 0
-    base = _archetype_attributes(Position.FLY_HALF)
-    # Union-strength scaling is also applied for non-curated players, so
-    # compare the *shape* (nudged fields strictly >= archetype pre-scaling
-    # ratio) rather than an exact equality - the key point is it's no
-    # longer byte-identical to a zero-signal fly-half in the same pool.
-    zero_signal_attrs, zero_signal_source = _proxy_attributes(Position.FLY_HALF, None, None)
-    assert zero_signal_source == "historical_archetype"
-    assert zero_signal_attrs == base
+    assert lacroix.caps > 0
+    assert lacroix.attributes.goal_kicking > 75
 
 
-def test_ea_rated_players_resolve_in_a_real_historical_pool_not_archetype():
-    """Percy Montgomery (Rugby 08 EA rating 97, not a `CURATED_LEGENDS`
-    entry) must resolve to his real EA-derived rating, not a generic
-    archetype, wherever he appears in a real historical pool."""
-    from rugby_sim.data.legends import EA_RATED_PLAYERS
+def test_rugby_08_and_todays_match_data_are_only_asked_for_their_own_years():
+    """Percy Montgomery is in the Rugby 08 game; the "P. Montgomery" of 1995 or
+    2023 would be somebody else, and so would today's player of the same name
+    as somebody from 1995."""
+    def source(name, position, year):
+        return rate(name, position, nation="South Africa", year=year).source
 
-    montgomery = next(p for p in EA_RATED_PLAYERS if p.name == "Percy Montgomery")
-    pools, squads = get_rwc_year_data(2007)
-    found = [p for p in squads.get("South Africa", []) if p.name == "Percy Montgomery"]
-    if found:
-        assert found[0].data_source == "ea_rugby08_rating"
-        assert found[0].attributes == montgomery.attributes
+    assert source("Percy Montgomery", Position.FULLBACK, 2007) == "rugby08_dataset"
+    assert source("Percy Montgomery", Position.FULLBACK, 2023) != "rugby08_dataset"
+    assert source("Eben Etzebeth", Position.LOCK_1, 2019) == "wikipedia"
+    assert source("Eben Etzebeth", Position.LOCK_1, 1995) == "historical_archetype"
+
 
 
 def test_run_1999_world_cup_uses_the_real_5_pool_playoff_format():

@@ -1,0 +1,88 @@
+/* What a manager works with: the profile of a player, the plan of the changes, the report about the other side. */
+
+.info-button { width: 16px; height: 16px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: none; color: var(--text-3); font: 600 10.5px/1 var(--font-number); }
+.info-button:hover { background: var(--chalk); border-color: var(--chalk); color: var(--ink); }
+.text-button { padding: 0 3px; border: 0; background: none; color: var(--text-2); font-weight: 600; }
+.text-button:hover { color: var(--chalk); }
+.text-button:disabled { color: var(--text-off); cursor: default; }
+.with-button { display: flex; justify-content: space-between; gap: 8px; min-width: 0; white-space: nowrap; }
+
+/* -- a profile -------------------------------------------------------------------- */
+.profile { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.profile .big-numbers .form, .profile .big-numbers .mood { width: 22px; height: 24px; }
+.profile .big-numbers .rating { color: var(--ink); font-size: 19px; line-height: 1.25; }
+.who-he-is { flex: none; display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+.who-he-is p { margin: 0; min-width: 0; color: var(--text-2); font-size: var(--size-small); }
+.who-he-is b { display: block; font: 600 19px/1.2 var(--font-number); color: var(--text); }
+.abilities { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 26px; padding: 4px 14px 10px; }
+.abilities > div { min-height: 0; display: grid; grid-template-rows: repeat(15, minmax(0, 24px)); align-content: start; }
+.abilities h3, .scouts h3 { align-self: end; margin: 0; color: var(--text-3); font: 600 var(--size-small)/1.3 var(--font); }
+.abilities p { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .9fr) 24px; align-items: center; gap: 10px; margin: 0; padding: 0; color: var(--text-2); white-space: nowrap; }
+.abilities p span { overflow: hidden; text-overflow: ellipsis; }
+.abilities i { height: 6px; border-radius: 0 3px 3px 0; background: var(--panel-3); }
+.abilities i::before { content: ""; display: block; width: var(--value); height: 100%; border-radius: inherit; background: var(--grade); }
+.abilities b { text-align: right; color: var(--text); font-weight: 600; }
+.where { flex: none; display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: center; color: var(--text-3); font-size: 10.5px; }
+.where b { display: block; font-size: var(--size); font-weight: 600; }
+.where .off { opacity: .4; }
+.beside-a-pitch { display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
+.beside-a-pitch > div:first-child { min-height: 0; display: flex; flex-direction: column; }
+.beside-a-pitch .pitch { min-height: 430px; border-radius: 0; }
+.beside-a-pitch .marker { width: 60px; cursor: default; }
+.beside-a-pitch .marker .shirt { width: 30px; height: 30px; }
+.beside-a-pitch .sub { font-size: 12.5px; font-weight: 600; }
+.marker.faint { opacity: .42; }
+.window-head .crest { margin-left: 14px; }
+.window-head .crest + h2 { padding-left: 2px; }
+
+/* -- the plan of the changes --------------------------------------------------------- */
+.plan { --columns: 24px minmax(0, 1fr) minmax(0, 1.25fr) 58px; padding: 3px 0; }
+.plan select.pick { width: 100%; height: 22px; padding: 0 4px; font-size: var(--size-small); }
+.plan select:disabled { opacity: .4; }
+.panel > .plan-end { display: flex; justify-content: space-between; padding: 5px 10px; }
+
+/* -- the report about the other side ---------------------------------------------------- */
+.segments .up, .segments .down { margin-left: 4px; font-size: .72em; font-style: normal; vertical-align: .1em; }
+.segments button[aria-pressed="true"] .up { color: #1d7a50; } .segments button[aria-pressed="true"] .down { color: #b13a2a; }
+.panel > .scouts { container-type: size; display: grid; align-content: space-between; gap: 5px; padding: 7px 12px 8px; overflow: hidden; }
+.scouts p { margin: 0; }
+.scouts .they-play { display: flex; gap: 6px; align-items: center; white-space: nowrap; overflow: hidden; }
+.scouts .they-play b { padding: 1px 7px; border-radius: 3px; background: var(--panel-3); font-weight: 600; font-size: var(--size-small); }
+.what-pays { display: grid; gap: 2px; }
+.what-pays p { display: grid; grid-template-columns: 12px auto minmax(0, 1fr); align-items: baseline; gap: 6px; white-space: nowrap; }
+.what-pays i { font-size: .72em; font-style: normal; }
+.what-pays b { font-weight: 600; }
+.what-pays span { overflow: hidden; text-overflow: ellipsis; color: var(--text-2); font-size: var(--size-small); }
+.compared { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
+.compared p { display: flex; justify-content: space-between; gap: 8px; color: var(--text-2); font-size: var(--size-small); white-space: nowrap; }
+.compared p span { overflow: hidden; text-overflow: ellipsis; }
+.compared .up, .compared .down { color: inherit; }
+.compared .up b { color: var(--grade-5); } .compared .down b { color: var(--danger); }
+.key-men { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; }
+.key-men > span { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.key-men b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.key-men .shirt { width: 20px; height: 20px; }
+.scouts .notes { display: flex; justify-content: space-between; gap: 14px; color: var(--text-2); font-size: var(--size-small); white-space: nowrap; }
+.scouts .notes b { color: var(--text); font-weight: 600; }
+.scouts .notes .problem { overflow: hidden; text-overflow: ellipsis; }
+@container (max-height: 193px) {
+  .scouts .key-men, .compared p:nth-of-type(3) { display: none; }
+  .what-pays { gap: 0; }
+}
+
+/* -- the user's squad between the matches --------------------------------------------------- */
+#hub[data-view="squad"] { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+
+@media (max-width: 1450px) {
+  .plan select.pick { height: 20px; }
+  .panel > .plan-end { padding: 4px 10px; }
+  .panel > .scouts { gap: 3px; padding: 5px 12px 6px; }
+  .who-he-is { padding: 6px 12px; }
+}
+@media (min-width: 2400px) {
+  .info-button { width: 19px; height: 19px; font-size: 12px; }
+  .plan { --columns: 32px minmax(0, 1fr) minmax(0, 1.25fr) 72px; }
+  .plan select.pick { height: 27px; }
+  .where { font-size: 12px; }
+  .key-men .shirt { width: 26px; height: 26px; }
+}

@@ -1,36 +1,50 @@
-"""Real away-jersey base color for the handful of clubs whose away kit is a
-genuinely different solid color from their home kit (`club_colors.py`), not
-just the same base with a pattern accent on top (`club_kit_patterns.py`).
+"""The away shirt of every club: the colour of the cloth. What is on it is in `club_kit_patterns.py`.
 
-Every other club/union in the game has no entry here and keeps the existing,
-original behavior untouched: its away side renders in the SAME base color as
-its home side (`CLUB_COLORS`/`TEAM_COLORS`), with `club_kit_patterns.py`'s
-`away` pattern (if any) layered on top of that same base - this is still
-correct for the vast majority of real kits, where the away jersey is just an
-accent/trim change rather than a different base color entirely.
+Where they are from:
 
-This file exists because Pro D2, Currie Cup, and Japan Rugby League One were
-added to the game after `club_colors.py`'s original infobox-scraping pass,
-so none of their clubs had ANY color data (home or away) until the user
-hand-supplied a real home/away hex pair for every one of them - see
-`club_colors.py`'s own "Pro D2, Currie Cup, Japan Rugby League One" section
-for the home half of this same data.
+- Pro D2, Currie Cup and Japan Rugby League One: given by hand, together with the home
+  shirts of these clubs (see that part of `club_colors.py`).
+- The others: the kits in the infoboxes of Wikipedia, as they were on 1 January 2027, with
+  the drawings that lie over them (`Kit body ...` on Wikimedia Commons). The English page,
+  unless another one is named. Where the drawing hides the cloth, this is its main colour.
 
-Clubs tracked twice under separate registry codes for the same real
-jersey (Oyonnax/Brive/Vannes/US Montauban's Top14+Pro D2 dual entries, see
-`club_registry.py`) only have an away color recorded here under their Pro D2
-code - the Top 14 code side of these clubs (OYO/BRI.../VAN/UBB) predates this
-file and never had its own away color surveyed, so it still falls back to
-the single-base behavior described above until/unless that gets filled in
-too.
+A club that is in the game twice, in the Top 14 and in Pro D2 (see `club_list.py`), wears
+the same under both codes.
 """
 
 from __future__ import annotations
 
-#: Club code (see `club_registry.CLUB_REGISTRY`) -> real away-jersey hex
-#: color. Only present for clubs whose away kit is a genuinely different
-#: solid base color, not merely a `duz`/pattern accent on the home base.
+#: Code of a club (see `club_registry.py`) -> colour of its away shirt.
 CLUB_AWAY_COLORS = {
+    # -- Premiership --
+    "BAT": "#FFFFFF", "BRI": "#85E9FF", "EXE": "#FFFFFF", "GLO": "#FFE4FC", "HAR": "#B5ECFA",
+    "LEI": "#C4C6FB", "NEW": "#FFFFFF", "NOR": "#DEF6F7", "SAL": "#FFFFFF", "SAR": "#FFFFFF",
+    "WAS": "#FFFFFF",  # French and German page, the English one has a later shirt
+    "WOR": "#FFFFFF",  # until 2022, as its pattern says
+    "LIR": "#FFFFFF",
+
+    # -- Top 14 --
+    "BAY": "#1C2638", "CAS": "#FFFFFF", "CLE": "#0A365A", "LYO": "#6F0F20", "MON": "#E7EDF3",
+    "PAU": "#FFFFFF", "PER": "#FED831", "RAC": "#171A26", "ROC": "#FFFFFF", "SFP": "#000080",
+    "TLN": "#FFFFFF", "TLS": "#FFFFFF", "UBB": "#FFFFFF",
+    "OYO": "#E30613", "BRV": "#FFFFFF", "VAN": "#FFFFFF", "MTB": "#111111",  # OYP, BRP, VNP and MTP below
+
+    # -- United Rugby Championship --
+    "BEN": "#73347A", "BUL": "#E6F7FF", "CDF": "#FFFFFF", "CON": "#B3D9CD", "DRA": "#444444",
+    "EDI": "#FF5F1F", "GLA": "#7AE1FF", "LEN": "#D4D4D6", "LNS": "#444444", "MUN": "#FFFFFF",
+    "OSP": "#FFFFFF", "SCA": "#FFFFFF", "SHA": "#FFFFFF", "STO": "#000000",
+    "ULS": "#000080",  # French page; the club calls it "the return of navy" in 2026
+    "ZEB": "#FFFFFF",  # French page, the English one has a yellow shirt like its own here
+
+    # -- Super Rugby --
+    "BLU": "#FFFFFF", "CHF": "#FFFFFF", "CRU": "#FFFFFF", "DRU": "#FFFFFF", "FOR": "#FFCC00",
+    "HIG": "#AF172E", "HUR": "#C0C0C0", "MOA": "#FFFFFF", "REB": "#FF0000", "RED": "#FFFFFF",
+    "WAR": "#FFFFFF",
+    "BRU": "#FFFFFF",  # the cloth and its sleeves, the drawing on it is that of an older, navy one
+
+    # -- Black Lion, from Georgia --
+    "BLL": "#F5FAFE",
+
     # -- Pro D2 --
     "BIA": "#FFFFFF", "AGN": "#FFFFFF", "AUR": "#003A70", "BEZ": "#0033A0",
     "CAR": "#111111", "COL": "#FFFFFF", "DAX": "#FFFFFF", "GRE": "#D50032",

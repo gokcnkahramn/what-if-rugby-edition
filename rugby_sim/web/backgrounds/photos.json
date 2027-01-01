@@ -1,0 +1,1332 @@
+{
+  "ellis_park": {
+    "caption": "Ellis Park Stadium, Johannesburg, South Africa",
+    "file": "Ellis Park Stadium.jpg",
+    "license": "CC BY-SA 2.0",
+    "author": "Leglo09",
+    "home_of": [
+      "RSA",
+      "LNS",
+      "GLI"
+    ],
+    "large": true
+  },
+  "eden_park": {
+    "caption": "Eden Park, Auckland, New Zealand",
+    "file": "Blues vs Hurricanes 2020 Super Rugby Aoteraoa.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "AliveHuman136",
+    "home_of": [
+      "NZL",
+      "BLU"
+    ],
+    "large": true
+  },
+  "aviva_stadium": {
+    "caption": "Aviva Stadium, Dublin, Ireland",
+    "file": "Aviva Stadium seen from Block 312.jpg",
+    "license": "CC BY-SA 2.0",
+    "author": "wynnert from Dublin, Ireland",
+    "home_of": [
+      "IRE"
+    ],
+    "large": true
+  },
+  "stade_de_france": {
+    "caption": "Stade de France, Saint-Denis, France",
+    "file": "2025 Autumn Nations Series France vs South Africa (1).jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Like tears in rain",
+    "home_of": [
+      "FRA"
+    ],
+    "large": true
+  },
+  "twickenham": {
+    "caption": "Twickenham Stadium, London, England",
+    "file": "Twickenham Stadium - May 2012.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "Diliff",
+    "home_of": [
+      "ENG",
+      "BAR"
+    ],
+    "large": true
+  },
+  "murrayfield": {
+    "caption": "Murrayfield Stadium, Edinburgh, Scotland",
+    "file": "A very rainy Murrayfield 2.jpg",
+    "license": "CC BY 2.0",
+    "author": "Daniel",
+    "home_of": [
+      "SCO"
+    ],
+    "large": true
+  },
+  "anz_stadium_australia": {
+    "caption": "Accor (ANZ) Stadium, Sydney, Australia",
+    "file": "Clouds hovering over ANZ Stadium (6801238345).jpg",
+    "license": "CC BY 2.0",
+    "author": "vijay chennupati, Sydney",
+    "home_of": [
+      "AUS"
+    ],
+    "large": true
+  },
+  "velez_sarsfield": {
+    "caption": "Estadio José Amalfitani (Vélez Sarsfield), Buenos Aires, Argentina",
+    "file": "Estadio Vélez Sarsfield.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Furnarius",
+    "home_of": [
+      "ARG"
+    ],
+    "large": true
+  },
+  "anz_stadium_fiji": {
+    "caption": "HFC Bank (ANZ) Stadium, Suva, Fiji",
+    "file": "ANZ Stadium Fiji.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "Stemoc",
+    "home_of": [
+      "FIJ"
+    ],
+    "large": false
+  },
+  "principality_stadium": {
+    "caption": "Principality Stadium, Cardiff, Wales",
+    "file": "2015 Rugby World Cup, Wales vs. Fiji (21926830771).jpg",
+    "license": "CC BY 2.0",
+    "author": "David Roberts from London, United Kingdom",
+    "home_of": [
+      "WAL"
+    ],
+    "large": true
+  },
+  "welford_road": {
+    "caption": "Welford Road, Leicester, England",
+    "file": "Leicester tigers new stand.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "Parrot of Doom",
+    "home_of": [
+      "LEI"
+    ],
+    "large": true
+  },
+  "stade_de_gerland": {
+    "caption": "Stade de Gerland, Lyon, France",
+    "file": "Matmut stadium de gerland.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Cessna69",
+    "home_of": [
+      "LYO"
+    ],
+    "large": true
+  },
+  "paris_la_defense_arena": {
+    "caption": "Paris La Défense Arena, Nanterre, France",
+    "file": "France 98 v FIFA 98, 12 June 2018 (1).jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Like tears in rain",
+    "home_of": [
+      "RAC"
+    ],
+    "large": true
+  },
+  "stade_jean_bouin": {
+    "caption": "Stade Jean-Bouin, Paris, France",
+    "file": "Paris Stade Jean-Bouin (cropped).jpg",
+    "license": "CC BY-SA 3.0 de",
+    "author": "Arne Müseler",
+    "home_of": [
+      "SFP"
+    ],
+    "large": true
+  },
+  "thomond_park": {
+    "caption": "Thomond Park, Limerick, Ireland",
+    "file": "Thomond Park by night (cropped).jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Mrgoggins90, cropped by Blackcat",
+    "home_of": [
+      "MUN"
+    ],
+    "large": true
+  },
+  "parc_y_scarlets": {
+    "caption": "Parc y Scarlets, Llanelli, Wales",
+    "file": "Parc y Scarlets - interior - geograph-2078594.jpg",
+    "license": "CC BY-SA 2.0",
+    "author": "Nigel Davies",
+    "home_of": [
+      "SCA"
+    ],
+    "large": true
+  },
+  "kings_park": {
+    "caption": "Kings Park Stadium, Durban, South Africa",
+    "file": "King's Park Stadium, Durban.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Vauxhall Bridgefoot",
+    "home_of": [
+      "SHA",
+      "SHX"
+    ],
+    "large": true
+  },
+  "perth_rectangular_stadium": {
+    "caption": "Perth Rectangular Stadium (HBF Park), Perth, Australia",
+    "file": "Perth Oval Panorama January 2017.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Paladisious",
+    "home_of": [
+      "FOR"
+    ],
+    "large": true
+  },
+  "suncorp_stadium": {
+    "caption": "Suncorp Stadium, Brisbane, Australia",
+    "file": "Suncorp Stadium 22 April 2012.jpg",
+    "license": "CC BY 2.0",
+    "author": "Tiger Benji",
+    "home_of": [
+      "RED"
+    ],
+    "large": true
+  },
+  "waikato_stadium": {
+    "caption": "Waikato Stadium, Hamilton, New Zealand",
+    "file": "Hamilton 03.jpg",
+    "license": "Copyrighted free use",
+    "author": "Hamilton City Council",
+    "home_of": [
+      "CHF"
+    ],
+    "large": true
+  },
+  "wellington_regional_stadium": {
+    "caption": "Wellington Regional Stadium, Wellington, New Zealand",
+    "file": "Wellington Westpac Stadium in 2010.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Alexander T. Carroll, cropped by Blackcat",
+    "home_of": [
+      "HUR"
+    ],
+    "large": true
+  },
+  "melbourne_rectangular_stadium": {
+    "caption": "Melbourne Rectangular Stadium (AAMI Park), Melbourne, Australia",
+    "file": "2015 A-League Grand Final AAMI Park panorama.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "Paladisious",
+    "home_of": [
+      "REB"
+    ],
+    "large": true
+  },
+  "mbombela_stadium": {
+    "caption": "Mbombela Stadium, Mbombela, South Africa",
+    "file": "Mbombela Stadium Aerial View.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Tadpolefarm",
+    "home_of": [
+      "PUM"
+    ],
+    "large": true
+  },
+  "hanazono_rugby_stadium": {
+    "caption": "Hanazono Rugby Stadium, Higashiosaka, Japan",
+    "file": "Higashi Osaka Hanazono Rugby Stadium ground.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Kst01",
+    "home_of": [
+      "HKL"
+    ],
+    "large": true
+  },
+  "kumagaya_rugby_stadium": {
+    "caption": "Kumagaya Rugby Stadium, Kumagaya, Japan",
+    "file": "Kumagayarugby-07.JPG",
+    "license": "Public domain",
+    "author": "Waka77",
+    "home_of": [
+      "SWK"
+    ],
+    "large": true
+  },
+  "yamaha_stadium": {
+    "caption": "Yamaha Stadium, Iwata, Japan",
+    "file": "Yamahastafium05161.JPG",
+    "license": "Public domain",
+    "author": "WAKA77",
+    "home_of": [
+      "SBR"
+    ],
+    "large": true
+  },
+  "chichibunomiya": {
+    "caption": "Chichibunomiya Rugby Stadium, Tokyo, Japan",
+    "file": "Chichibunomiya3.JPG",
+    "license": "Public domain",
+    "author": "Waka77",
+    "home_of": [
+      "JPN",
+      "TSG"
+    ],
+    "large": true
+  },
+  "ajinomoto_stadium": {
+    "caption": "Ajinomoto Stadium, Chofu, Japan",
+    "file": "Ajinomoto Stadium (Tokyo, JAP) 2012.JPG",
+    "license": "CC BY-SA 3.0",
+    "author": "vil",
+    "home_of": [
+      "TBL"
+    ],
+    "large": true
+  },
+  "toyota_stadium": {
+    "caption": "Toyota Stadium, Toyota, Japan",
+    "file": "Toyotastadium20031212.jpg",
+    "license": "Public domain",
+    "author": "Waka77",
+    "home_of": [
+      "TYV"
+    ],
+    "large": true
+  },
+  "stadio_olimpico": {
+    "caption": "Stadio Olimpico, Rome, Italy",
+    "file": "Stadio Olimpico (Roma, ITA).jpg",
+    "license": "CC BY 3.0",
+    "author": "ildirettore",
+    "home_of": [
+      "ITA"
+    ],
+    "large": true
+  },
+  "estadio_santa_laura": {
+    "caption": "Estadio Santa Laura, Santiago, Chile",
+    "file": "Estadio Santa Laura, Independencia, Santiago 20230723.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Carlos yo",
+    "home_of": [
+      "CHI"
+    ],
+    "large": true
+  },
+  "wembley_stadium": {
+    "caption": "Wembley Stadium, London, England",
+    "file": "London Wembley.jpg",
+    "license": "CC BY-SA 3.0 de",
+    "author": "Arne Müseler",
+    "home_of": [],
+    "large": true
+  },
+  "stade_geoffroy_guichard": {
+    "caption": "Stade Geoffroy-Guichard, Saint-Étienne, France",
+    "file": "AS Saint-Étienne v Olympique Lyonnais, 10 November 2013.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "KevFB",
+    "home_of": [],
+    "large": true
+  },
+  "bankwest_stadium": {
+    "caption": "Western Sydney Stadium, Parramatta, Australia",
+    "file": "2022 Aus Cup Final - Stadium view.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Storm machine",
+    "home_of": [],
+    "large": true
+  },
+  "melbourne_cricket_ground": {
+    "caption": "Melbourne Cricket Ground, Melbourne, Australia",
+    "file": "2017 AFL Grand Final panorama during national anthem.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Flickerd",
+    "home_of": [],
+    "large": true
+  },
+  "shizuoka_stadium_ecopa": {
+    "caption": "Shizuoka Stadium Ecopa, Fukuroi, Japan",
+    "file": "Ecopa030304.jpg",
+    "license": "Public domain",
+    "author": "WAKA77",
+    "home_of": [],
+    "large": true
+  },
+  "stade_yves_du_manoir": {
+    "caption": "Stade Yves-du-Manoir (GGL Stadium), Montpellier, France",
+    "file": "YvesDuManoir Murrayfield.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "ArnoDe4",
+    "home_of": [
+      "MON"
+    ],
+    "large": true
+  },
+  "stade_ernest_wallon": {
+    "caption": "Stade Ernest-Wallon, Toulouse, France",
+    "file": "Stade Ernest Wallon 2021 cropped.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Frédéric Neupont; cropped by Blackcat",
+    "home_of": [
+      "TLS"
+    ],
+    "large": true
+  },
+  "kingsholm": {
+    "caption": "Kingsholm, Gloucester, England",
+    "file": "Kingsholm in 2007.jpg",
+    "license": "Public domain",
+    "author": "Nicholas Mytton",
+    "home_of": [
+      "GLO"
+    ],
+    "large": false
+  },
+  "twickenham_stoop": {
+    "caption": "Twickenham Stoop, London, England",
+    "file": "The Stoop, aerial view.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "Cmglee, cropped by Blackcat",
+    "home_of": [
+      "HAR"
+    ],
+    "large": false
+  },
+  "coventry_arena": {
+    "caption": "Coventry Building Society Arena, Coventry, England",
+    "file": "Ricoh Arena - geograph.org.uk - 901396.jpg",
+    "license": "CC BY-SA 2.0",
+    "author": "Julieanne Savage",
+    "home_of": [
+      "WAS"
+    ],
+    "large": false
+  },
+  "sixways": {
+    "caption": "Sixways Stadium, Worcester, England",
+    "file": "Sixways SlickSystems East Stand.jpg",
+    "license": "CC BY 3.0",
+    "author": "CaveyCoUk",
+    "home_of": [
+      "WOR"
+    ],
+    "large": false
+  },
+  "stade_jean_dauger": {
+    "caption": "Stade Jean-Dauger, Bayonne, France",
+    "file": "Bayonne-Tribune d'honneur-20130813.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Daniel VILLAFRUELA",
+    "home_of": [
+      "BAY"
+    ],
+    "large": false
+  },
+  "stade_chaban_delmas": {
+    "caption": "Stade Chaban-Delmas, Bordeaux, France",
+    "file": "Stade Chaban-Delmas Rugby.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "R4gn0r0ck",
+    "home_of": [
+      "UBB"
+    ],
+    "large": false
+  },
+  "stade_pierre_fabre": {
+    "caption": "Stade Pierre-Fabre, Castres, France",
+    "file": "Stade Jean Pierre-Antoine (1).jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "Roudière",
+    "home_of": [
+      "CAS"
+    ],
+    "large": false
+  },
+  "stade_du_hameau": {
+    "caption": "Stade du Hameau, Pau, France",
+    "file": "Stade du Hameau 06-08-22.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Gi113n",
+    "home_of": [
+      "PAU"
+    ],
+    "large": false
+  },
+  "stade_sapiac": {
+    "caption": "Stade Sapiac, Montauban, France",
+    "file": "Stade Sapiac - Tribune Présidentielle.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "DadC82",
+    "home_of": [
+      "MTB",
+      "MTP"
+    ],
+    "large": false
+  },
+  "stade_amedee_domenech": {
+    "caption": "Stade Amédée-Domenech, Brive-la-Gaillarde, France",
+    "file": "CA Brive-US Dax 2013-03-24.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "Daxipedia",
+    "home_of": [
+      "BRV",
+      "BRP"
+    ],
+    "large": false
+  },
+  "parc_des_sports_aguilera": {
+    "caption": "Parc des Sports Aguiléra, Biarritz, France",
+    "file": "Aguilera Kampf.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "Babylas",
+    "home_of": [
+      "BIA"
+    ],
+    "large": false
+  },
+  "stade_armandie": {
+    "caption": "Stade Armandie, Agen, France",
+    "file": "Stade Alfred Armandie.jpg",
+    "license": "CC0",
+    "author": "Manchu47",
+    "home_of": [
+      "AGN"
+    ],
+    "large": false
+  },
+  "stade_jean_alric": {
+    "caption": "Stade Jean-Alric, Aurillac, France",
+    "file": "Stade Jean-Alric, tribune honneur.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "Daxipedia",
+    "home_of": [
+      "AUR"
+    ],
+    "large": false
+  },
+  "stade_michel_bendichou": {
+    "caption": "Stade Michel-Bendichou, Colomiers, France",
+    "file": "Stade Michel-Bendichou.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Daxipedia",
+    "home_of": [
+      "COL"
+    ],
+    "large": false
+  },
+  "stade_maurice_boyau": {
+    "caption": "Stade Maurice-Boyau, Dax, France",
+    "file": "Stade Maurice Boyau, tribune honneur.JPG",
+    "license": "CC BY-SA 3.0",
+    "author": "Daxipedia",
+    "home_of": [
+      "DAX"
+    ],
+    "large": false
+  },
+  "stade_guy_boniface": {
+    "caption": "Stade Guy-Boniface, Mont-de-Marsan, France",
+    "file": "Stade Guy Boniface 1.JPG",
+    "license": "CC BY-SA 3.0",
+    "author": "Jibi44",
+    "home_of": [
+      "MDM"
+    ],
+    "large": false
+  },
+  "stade_maurice_david": {
+    "caption": "Stade Maurice-David, Aix-en-Provence, France",
+    "file": "Stade Maurice-David, tribune Louis et Lucien Simon.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "Daxipedia",
+    "home_of": [
+      "PRV"
+    ],
+    "large": false
+  },
+  "stade_chanzy": {
+    "caption": "Stade Chanzy, Angoulême, France",
+    "file": "Stade Chanzy 2016-10-14.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Daxipedia",
+    "home_of": [
+      "SOY"
+    ],
+    "large": false
+  },
+  "stadio_monigo": {
+    "caption": "Stadio di Monigo, Treviso, Italy",
+    "file": "Stadio Monigo , Treviso vs Scarlets - panoramio.jpg",
+    "license": "CC BY 3.0",
+    "author": "cisko66",
+    "home_of": [
+      "BEN"
+    ],
+    "large": false
+  },
+  "cardiff_arms_park": {
+    "caption": "Cardiff Arms Park, Cardiff, Wales",
+    "file": "Cardiff Arms Park and Millennium Stadium.jpg",
+    "license": "Public domain",
+    "author": "Seth Whales",
+    "home_of": [
+      "CDF"
+    ],
+    "large": false
+  },
+  "rodney_parade": {
+    "caption": "Rodney Parade, Newport, Wales",
+    "file": "Rodney Parade Newport 2020.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "COYB01",
+    "home_of": [
+      "DRA"
+    ],
+    "large": false
+  },
+  "edinburgh_rugby_stadium": {
+    "caption": "Edinburgh Rugby Stadium, Edinburgh, Scotland",
+    "file": "Mini Murrayfield (geograph 7364536) (cropped).jpg",
+    "license": "CC BY-SA 2.0",
+    "author": "Ian Dodds",
+    "home_of": [
+      "EDI"
+    ],
+    "large": false
+  },
+  "ravenhill": {
+    "caption": "Ravenhill, Belfast, Northern Ireland",
+    "file": "Ravenhill new Stand.jpg",
+    "license": "Public domain",
+    "author": "Aaronsc at English Wikipedia",
+    "home_of": [
+      "ULS"
+    ],
+    "large": false
+  },
+  "canberra_stadium": {
+    "caption": "Canberra Stadium (GIO Stadium), Canberra, Australia",
+    "file": "BruceStadium19032005 (cropped).JPG",
+    "license": "Public domain",
+    "author": "*Paul*",
+    "home_of": [
+      "BRU"
+    ],
+    "large": false
+  },
+  "boland_stadium": {
+    "caption": "Boland Stadium, Wellington, South Africa",
+    "file": "Boland-stadion.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "Morné van Rooyen",
+    "home_of": [
+      "KAV"
+    ],
+    "large": false
+  },
+  "meskhi_stadium": {
+    "caption": "Mikheil Meskhi Stadium, Tbilisi, Georgia",
+    "file": "Mikhain Meskhi Stadium 2024.jpg",
+    "license": "CC BY 4.0",
+    "author": "Прикли",
+    "home_of": [
+      "BLL"
+    ],
+    "large": false
+  },
+  "kobe_wing_stadium": {
+    "caption": "Noevir Stadium (Wing Stadium), Kobe, Japan",
+    "file": "Inside View of Kobe Wing Stadium.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "yuk",
+    "home_of": [
+      "KKS"
+    ],
+    "large": false
+  },
+  "edogawa_stadium": {
+    "caption": "Edogawa Stadium, Tokyo, Japan",
+    "file": "Edogawa Stadium 1.JPG",
+    "license": "CC0",
+    "author": "WAKA77",
+    "home_of": [
+      "KUB"
+    ],
+    "large": false
+  },
+  "mitsuzawa_stadium": {
+    "caption": "Mitsuzawa Stadium, Yokohama, Japan",
+    "file": "Mitsuzawa1.jpg",
+    "license": "Public domain",
+    "author": "Waka77",
+    "home_of": [
+      "YCE"
+    ],
+    "large": false
+  },
+  "kashiwanoha_stadium": {
+    "caption": "Kashiwanoha Stadium, Kashiwa, Japan",
+    "file": "Kashiwanoha200701021.JPG",
+    "license": "Public domain",
+    "author": "WAKA77",
+    "home_of": [
+      "GRT"
+    ],
+    "large": false
+  },
+  "dinamo_arena": {
+    "caption": "Dinamo Arena, Tbilisi, Georgia",
+    "file": "Boris Paichadze Dinamo Arena, Samtredia - Qarabağ.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Emin Allahverdi",
+    "home_of": [
+      "GEO"
+    ],
+    "large": false
+  },
+  "arcul_de_triumf": {
+    "caption": "Arcul de Triumf Stadium, Bucharest, Romania",
+    "file": "Arcul de Triumf stadium.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Becalipleaca",
+    "home_of": [
+      "ROU"
+    ],
+    "large": false
+  },
+  "estadio_complutense": {
+    "caption": "Estadio Nacional Complutense, Madrid, Spain",
+    "file": "España-rugby2.jpg",
+    "license": "Public domain",
+    "author": "David-maldini",
+    "home_of": [
+      "ESP"
+    ],
+    "large": false
+  },
+  "teufaiva": {
+    "caption": "Teufaiva Sport Stadium, Nuku'alofa, Tonga",
+    "file": "Teufaiva Sport Stadium.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Walmaul",
+    "home_of": [
+      "TGA"
+    ],
+    "large": false
+  },
+  "infinity_park": {
+    "caption": "Infinity Park, Glendale, United States",
+    "file": "Infinity Park 4 by 3 ver 2.jpg",
+    "license": "CC BY 3.0",
+    "author": "Michael Boyer Crop: User:Ham105",
+    "home_of": [
+      "USA"
+    ],
+    "large": false
+  },
+  "starlight_stadium": {
+    "caption": "Starlight Stadium, Langford, Canada",
+    "file": "Starlight Stadium - July 2022.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "SounderBruce",
+    "home_of": [
+      "CAN"
+    ],
+    "large": false
+  },
+  "estadio_charrua": {
+    "caption": "Estadio Charrúa, Montevideo, Uruguay",
+    "file": "Estadio-charrua-montevideo-2017.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Agustinbasso",
+    "home_of": [
+      "URU"
+    ],
+    "large": false
+  },
+  "hage_geingob": {
+    "caption": "Hage Geingob Rugby Stadium, Windhoek, Namibia",
+    "file": "Hage-geingob-stadium inside2018.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Chtrede",
+    "home_of": [
+      "NAM"
+    ],
+    "large": false
+  },
+  "colovray": {
+    "caption": "Centre sportif de Colovray, Nyon, Switzerland",
+    "file": "Stade-Colovray-aerial-2.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Alexey M",
+    "home_of": [
+      "SUI"
+    ],
+    "large": false
+  },
+  "fritz_grunebaum": {
+    "caption": "Fritz-Grunebaum-Sportpark, Heidelberg, Germany",
+    "file": "Fritz Grunebaum Sportpark Heidelberg.jpg",
+    "license": "CC0",
+    "author": "Spaventapasseri",
+    "home_of": [
+      "GER"
+    ],
+    "large": false
+  },
+  "gdynia_rugby_stadium": {
+    "caption": "National Rugby Stadium, Gdynia, Poland",
+    "file": "Stadion rugby w Gdyni 02.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "Leinad",
+    "home_of": [
+      "POL"
+    ],
+    "large": false
+  },
+  "amsterdam_rugby_centre": {
+    "caption": "National Rugby Centre, Amsterdam, Netherlands",
+    "file": "Nationaal Rugby Centrum Amsterdam - Nederland - Georgie 8-40 D.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Joris",
+    "home_of": [
+      "NED"
+    ],
+    "large": false
+  },
+  "king_baudouin_stadium": {
+    "caption": "King Baudouin Stadium, Brussels, Belgium",
+    "file": "Stade Roi Baudouin.JPG",
+    "license": "CC BY-SA 3.0",
+    "author": "Joni-Fuego",
+    "home_of": [
+      "BEL"
+    ],
+    "large": false
+  },
+  "queensland_country_bank_stadium": {
+    "caption": "Queensland Country Bank Stadium, Townsville, Australia",
+    "file": "QCB Stadium.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Greditdesu",
+    "home_of": [],
+    "large": false
+  },
+  "estadio_malvinas_argentinas": {
+    "caption": "Estadio Malvinas Argentinas, Mendoza, Argentina",
+    "file": "Argentina vs. Uruguay - Mendoza 2016.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Mendoza Municipality",
+    "home_of": [],
+    "large": false
+  },
+  "estadio_ciudad_de_la_plata": {
+    "caption": "Estadio Ciudad de La Plata, La Plata, Argentina",
+    "file": "Estadio Único Ciudad de La Plata.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Wikiscioli",
+    "home_of": [],
+    "large": false
+  },
+  "churchill_park": {
+    "caption": "Churchill Park, Lautoka, Fiji",
+    "file": "ChurchillPark-Ltka.jpg",
+    "license": "Public domain",
+    "author": "Cometstyles",
+    "home_of": [
+      "DRU"
+    ],
+    "large": false
+  },
+  "estadio_padre_martearena": {
+    "caption": "Estadio Padre Ernesto Martearena, Salta, Argentina",
+    "file": "Estadio Padre Ernestro Martearena de Salta.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Mmatus",
+    "home_of": [],
+    "large": false
+  },
+  "galway_sportsground": {
+    "caption": "The Sportsground (Dexcom Stadium), Galway, Ireland",
+    "file": "Sporstground Sunset 17 12 2016.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Coldphinger",
+    "home_of": [
+      "CON"
+    ],
+    "large": true
+  },
+  "scotstoun": {
+    "caption": "Scotstoun Stadium, Glasgow, Scotland",
+    "file": "Commonwealth Games - geograph.org.uk - 8380372.jpg",
+    "license": "CC BY-SA 2.0",
+    "author": "Calum Taylor",
+    "home_of": [
+      "GLA"
+    ],
+    "large": false
+  },
+  "allianz_riviera": {
+    "caption": "Allianz Riviera, Nice, France",
+    "file": "Allianz inauguration.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "Mirasol",
+    "home_of": [
+      "NIC"
+    ],
+    "large": true
+  },
+  "urayasu_d_park": {
+    "caption": "Urayasu D-Park, Urayasu, Japan",
+    "file": "Urayasu d park20241015.jpg",
+    "license": "CC0",
+    "author": "Bowwow",
+    "home_of": [
+      "URD"
+    ],
+    "large": false
+  },
+  "valence_romans": {
+    "caption": "Training centre of Valence Romans, Valence, France",
+    "file": "APS4425.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Tho26",
+    "home_of": [
+      "VAR"
+    ],
+    "large": false
+  },
+  "stade_raoul_barriere": {
+    "caption": "Stade Raoul-Barrière, Béziers, France",
+    "file": "BéziersMassy2.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "Milou34",
+    "home_of": [
+      "BEZ"
+    ],
+    "large": false
+  },
+  "swansea_stadium": {
+    "caption": "Swansea.com Stadium (Liberty Stadium), Swansea, Wales",
+    "file": "Liberty Stadium rugby.jpg",
+    "license": "CC BY-SA 2.0",
+    "author": "Chris Jobling from Swansea, UK, Wales",
+    "home_of": [
+      "OSP"
+    ],
+    "large": true
+  },
+  "yokohama_stadium": {
+    "caption": "International Stadium Yokohama (Nissan Stadium), Yokohama, Japan",
+    "file": "Nissan International Stadium Yokohama.jpg",
+    "license": "CC BY-SA 3.0 de",
+    "author": "Arne Müseler",
+    "home_of": [],
+    "large": true
+  },
+  "ashton_gate": {
+    "caption": "Ashton Gate, Bristol, England",
+    "file": "Ashton Gate - Lansdown Stand.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Bailey8891",
+    "home_of": [
+      "BRI"
+    ],
+    "large": true
+  },
+  "one_new_zealand_stadium": {
+    "caption": "One New Zealand Stadium (Te Kaha), Christchurch, New Zealand",
+    "file": "Interior of Te Kaha Stadium.jpg",
+    "license": "CC0",
+    "author": "Kiwifury",
+    "home_of": [
+      "CRU"
+    ],
+    "large": true
+  },
+  "sydney_football_stadium": {
+    "caption": "Sydney Football Stadium (Allianz Stadium), Sydney, Australia",
+    "file": "SydneyFootballStadium Aug2022 Pre-open.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Frigginawesomeimontv",
+    "home_of": [
+      "WAR"
+    ],
+    "large": true
+  },
+  "cape_town_stadium": {
+    "caption": "Cape Town Stadium, Cape Town, South Africa",
+    "file": "Cape Town Stadium Inside 05.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Nkansahrexford",
+    "home_of": [
+      "STO",
+      "WPR"
+    ],
+    "large": true
+  },
+  "stade_marcel_michelin": {
+    "caption": "Stade Marcel-Michelin, Clermont-Ferrand, France",
+    "file": "Stade Marcel Michelin 2.jpg",
+    "license": "CC BY-SA 2.0",
+    "author": "Thalia Gylonno",
+    "home_of": [
+      "CLE"
+    ],
+    "large": true
+  },
+  "stade_marcel_deflandre": {
+    "caption": "Stade Marcel-Deflandre, La Rochelle, France",
+    "file": "Soir de match 2023.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Les docks",
+    "home_of": [
+      "ROC"
+    ],
+    "large": true
+  },
+  "rds_arena": {
+    "caption": "RDS Arena, Dublin, Ireland",
+    "file": "Magners Cup Final - 2010 - 2.jpg",
+    "license": "CC BY 2.0",
+    "author": "Sierra",
+    "home_of": [
+      "LEN"
+    ],
+    "large": true
+  },
+  "forsyth_barr_stadium": {
+    "caption": "Forsyth Barr Stadium, Dunedin, New Zealand",
+    "file": "Forsyth Barr Stadium 95.JPG",
+    "license": "CC BY-SA 3.0",
+    "author": "Schwede66",
+    "home_of": [
+      "HIG"
+    ],
+    "large": true
+  },
+  "kai_tak_stadium": {
+    "caption": "Kai Tak Stadium, Hong Kong",
+    "file": "Kai Tak Sports Park 2025.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "MilanoCollection",
+    "home_of": [
+      "HKG"
+    ],
+    "large": true
+  },
+  "estadio_do_restelo": {
+    "caption": "Estádio do Restelo, Lisbon, Portugal",
+    "file": "Estádio do Restelo vista.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Cristina Morettini 95",
+    "home_of": [
+      "POR"
+    ],
+    "large": true
+  },
+  "brighton_community_stadium": {
+    "caption": "Brighton Community Stadium, Brighton, England",
+    "file": "Falmer Stadium - night.jpg",
+    "license": "CC BY 2.0",
+    "author": "Dominic Alves from Brighton, England",
+    "home_of": [],
+    "large": true
+  },
+  "croke_park": {
+    "caption": "Croke Park, Dublin, Ireland",
+    "file": "Croke Park.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "Johnjake",
+    "home_of": [],
+    "large": true
+  },
+  "stade_de_la_beaujoire": {
+    "caption": "Stade de la Beaujoire, Nantes, France",
+    "file": "Stade de la Beaujoire, vue de la tribune présidentielle.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Sylvain258",
+    "home_of": [],
+    "large": true
+  },
+  "fnb_stadium": {
+    "caption": "FNB Stadium (Soccer City), Johannesburg, South Africa",
+    "file": "Johannesburg- Part II - Johannesburg4245.jpg",
+    "license": "CC0",
+    "author": "lumoplank",
+    "home_of": [],
+    "large": true
+  },
+  "recreation_ground": {
+    "caption": "The Recreation Ground, Bath, England",
+    "file": "Bath Recreation rugby ground, 2015.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Rwendland",
+    "home_of": [
+      "BAT"
+    ],
+    "large": false
+  },
+  "sandy_park": {
+    "caption": "Sandy Park, Exeter, England",
+    "file": "Sandy Park West Stand.jpg",
+    "license": "CC0",
+    "author": "TheLucasWard",
+    "home_of": [
+      "EXE"
+    ],
+    "large": false
+  },
+  "franklins_gardens": {
+    "caption": "Franklin's Gardens, Northampton, England",
+    "file": "Northampton Saints play Worcester Warriors at Franklin's Gardens.jpg",
+    "license": "CC BY 2.0",
+    "author": "David Jones from Isle of Wight, United Kingdom",
+    "home_of": [
+      "NOR"
+    ],
+    "large": false
+  },
+  "salford_stadium": {
+    "caption": "CorpAcq Stadium, Salford, England",
+    "file": "Stadium(21110860).jpg",
+    "license": "CC0",
+    "author": "Samdiamond12345",
+    "home_of": [
+      "SAL"
+    ],
+    "large": false
+  },
+  "barnet_copthall": {
+    "caption": "Barnet Copthall (StoneX Stadium), London, England",
+    "file": "Barnet Copthall East Stand.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Ankomster",
+    "home_of": [
+      "SAR"
+    ],
+    "large": false
+  },
+  "brentford_community_stadium": {
+    "caption": "Brentford Community Stadium, London, England",
+    "file": "Line-up at the Brentford v Nottingham Forest football match on 21 December 2024 at Brentford Community Stadium.jpg",
+    "license": "CC BY 2.0",
+    "author": "Jim Linwood from London",
+    "home_of": [
+      "LIR"
+    ],
+    "large": false
+  },
+  "kingston_park": {
+    "caption": "Kingston Park, Newcastle upon Tyne, England",
+    "file": "Kingston Park - 3 - geograph-1813910.jpg",
+    "license": "CC BY-SA 2.0",
+    "author": "David Clark",
+    "home_of": [
+      "NEW"
+    ],
+    "large": false
+  },
+  "stade_aime_giral": {
+    "caption": "Stade Aimé-Giral, Perpignan, France",
+    "file": "Aimegiralperpi.jpg",
+    "license": "Public domain",
+    "author": "Usapbarca6",
+    "home_of": [
+      "PER"
+    ],
+    "large": false
+  },
+  "stade_mayol": {
+    "caption": "Stade Mayol, Toulon, France",
+    "file": "Stade Mayol 3-2 ratio.JPG",
+    "license": "Public domain",
+    "author": "Johnjohn83var",
+    "home_of": [
+      "TLN"
+    ],
+    "large": false
+  },
+  "stade_charles_mathon": {
+    "caption": "Stade Charles-Mathon, Oyonnax, France",
+    "file": "Stade Charles Mathon à Oyonnax.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Adrien.bertrand",
+    "home_of": [
+      "OYO",
+      "OYP"
+    ],
+    "large": false
+  },
+  "stade_de_la_rabine": {
+    "caption": "Stade de la Rabine, Vannes, France",
+    "file": "RCVannes-Racing92 2024 014.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "MFonzatti",
+    "home_of": [
+      "VAN",
+      "VNP"
+    ],
+    "large": false
+  },
+  "stade_des_alpes": {
+    "caption": "Stade des Alpes, Grenoble, France",
+    "file": "Un match au Stade des Alpes.JPG",
+    "license": "CC BY-SA 4.0",
+    "author": "Raenor38",
+    "home_of": [
+      "GRE"
+    ],
+    "large": false
+  },
+  "stade_du_pre_fleuri": {
+    "caption": "Stade du Pré-Fleuri, Nevers, France",
+    "file": "Pré Fleuri tribune nord.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Gareth-flyhalf",
+    "home_of": [
+      "NEV"
+    ],
+    "large": false
+  },
+  "stade_albert_domec": {
+    "caption": "Stade Albert-Domec, Carcassonne, France",
+    "file": "Stade Albert Domec Entrée.jpg",
+    "license": "CC BY 3.0",
+    "author": "Astreizix",
+    "home_of": [
+      "CAR"
+    ],
+    "large": false
+  },
+  "stadio_lanfranchi": {
+    "caption": "Stadio Sergio Lanfranchi, Parma, Italy",
+    "file": "Parma stadio Lanfranchi tribuna Ovest.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Blackcat",
+    "home_of": [
+      "ZEB"
+    ],
+    "large": false
+  },
+  "loftus_versfeld": {
+    "caption": "Loftus Versfeld, Pretoria, South Africa",
+    "file": "Loftus Versfeld Stadium.jpg",
+    "license": "CC BY-SA 2.0",
+    "author": "legio09",
+    "home_of": [
+      "BUL",
+      "VBU"
+    ],
+    "large": false
+  },
+  "free_state_stadium": {
+    "caption": "Free State Stadium (Toyota Stadium), Bloemfontein, South Africa",
+    "file": "Free State Stadium1.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "Graham Maclachlan",
+    "home_of": [
+      "CHE",
+      "GRQ",
+      "GRF"
+    ],
+    "large": false
+  },
+  "newlands": {
+    "caption": "Newlands, Cape Town, South Africa",
+    "file": "Stormers rugby.jpg",
+    "license": "CC BY 2.0",
+    "author": "dmaritz2001",
+    "home_of": [],
+    "large": false
+  },
+  "carisbrook": {
+    "caption": "Carisbrook, Dunedin, New Zealand",
+    "file": "Carisbrook.jpg",
+    "license": "CC BY-SA 3.0",
+    "author": "Grutness at en.wikipedia",
+    "home_of": [],
+    "large": false
+  },
+  "orangetheory_stadium": {
+    "caption": "Rugby League Park (Orangetheory Stadium), Christchurch, New Zealand",
+    "file": "Addington Rugby Stadium.jpg",
+    "license": "CC BY-SA 2.0",
+    "author": "Geof Wilson",
+    "home_of": [],
+    "large": false
+  },
+  "north_harbour_stadium": {
+    "caption": "North Harbour Stadium, Auckland, New Zealand",
+    "file": "North Harbour Stadium East Side.jpg",
+    "license": "Public domain",
+    "author": "Ingolfson",
+    "home_of": [
+      "MOA"
+    ],
+    "large": false
+  },
+  "komazawa_stadium": {
+    "caption": "Komazawa Olympic Park Stadium, Tokyo, Japan",
+    "file": "Komazawa Stadium1.JPG",
+    "license": "Public domain",
+    "author": "Waka77",
+    "home_of": [
+      "BRT"
+    ],
+    "large": false
+  },
+  "sagamihara_stadium": {
+    "caption": "Sagamihara Gion Stadium, Sagamihara, Japan",
+    "file": "Asamizopark-4.JPG",
+    "license": "Public domain",
+    "author": "Waka77",
+    "home_of": [
+      "MSD"
+    ],
+    "large": false
+  },
+  "tochigi_green_stadium": {
+    "caption": "Tochigi Green Stadium, Utsunomiya, Japan",
+    "file": "Tochigi Green 20110417.jpg",
+    "license": "CC0",
+    "author": "Waka77",
+    "home_of": [
+      "MHH"
+    ],
+    "large": false
+  },
+  "apia_park": {
+    "caption": "Apia Park, Apia, Samoa",
+    "file": "Apia Park.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Walmaul",
+    "home_of": [
+      "SAM"
+    ],
+    "large": false
+  },
+  "harare_sports_club": {
+    "caption": "Harare Sports Club, Harare, Zimbabwe",
+    "file": "Harare sports club.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "RIDHVAN SHARMA",
+    "home_of": [
+      "ZIM"
+    ],
+    "large": false
+  },
+  "krasnoyarsk_stadium": {
+    "caption": "Central Stadium, Krasnoyarsk, Russia",
+    "file": "Central stadium of Lenin Komsomol on a Rest Island of Krasnoyarsk.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "VSerebrenikov",
+    "home_of": [
+      "RUS"
+    ],
+    "large": false
+  }
+}

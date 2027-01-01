@@ -11,26 +11,33 @@ every real player bio found, `position`, `repteam*` (national side) and
 infobox - these are real, not guessed.
 
 What's *not* real: box-score-derived attributes. rugbydata doesn't reach
-these careers (many predate it by decades), so every entry here gets a
-position-archetype rating (`attribute_mapping`'s shared `_ARCHETYPES`),
-tagged `data_source="hof_archetype"` - distinct from the ~30 hand-curated
-`legends.py` entries (`data_source="manual"`) so it's clear which ratings
-were individually tuned and which are a generic per-position template.
+these careers (many predate it by decades), so everybody here is simply a
+very good player of his position (`_SHARE`), tagged
+`data_source="hof_archetype"` - distinct from the ~30 players of
+`legends.py` who were rated one by one (`data_source="manual"`).
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import re
 import urllib.parse
 import urllib.request
 from typing import List, Optional
 
-from ...models.attributes import Attributes
 from ...models.player import Player
 from ...models.position import Position
+from .ability_scale import attributes_at
+from .online import open_url
+from .person_names import plain_name
 from .rugby_data_client import CACHE_DIR
-from .wikipedia_squad import USER_AGENT, WIKI_API, _archetype_attributes, fetch_wikitext
+from .wikipedia_squad import USER_AGENT, WIKI_API, fetch_wikitext
+
+logger = logging.getLogger(__name__)
+
+# Where a Hall of Famer stands among the professionals of his position.
+_SHARE = 0.8
 
 HOF_CATEGORY = "Category:World Rugby Hall of Fame inductees"
 
@@ -110,10 +117,10 @@ def fetch_hof_category_members() -> List[str]:
     url = f"{WIKI_API}?{urllib.parse.urlencode(params)}"
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
+        with open_url(req, timeout=20) as resp:
             data = json.loads(resp.read())
     except Exception as e:
-        print(f"[hof_scraper] could not list HoF category: {e}")
+        logger.warning("could not list HoF category: %s", e)
         return []
 
     titles = [m["title"] for m in data.get("query", {}).get("categorymembers", [])]
@@ -215,17 +222,17 @@ def build_hof_legend(title: str) -> Optional[Player]:
         return None
     era = _parse_era(wikitext) or "'00"
 
-    display_name = re.sub(r"\s*\([^)]*\)\s*$", "", title).strip()
+    display_name = plain_name(title)
     return Player(
         name=display_name,
         nation=nation,
         natural_position=position,
-        attributes=_archetype_attributes(position, seed_key=display_name),
+        attributes=attributes_at(position, _SHARE, display_name),
         era=era,
         notes=(
             f"World Rugby Hall of Fame inductee (position/nation/era parsed "
-            f"from their Wikipedia infobox); attributes are a generic "
-            f"position-archetype estimate, not a scouted rating."
+            f"from their Wikipedia infobox); rated as a very good player of the "
+            f"position, not a scouted rating."
         ),
         data_source="hof_archetype",
     )

@@ -1,111 +1,87 @@
 #!/usr/bin/env python
-"""Force-refreshes the CACHEABLE REAL DATA that can actually go stale over
-time - a union's real rugbydata match log (new caps/call-ups each real
-Test window) and, for unions whose pipeline also reads a "Current squad"
-Wikipedia page (Tier 2/wiki-only unions, or the 2026-specific top-up path -
-see `pool_builder.build_union_pool_2026`), that page's own cache.
+"""Downloads the data behind the current squads again. The game keeps whatever
+it has downloaded once, so without this a new cap or a transfer never shows up.
 
-Deliberately out of scope, on purpose, never touched by this script:
-- Every HISTORICAL source (Classic Matches, historical Rugby World Cup/
-  Six Nations/Rugby Championship squads, Legends/Hall of Fame, venues,
-  team colors) - that's real recorded history, it doesn't change, so
-  "refreshing" it would just be a wasted network round-trip for an
-  identical result.
-- Team crest/logo images (`team_logos.py`) - national federation badges
-  are stable for years/decades (see that module's own docstring); not
-  worth the network cost of a routine refresh.
+For each team that is its match log, the match logs of everybody in its squads
+of the season, and its Wikipedia page. Old tournaments, legends and logos
+don't change and are left alone. What can't be reached keeps its old copy.
 
-This only refreshes the ON-DISK cache (`rugby_sim/data/cache/`,
-gitignored). A currently-running `python -m rugby_sim.webapp` process
-keeps its own in-memory per-season pool cache until restarted - run this
-script, then restart the web app, to actually see the refreshed data.
-
-Usage:
-    python scripts/refresh_cache.py --unions ENG,FRA,NZL
-    python scripts/refresh_cache.py --unions ENG --season 2025
+    python scripts/refresh_cache.py --teams ENG,FRA,BAT
+    python scripts/refresh_cache.py --teams ENG --season 2025
     python scripts/refresh_cache.py --all
+
+Restart the game afterwards. It then works the squads out again, which takes a
+few minutes in the background.
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Iterable, List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from rugby_sim.data.sources import rugby_data_client, wikipedia_squad
-from rugby_sim.data.sources.pool_builder import ALL_TEAM_IDS, DEFAULT_SEASON, build_union_pool
+from rugby_sim.data.sources import rugby_data_client as dataset
+from rugby_sim.data.sources.club_registry import CLUBS_BY_CODE
+from rugby_sim.data.sources.kept_on_disk import forget_everything
+from rugby_sim.data.sources.match_history import players_in_season
+from rugby_sim.data.sources.pool_builder import DEFAULT_SEASON
+from rugby_sim.data.sources.union_registry import ALL_TEAM_IDS, UNION_REGISTRY
+from rugby_sim.data.sources.wikipedia_squad import fetch_wikitext
+
+_UNION_PAGES = {union.code: union.wiki_page_title for union in UNION_REGISTRY}
 
 
-def _delete_team_cache(team_id: str) -> bool:
-    """Deletes this union's cached rugbydata match-log parquet (if any) and
-    clears the in-process `lru_cache` so the very next fetch in THIS run
-    goes to the network, not a stale in-memory copy."""
-    cache_file = rugby_data_client._cache_path(f"team/{team_id}.parquet")
-    existed = cache_file.exists()
-    if existed:
-        cache_file.unlink()
-    rugby_data_client.fetch_team_matches.cache_clear()
-    return existed
+def _sources(code: str) -> Tuple[List[str], Optional[str]]:
+    """The team's ids in the dataset and the title of its Wikipedia page."""
+    if code in ALL_TEAM_IDS:
+        ids, page = [ALL_TEAM_IDS[code][0]], _UNION_PAGES.get(code)
+    else:
+        club = CLUBS_BY_CODE[code]
+        ids, page = [club.dataset_team_id, club.alt_dataset_team_id], club.wiki_page_title
+    return [team_id for team_id in ids if team_id], page
 
 
-def _delete_wiki_cache(title: str) -> bool:
-    cache_file = wikipedia_squad._wiki_cache_path(title)
-    existed = cache_file.exists()
-    if existed:
-        cache_file.unlink()
-    return existed
+def refresh(codes: Iterable[str], season: str) -> List[str]:
+    """Returns what could not be reached."""
+    sources = [_sources(code) for code in codes]
+    team_ids = [team_id for ids, _page in sources for team_id in ids]
+    with ThreadPoolExecutor(8) as threads:
+        def download(files: List[str]) -> List[str]:
+            return [file for file, done in zip(files, threads.map(dataset.refresh, files)) if not done]
 
-
-def refresh_union(code: str, season: str) -> None:
-    entry = ALL_TEAM_IDS.get(code)
-    if entry is None:
-        print(f"  {code}: unknown union code, skipping")
-        return
-    team_id, _dataset_name, nation = entry
-
-    cleared = []
-    if team_id and _delete_team_cache(team_id):
-        cleared.append("rugbydata")
-    wiki_title = wikipedia_squad.WIKI_UNION_PAGES.get(code)
-    if wiki_title and _delete_wiki_cache(wiki_title):
-        cleared.append("wikipedia current-squad page")
-
-    try:
-        pool = build_union_pool(code, season=season)
-    except Exception as e:
-        print(f"  {code} ({nation}): refresh FAILED - {e}")
-        return
-
-    cleared_note = f" (cleared: {', '.join(cleared)})" if cleared else " (nothing was cached yet)"
-    print(f"  {code} ({nation}): {len(pool)} real players pulled for season {season}{cleared_note}")
+        failed = download([f"team/{team_id}.parquet" for team_id in team_ids])
+        dataset.fetch_team_matches.cache_clear()
+        players = sorted({player for team_id in team_ids for player in players_in_season(team_id, season)})
+        failed += download(["player/player_registry.parquet"] + [f"player/{player}.parquet" for player in players])
+    failed += [page for _ids, page in sources if page and fetch_wikitext(page, use_cache=False) is None]
+    forget_everything()
+    return failed
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
-    )
-    parser.add_argument("--unions", help="Comma-separated union codes, e.g. ENG,FRA,NZL")
-    parser.add_argument("--all", action="store_true", help="Refresh every known union")
-    parser.add_argument(
-        "--season", default=DEFAULT_SEASON,
-        help=f"Season to refresh (default: {DEFAULT_SEASON}, the project's current default)",
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--teams", "--unions", default="", help="codes of unions and clubs, e.g. ENG,FRA,BAT")
+    parser.add_argument("--all", action="store_true", help="every union and every club")
+    parser.add_argument("--season", default=DEFAULT_SEASON, help=f"default: {DEFAULT_SEASON}")
     args = parser.parse_args()
 
-    if args.all:
-        codes = sorted(ALL_TEAM_IDS.keys())
-    elif args.unions:
-        codes = [c.strip().upper() for c in args.unions.split(",") if c.strip()]
-    else:
-        parser.error("Pass --unions CODE1,CODE2 or --all")
-        return
+    known = [*ALL_TEAM_IDS, *CLUBS_BY_CODE]
+    codes = known if args.all else [code.strip().upper() for code in args.teams.split(",") if code.strip()]
+    if not codes:
+        parser.error("pass --teams CODE1,CODE2 or --all")
+    unknown = [code for code in codes if code not in known]
+    if unknown:
+        parser.error(f"unknown team code: {', '.join(unknown)}")
 
-    print(f"Refreshing {len(codes)} union(s) for season {args.season}...")
-    for code in codes:
-        refresh_union(code, args.season)
-    print("Done. Restart the web app for a running server to pick up the refreshed data.")
+    print(f"Downloading the data of {len(codes)} team(s) for season {args.season}...")
+    failed = refresh(codes, args.season)
+    if failed:
+        print(f"Not reached, the old copy stays: {', '.join(failed)}")
+    print("Done. Restart the game to see the new squads.")
 
 
 if __name__ == "__main__":

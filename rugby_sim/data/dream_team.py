@@ -10,15 +10,11 @@ Friendly, Draft, and Custom Tournament modes, and mixable into Season
 mode's own squad-draft pool (never into Tournament mode's actual
 competing-union slots) - a real honour, not a real competing union with
 its own schedule/ranking, so it never plays as a "nation" in a simulated
-real competition. See `webapp.py`'s `/api/dream_team/*` endpoints and
-`rugby_sim/web/app.js`'s `TeamBuilder` (`allowDreamTeam` option) for where
-that scoping lives.
+real competition. `api_team_builder.py` hands them out (`/api/dream_team/*`),
+and each mode's page says whether it offers them.
 
-Every named player here is a current, capped international, so real
-rugbydata-derived attributes should resolve for nearly all of them via the
-same cross-reference chain `wikipedia_squad._cross_reference_attributes`
-already uses for a current-season pool - this is NOT an archetype-only
-roster like `legends.py`'s pre-2018 Hall of Famers.
+Every player here is an international of today, so nearly all of them are
+rated by their real matches (`sources/known_players.py`).
 """
 
 from __future__ import annotations
@@ -26,8 +22,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, List
 
-from .sources.pool_builder import _global_reference_peer_proxies
-from .sources.wikipedia_squad import _archetype_attributes, _cross_reference_attributes
+from .sources.kept_on_disk import kept_on_disk
+from .sources.known_players import HOW_RATED, rate
+from .sources.missing_sources import remembered
+from .sources.peer_groups import international_peers
 from ..models.player import Player
 from ..models.position import Position
 
@@ -173,44 +171,25 @@ DREAM_TEAM_SQUADS: Dict[int, List[DreamTeamEntry]] = {
 
 DREAM_TEAM_DEFAULT_NAME = "World Rugby Dream Team"
 
-_CACHE: Dict[int, List[Player]] = {}
-
-
 def available_dream_team_years() -> List[int]:
     return sorted(DREAM_TEAM_SQUADS.keys())
 
 
+@remembered
+@kept_on_disk
 def get_dream_team_pool(year: int) -> List[Player]:
-    """Builds the real 15 (+ any future bench) for `year`'s Dream Team,
-    cross-referencing each real name against the same rugbydata-backed
-    registry a current-season union pool already uses - never an invented
-    rating, and never a position-archetype placeholder unless that lookup
-    genuinely finds nothing (same honesty ladder every other real-player
-    pool in this project already follows)."""
-    if year in _CACHE:
-        return _CACHE[year]
+    """The 15 players of that year's Dream Team."""
     entries = DREAM_TEAM_SQUADS.get(year)
     if not entries:
         raise ValueError(f"No World Rugby Dream Team data for {year}")
 
-    peer_proxies_by_position = _global_reference_peer_proxies("2026")
+    peers = international_peers("2026")
     pool: List[Player] = []
     for e in entries:
-        attrs, source = _cross_reference_attributes(
-            e.name, peer_proxies=peer_proxies_by_position.get(e.position),
-            position=e.position, nation=e.nation,
-        )
-        if attrs is None:
-            attrs = _archetype_attributes(e.position)
-            source = "wikipedia_archetype"
+        rating = rate(e.name, e.position, nation=e.nation, peers=peers.get(e.position))
         pool.append(Player(
-            name=e.name,
-            nation=e.nation,
-            natural_position=e.position,
-            attributes=attrs,
-            era=f"'{str(year)[-2:]}",
-            notes=f"World Rugby Men's 15s Dream Team of the Year {year}.",
-            data_source=source,
+            name=e.name, nation=e.nation, natural_position=e.position, attributes=rating.attributes,
+            era=f"'{str(year)[-2:]}", data_source=rating.source,
+            notes=f"World Rugby Men's 15s Dream Team of the Year {year}. {HOW_RATED[rating.source]}",
         ))
-    _CACHE[year] = pool
     return pool

@@ -1,0 +1,112 @@
+/* Draft and Draft Cup. */
+
+/* -- the pool ------------------------------------------------------------------ */
+#draft-pool { grid-template-columns: minmax(0, 440px) minmax(0, 1fr); }
+#draft-pool .column { grid-template-rows: auto minmax(0, 1fr); }
+#pool-picker { padding-top: 12px; }
+#draft-pool .field-row { border-bottom: 0; }
+.ready-pools { min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); gap: var(--gap); }
+.ready-pools .tile { flex-direction: row; align-items: center; gap: 16px; }
+.ready-pools .tile b { display: block; font-size: 17px; }
+.squad-cards { flex: 1; min-height: 0; display: grid; grid-template: repeat(8, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); gap: 6px; padding: 8px 10px; }
+.squad-card { min-height: 0; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(0, 0, 0, .16); overflow: hidden; }
+.squad-card p { margin: 0; min-width: 0; }
+.squad-card b { display: block; }
+.squad-card b, .squad-card span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.squad-card p span { display: block; color: var(--text-3); font-size: var(--size-small); }
+
+/* -- picking --------------------------------------------------------------------- */
+#draft-pick { --pool: minmax(0, 1fr) 126px 128px 34px; grid-template-columns: minmax(0, 1fr) minmax(0, 400px) minmax(0, 1fr); }
+.two { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
+.picks { min-height: 0; min-width: 0; display: grid; grid-template-rows: 30px; grid-auto-rows: minmax(0, 1fr); padding-bottom: 4px; }
+.picks + .picks { border-left: 1px solid var(--line); }
+.picks h3 { margin: 0; padding: 0 10px; align-self: stretch; display: flex; align-items: center; font: 600 var(--size-title)/1 var(--font-number); border-bottom: 1px solid var(--line); }
+.picks p { display: grid; grid-template-columns: 20px minmax(0, 1fr) 30px 26px; align-items: center; gap: 8px; margin: 0; padding: 0 10px; min-height: 0; border-top: 1px solid rgba(255, 255, 255, .035); }
+.picks p > span:first-child { color: var(--text-3); font-size: var(--size-small); text-align: right; }
+.picks p b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.picks p span { color: var(--text-2); font-size: var(--size-small); }
+.window .choices.one { grid-template-columns: 1fr; }
+.window .choices.one button { padding: 14px 16px; }
+
+/* -- protecting ---------------------------------------------------------------------- */
+#draft-protect { grid-template-columns: minmax(0, 1fr) minmax(0, 340px) minmax(0, 1fr); }
+#draft-protect .players { --columns: 24px minmax(0, 1fr) 122px 56px 44px 34px; }
+#draft-protect .season { color: var(--text-3); font-size: var(--size-small); }
+.story p { display: grid; margin: 0 0 12px; color: var(--text-3); }
+.story p b { font: 600 20px/1.2 var(--font-number); color: var(--text); }
+.story h3 { margin: 18px 0 6px; font: 600 var(--size-title)/1.2 var(--font-number); }
+.story .line { margin: 0; padding: 4px 0; color: var(--text-2); border-top: 1px solid rgba(255, 255, 255, .045); }
+
+@media (max-width: 1450px) {
+  #draft-pool { grid-template-columns: minmax(0, 390px) minmax(0, 1fr); }
+  #draft-pick { --pool: minmax(0, 1fr) 118px 96px 30px; grid-template-columns: minmax(0, 1fr) minmax(0, 360px) minmax(0, .95fr); }
+  .ready-pools .tile b { font-size: 16px; }
+}
+@media (min-width: 2400px) {
+  #draft-pool { grid-template-columns: minmax(0, 620px) minmax(0, 1fr); }
+  .squad-cards { grid-template: repeat(8, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); gap: 10px; }
+  #draft-pick { --pool: minmax(0, 1fr) 150px 220px 40px; grid-template-columns: minmax(0, 1fr) minmax(0, 620px) minmax(0, .95fr); }
+  #draft-protect { grid-template-columns: minmax(0, 1fr) minmax(0, 520px) minmax(0, 1fr); }
+  #draft-protect .players { --columns: 32px minmax(0, 1fr) 150px 80px 50px 40px; }
+  .ready-pools .tile b { font-size: 21px; }
+}
+
+/* -- Draft Cup: five for every place --------------------------------------------------- */
+#candidates, #crests { grid-template-columns: minmax(0, 430px) minmax(0, 1fr); }
+#candidates .column { grid-template-rows: minmax(0, 1fr) minmax(0, 1.05fr); }
+.offered, .crest-choices { min-height: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--gap); }
+.candidate, .crest-choice { min-height: 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px; text-align: center;
+  border: 1px solid var(--line-strong); border-radius: var(--radius); background: linear-gradient(180deg, var(--panel-2), rgba(9, 16, 13, .84)); color: var(--text-2); overflow: hidden; }
+.candidate:hover, .crest-choice:hover, .crest-choice[aria-pressed="true"] { border-color: var(--chalk); }
+.crest-choice[aria-pressed="true"] { background: var(--panel-3); }
+.candidate .shirt { width: 72px; height: 72px; margin-bottom: 6px; }
+.candidate b, .crest-choice b { font: 600 18px/1.15 var(--font-number); color: var(--text); }
+.candidate em { margin-top: 6px; font-style: normal; font-size: var(--size-small); color: var(--text-3); }
+.three { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); }
+#squad-so-far .picks p { grid-template-columns: 20px 20px minmax(0, 1fr) 26px; }
+.picks .now { background: var(--panel-3); box-shadow: inset 3px 0 0 var(--chalk); }
+
+/* -- a crest, and the four matches ---------------------------------------------------------- */
+#crests .column { grid-template-rows: minmax(0, 1.5fr) minmax(0, 1fr); }
+#crests .units { padding: 8px 16px; border-bottom: 0; }
+.crest-choice { gap: 14px; }
+.crest-choice .shirt { width: 84px; height: 84px; }
+#series { grid-template-columns: minmax(0, 1fr) minmax(0, 430px) minmax(0, 360px); }
+.cup-head { flex: none; display: flex; align-items: center; gap: 22px; padding: 14px 22px; border-bottom: 1px solid var(--line); }
+.cup-head .trophy { height: 132px; }
+.cup-head p { margin: 0; }
+.cup-head b { display: block; font: 600 25px/1.2 var(--font-number); }
+.cup-head span { color: var(--text-2); }
+.opponents { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); }
+.opponent { min-height: 0; display: grid; grid-template-columns: 16px auto auto minmax(0, 1fr) auto 44px; align-items: center; gap: 14px; padding: 0 18px; text-align: left; border: 0; border-top: 1px solid var(--line); background: none; }
+.opponent:first-child { border-top: 0; }
+.opponent:hover { background: var(--panel-2); }
+.opponent[aria-pressed="true"] { background: var(--panel-3); box-shadow: inset 3px 0 0 var(--chalk); }
+.opponent .shirt { width: 38px; height: 38px; }
+.opponent .who b { display: block; font: 600 17px/1.2 var(--font-number); }
+.opponent .who span { color: var(--text-3); font-size: var(--size-small); }
+.result { padding: 2px 9px; border-radius: 3px; background: var(--panel-2); font: 600 15px/1.4 var(--font-number); }
+.result.won { background: var(--grade-5); color: var(--action-ink); }
+.result.lost { background: var(--grade-1); color: var(--danger-ink); }
+.strength { text-align: right; font: 600 24px/1 var(--font-number); }
+#series .versus > div { grid-template-columns: 26px minmax(0, 1fr) 88px minmax(0, 1fr) 26px; }
+#series .bench { flex: 1.2; --columns: 26px minmax(0, 1fr) 40px 30px; }
+
+@media (max-width: 1450px) {
+  #candidates, #crests { grid-template-columns: minmax(0, 384px) minmax(0, 1fr); }
+  #series { grid-template-columns: minmax(0, 1fr) minmax(0, 384px) minmax(0, 330px); }
+  .cup-head .trophy { height: 104px; }
+  .candidate .shirt { width: 60px; height: 60px; }
+  .candidate b, .crest-choice b { font-size: 16px; }
+}
+@media (min-width: 2400px) {
+  #candidates, #crests { grid-template-columns: minmax(0, 640px) minmax(0, 1fr); }
+  #series { grid-template-columns: minmax(0, 1fr) minmax(0, 640px) minmax(0, 560px); }
+  .cup-head .trophy { height: 190px; }
+  .cup-head b { font-size: 34px; }
+  .candidate .shirt { width: 120px; height: 120px; }
+  .crest-choice .shirt { width: 130px; height: 130px; }
+  .candidate b, .crest-choice b { font-size: 24px; }
+  .opponent .shirt { width: 56px; height: 56px; }
+  .opponent .who b { font-size: 22px; }
+}

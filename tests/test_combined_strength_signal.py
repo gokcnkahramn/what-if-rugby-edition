@@ -1,18 +1,39 @@
-"""Tests for the combined national/club strength signal (rankings.
-blended_national_rating, club_strength.club_legacy_rating/percent_capped)
-added alongside the calibration seed-count increase - see README's
-calibration section for the real, measured before/after numbers this
-produced."""
+"""How good a team is: the quality of its squad, and "years of winning" of a country
+(`blended_national_rating`) and of a club (`club_legacy_rating`)."""
 
+import pytest
+
+from rugby_sim.data import ENGLAND_SAMPLE
 from rugby_sim.data.sources.club_strength import (
-    CLUB_CAPPED_WEIGHT, CLUB_CAPPED_WEIGHT_NO_EUROCUP, CLUB_ELO_WEIGHT,
-    CLUB_SQUAD_WEIGHT, CLUB_SQUAD_WEIGHT_NO_EUROCUP, club_legacy_rating, percent_capped,
+    CLUB_CAPPED_WEIGHT, CLUB_ELO_WEIGHT, CLUB_SQUAD_WEIGHT, club_legacy_rating, percent_capped,
 )
 from rugby_sim.models.attributes import Attributes
 from rugby_sim.models.player import Player
 from rugby_sim.models.position import Position
 from rugby_sim.models.team import Lineup, Team
 from rugby_sim.tournament.rankings import NATIONAL_RANKING_WEIGHT, NATIONAL_SQUAD_WEIGHT, blended_national_rating
+
+
+def _with(**attributes):
+    """The sample team, every player with these attributes changed."""
+    lineup = Lineup()
+    for player in ENGLAND_SAMPLE:
+        changed = Attributes(**{**player.attributes.as_dict(), **attributes})
+        lineup.set_starter(player.natural_position, Player(player.name, player.nation, player.natural_position, changed))
+    return lineup
+
+
+def test_the_quality_of_a_squad_is_the_mean_of_what_its_fifteen_are_worth_in_their_positions():
+    lineup = _with()
+    fits = [slot.fit_rating for slot in lineup.starters.values()]
+    assert lineup.squad_quality_score() == pytest.approx(sum(fits) / 15)
+    assert Lineup().squad_quality_score() == 0.0
+
+
+def test_better_players_make_a_better_squad():
+    names = ("pace", "footwork", "offload", "tackling", "strength")
+    strong, weak = (_with(**dict.fromkeys(names, value)) for value in (95, 20))
+    assert strong.squad_quality_score() > weak.squad_quality_score()
 
 
 def test_national_weights_sum_to_one():
@@ -29,12 +50,8 @@ def test_blended_national_rating_matches_inputs_when_they_agree():
     assert abs(blended_national_rating(80.0, 80.0) - 80.0) < 1e-9
 
 
-def test_club_weights_with_eurocup_sum_to_one():
+def test_club_weights_sum_to_one():
     assert abs((CLUB_SQUAD_WEIGHT + CLUB_CAPPED_WEIGHT + CLUB_ELO_WEIGHT) - 1.0) < 1e-9
-
-
-def test_club_weights_without_eurocup_renormalize_to_one():
-    assert abs((CLUB_SQUAD_WEIGHT_NO_EUROCUP + CLUB_CAPPED_WEIGHT_NO_EUROCUP) - 1.0) < 1e-9
 
 
 def _make_team(name="Test Club", caps_by_name=None):
@@ -66,12 +83,12 @@ def test_percent_capped_empty_lineup_is_zero():
     assert percent_capped(team) == 0.0
 
 
-def test_club_legacy_rating_falls_back_when_no_eurocup_data(monkeypatch):
+def test_a_club_without_an_elo_rating_goes_by_the_other_two(monkeypatch):
     import rugby_sim.data.sources.club_strength as club_strength
     monkeypatch.setattr(club_strength, "_sport_eden_rating", lambda sport_eden_team, year: None)
     monkeypatch.setattr(club_strength, "percent_capped", lambda team: 20.0)
     team = _make_team()
     team.lineup.squad_quality_score = lambda: 70.0  # type: ignore[method-assign]
     rating = club_legacy_rating("__unknown_code__", team)
-    expected = 70.0 * CLUB_SQUAD_WEIGHT_NO_EUROCUP + 20.0 * CLUB_CAPPED_WEIGHT_NO_EUROCUP
+    expected = (70.0 * CLUB_SQUAD_WEIGHT + 20.0 * CLUB_CAPPED_WEIGHT) / (CLUB_SQUAD_WEIGHT + CLUB_CAPPED_WEIGHT)
     assert abs(rating - expected) < 1e-9

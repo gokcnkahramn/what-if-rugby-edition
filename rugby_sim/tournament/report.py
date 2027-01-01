@@ -11,12 +11,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
-from ..engine.match_engine import MatchResult
+from ..engine.results import MatchResult
 from ..models.position import Position
 from .fixtures import Fixture
+from .home_grown import HomeGrownAverage
 from .standings import Standings
-from .tournament_stats import PlayerTournamentStats, TeamTournamentStats
-from .transfers import ClubQualificationStanding
+from .tournament_stats import PlayerTournamentStats, TeamTournamentStats, top_scorers
 
 
 @dataclass
@@ -40,15 +40,14 @@ class TournamentReport:
     player_stats_aggregate: Dict[tuple, PlayerTournamentStats] = field(default_factory=dict)
     team_of_tournament: Dict[Position, PlayerTournamentStats] = field(default_factory=dict)
     player_of_tournament: Optional[PlayerTournamentStats] = None
-    # Only set by `run_nations_championship`: every finals-weekend match's
-    # real decisive winner (Grand Final + the 5 placement matches), keyed
-    # by stage name - see that method for why all 6 get `decide_winner=True`.
-    finals_placements: Dict[str, str] = field(default_factory=dict)
-    # Season mode Phase 2 (see `transfers.py`'s own "Phase 2" docstring
-    # section) - real matchday-squad EQP/JIFF season-average compliance,
-    # keyed by club display name. Only set by `run_real_club` for
-    # Premiership/Top 14/Pro D2; empty for every other league/competition.
-    qualification_report: Dict[str, ClubQualificationStanding] = field(default_factory=dict)
+    # How many home-grown players each club named, in leagues that ask for them.
+    qualification_report: Dict[str, HomeGrownAverage] = field(default_factory=dict)
+
+    @property
+    def winner(self) -> Optional[str]:
+        """The champion. A competition without a final is won by whoever is on top of its table."""
+        table = self.standings.table() if self.standings else []
+        return self.champion or (table[0].team if table else None)
 
     def print_report(self) -> None:
         print(f"\n=== {self.name} ===")
@@ -78,13 +77,10 @@ class TournamentReport:
                     f"{s.injuries} injuries, {s.substitutions} subs"
                 )
         if self.player_stats_aggregate:
-            top_scorers = sorted(
-                (s for s in self.player_stats_aggregate.values() if s.points > 0),
-                key=lambda s: s.points, reverse=True,
-            )[:10]
-            if top_scorers:
+            scorers = top_scorers(self.player_stats_aggregate, 10)
+            if scorers:
                 print("\n-- Tournament top scorers --")
-                for s in top_scorers:
+                for s in scorers:
                     print(
                         f"  {s.player.name} ({s.team}): {s.points} pts "
                         f"({s.tries} tries, {s.conversions} conv, {s.penalty_goals} pens) "
@@ -93,10 +89,10 @@ class TournamentReport:
         if self.team_of_tournament:
             print("\n-- Team of the Tournament --")
             for position, s in self.team_of_tournament.items():
-                print(f"  {position.value}: {s.player.name} ({s.team}) - avg {s.average_performance}")
+                print(f"  {position.value}: {s.player.name} ({s.team}) - {s.average_rating10}")
         if self.player_of_tournament:
             s = self.player_of_tournament
             print(
                 f"\nPlayer of the Tournament: {s.player.name} ({s.team}) - "
-                f"avg performance {s.average_performance} over {s.matches_started} starts"
+                f"average rating {s.average_rating10} over {s.matches_started} starts"
             )

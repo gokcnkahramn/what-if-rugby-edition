@@ -1,0 +1,69 @@
+/* Season: whose it is, the home of its manager, and his career. The transfer window is in market.css. */
+
+/* -- the team and the year ------------------------------------------------------ */
+#season-team[data-tab="team"] { grid-template-columns: minmax(0, 1fr) minmax(0, 350px) minmax(0, 330px); }
+#season-team .column { grid-template-rows: auto auto minmax(0, 1fr); }
+#season-team .settings { align-self: start; }
+.cups { align-self: start; max-height: min(100%, 280px); }
+.cups > div { flex: 0 1 240px; min-height: 0; display: flex; justify-content: space-evenly; gap: 16px; padding: 12px; }
+.cups > div .trophy { min-width: 0; height: 100%; }
+.leagues { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.leagues button { display: grid; justify-items: center; gap: 4px; min-width: 0; padding: 5px 2px; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(0, 0, 0, .18); color: var(--text-2); font-size: var(--size-small); }
+.leagues button span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.leagues button:hover { border-color: var(--chalk); }
+.leagues button[aria-pressed="true"] { border-color: var(--chalk); background: var(--panel-3); color: var(--chalk); }
+.year-row { padding: 0 16px 12px; } .year-row .segments { display: grid; }
+
+/* -- the logos of its competitions, at the end of the tabs ---------------------------- */
+.tabs .hint:has(.which) { align-self: stretch; }
+.which { display: flex; gap: 2px; height: 100%; }
+.tabs .which button { display: grid; place-items: center; padding: 0 5px; opacity: .6; }
+.tabs .which button:hover, .tabs .which button[aria-pressed="true"] { opacity: 1; }
+.tabs .which button[aria-pressed="true"] { box-shadow: inset 0 -2px 0 var(--chalk); }
+.tabs .which button:disabled { opacity: .25; }
+
+/* -- what a manager looks at first ------------------------------------------------------ */
+#hub[data-view="home"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, .86fr); }
+#hub[data-view="home"] .column { grid-template-rows: minmax(0, 1fr) auto; }
+#hub[data-view="home"] .the-end > header { border-top: 1px solid var(--line); }
+#hub[data-view="home"] .the-end > .pages { flex: 1 1 24%; }
+#hub[data-view="home"] .the-end .scene { flex: 1 1 46%; grid-template-rows: minmax(0, 1fr) auto; }
+#hub[data-view="home"] .the-end .scene:not(:has(.trophy)) { grid-template-rows: auto; }
+#hub[data-view="home"] .cups { place-self: stretch; max-height: none; }
+#hub[data-view="home"] .cups .trophy { height: 100%; max-width: 46%; }
+#hub[data-view="home"] .scene > p { grid-template-columns: auto auto; gap: 0 14px; text-align: left; }
+#hub[data-view="home"] .scene > p .crest { grid-row: span 2; }
+.letter { min-width: 0; display: grid; }
+.letter > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.letter > b { font-weight: 600; } .letter > small { color: var(--text-3); font-size: var(--size-small); } .letter > .up { color: var(--grade-5); } .letter > .down { color: var(--danger); }
+.board p { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 7px 12px; border-top: 1px solid var(--line); color: var(--text-2); }
+.board .goal { border: 0; font: 600 17px/1.2 var(--font-number); color: var(--text); }
+.board p > b { color: var(--text); }
+.confidence { display: inline-flex; align-items: center; gap: 8px; }
+.confidence i { width: 84px; height: 7px; border-radius: 4px; background: var(--panel-3); overflow: hidden; }
+.confidence i::before { content: ""; display: block; width: var(--value); height: 100%; background: var(--grade); }
+.confidence small { font-weight: 600; }
+
+/* -- the seasons of a career --------------------------------------------------------------- */
+#hub[data-view="career"] { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); }
+.players .year b { font-size: 19px; }
+.ended { min-width: 0; display: grid; grid-template-columns: repeat(var(--across), minmax(0, 1fr)); gap: 3px 12px; }
+.ended > span { min-width: 0; display: flex; align-items: center; gap: 7px; color: var(--text-2); }
+.ended small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ended .trophy { height: 24px; } .ended .won { color: var(--gold); }
+.players .best { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.best b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.players .confidence i { width: 44px; }
+.all-won .shelf { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--across), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 14px 8px; padding: 14px; }
+.all-won .shelf > span { min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; gap: 4px; color: var(--text-2); }
+.all-won .shelf .trophy { height: 100%; max-width: 100%; }
+
+@media (max-width: 1450px) {
+  #season-team[data-tab="team"] { grid-template-columns: minmax(0, 1fr) minmax(0, 312px) minmax(0, 300px); }
+  #hub[data-view="career"] { grid-template-columns: minmax(0, 1fr) minmax(0, 240px); }
+}
+@media (min-width: 2400px) {
+  #season-team[data-tab="team"] { grid-template-columns: minmax(0, 1fr) minmax(0, 540px) minmax(0, 480px); }
+  #hub[data-view="career"] { grid-template-columns: minmax(0, 1fr) minmax(0, 460px); }
+  .board .goal { font-size: 21px; } .confidence i { width: 160px; } .players .confidence i { width: 64px; }
+}

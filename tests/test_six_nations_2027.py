@@ -4,7 +4,8 @@ from rugby_sim.data.sources.six_nations_2027 import (
     parse_fixtures,
 )
 from rugby_sim.data.sources.wikipedia_squad import fetch_wikitext
-from rugby_sim.tournament.real_fixtures import TOURNAMENTS, load_real_fixtures
+from rugby_sim.tournament.named_tournaments import TOURNAMENTS
+from rugby_sim.tournament.real_fixtures import load_real_fixtures
 
 
 def test_parse_fixtures_real_wikitext():
@@ -49,7 +50,8 @@ def test_load_real_fixtures_falls_back_to_wikipedia_for_2027():
 
 
 def test_run_real_six_nations_2027_end_to_end():
-    from rugby_sim.data.sources.pool_builder import ALL_TEAM_IDS, build_season_pool
+    from rugby_sim.data.sources.pool_builder import build_season_pool
+    from rugby_sim.data.sources.union_registry import ALL_TEAM_IDS
     from rugby_sim.tournament.tournament import Tournament
 
     code_by_nation = {nation: code for code, (_, _, nation) in ALL_TEAM_IDS.items()}

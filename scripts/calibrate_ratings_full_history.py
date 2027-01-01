@@ -1,18 +1,8 @@
 """Broadened calibration harness: same Monte Carlo win-rate method as
-`calibrate_ratings.py`/`calibrate_club_ratings.py`, but pooled across EVERY
-real fixture with a recorded score that this project can resolve for
-2022-2026, across both national unions (`UNION_REGISTRY`, tier1+tier2 - the
-ones with a real rugbydata `team_id`) and all 4 real club leagues
-(`CLUB_REGISTRY`). A single tournament-season (15 or 90 fixtures) is too
-small a sample to tell a real signal from seed noise - this pools thousands
-of real, scored matches instead.
-
-Real scores are read the same way `calibrate_club_ratings.py` already does
-for clubs: `rugby_data_client.fetch_team_matches(team_id)` has `score`/
-`team_vs_score`/`match_id` columns for BOTH club and national teams (the
-older claim in `calibrate_ratings.py`'s docstring, that national matches
-have no score field, is NOT true dataset-wide - only a minority of rows per
-team happen to have it populated; this script just uses whichever rows do).
+`calibrate_ratings.py`/`calibrate_club_ratings.py`, but with every result
+from 2022 to 2026 that is known for two countries or two clubs of the game
+(`real_results.py`). A single season (15 or 90 matches) is too small a
+sample to tell a real signal from chance.
 
 Also runs a small weight grid-search for both blends (not an ML sweep - a
 handful of defensible points per blend, per this project's own calibration
@@ -24,19 +14,19 @@ fixtures x 21 seeds x several grid points - expect tens of minutes).
 
 from __future__ import annotations
 
-import itertools
 import sys
-from collections import Counter, defaultdict
+import zlib
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from real_results import club_results, national_results
+
 from rugby_sim.data.sources.auto_draft import auto_draft_lineup, auto_draft_team
 from rugby_sim.data.sources.club_pool_builder import build_club_pool
 from rugby_sim.data.sources.club_registry import CLUB_REGISTRY
-from rugby_sim.data.sources.club_strength import club_legacy_rating as _club_legacy_rating_default
 from rugby_sim.data.sources.pool_builder import build_union_pool
-from rugby_sim.data.sources.rugby_data_client import fetch_team_matches
 from rugby_sim.data.sources.union_registry import UNION_REGISTRY
 from rugby_sim.engine.match_engine import MatchEngine
 from rugby_sim.models.team import Team
@@ -52,66 +42,13 @@ def real_winner(hs: float, as_: float) -> str:
     return "home" if hs > as_ else "away"
 
 
-def _scores_for_team(team_id: str) -> list:
-    """[(match_id, game_date, home_team, home_score, away_team, away_score)]
-    for every real, scored match on this team's own log - home/away resolved
-    from the `home_away` column when present, else this team's row is
-    treated as home (matches `calibrate_club_ratings.py`'s simpler
-    treatment, since swapping which side is "home" barely matters for a
-    neutral-draw style aggregate accuracy check)."""
-    df = fetch_team_matches(team_id)
-    if df is None or df.empty:
-        return []
-    rows = df.dropna(subset=["score", "team_vs_score", "match_id"])
-    out = []
-    for _, row in rows.iterrows():
-        out.append((row["match_id"], str(row["game_date"]), row["team"], float(row["score"]),
-                     row["team_vs"], float(row["team_vs_score"])))
-    return out
-
-
-def collect_national_fixtures() -> list:
-    """One entry per real, scored, deduplicated national fixture in
-    2022-2026: (year, home_name, away_name, home_score, away_score)."""
-    unions = [u for u in UNION_REGISTRY if u.dataset_team_id]
-    by_match = {}
-    name_by_id = {u.dataset_team_id: u.nation for u in unions}
-    for u in unions:
-        for mid, date, team, hs, team_vs, as_ in _scores_for_team(u.dataset_team_id):
-            year = date[:4]
-            if year not in YEARS or mid in by_match:
-                continue
-            if team_vs not in [x.dataset_team_name or x.nation for x in unions]:
-                continue
-            by_match[mid] = (year, team, hs, team_vs, as_)
-    fixtures = []
-    name_by_raw = {}
-    for u in unions:
-        name_by_raw[u.dataset_team_name or u.nation] = u.nation
-    for mid, (year, home_raw, hs, away_raw, as_) in by_match.items():
-        home = name_by_raw.get(home_raw)
-        away = name_by_raw.get(away_raw)
-        if home and away:
-            fixtures.append((year, home, away, hs, as_))
-    return fixtures, unions
+def collect_national_fixtures() -> tuple:
+    """([(year, name, other name, score, other score), ...], the unions that can have one)"""
+    return [tuple(result) for result in national_results(YEARS).values()], [u for u in UNION_REGISTRY if u.dataset_team_id]
 
 
 def collect_club_fixtures() -> list:
-    """One entry per real, scored, deduplicated club fixture in 2022-2026:
-    (year, home_name, away_name, home_score, away_score)."""
-    by_match = {}
-    name_by_raw = {c.dataset_team_name: c.name for c in CLUB_REGISTRY}
-    for c in CLUB_REGISTRY:
-        for mid, date, team, hs, team_vs, as_ in _scores_for_team(c.dataset_team_id):
-            year = date[:4]
-            if year not in YEARS or mid in by_match:
-                continue
-            if team_vs not in name_by_raw:
-                continue
-            by_match[mid] = (year, name_by_raw.get(team, team), hs, name_by_raw[team_vs], as_)
-    fixtures = [(year, h, a, hs, as_) for year, (year2, h, hs, a, as_) in
-                ((y, (y, h, hs, a, as_)) for y, h, hs, a, as_ in by_match.values())]
-    return fixtures
+    return [tuple(result) for result in club_results(YEARS).values()]
 
 
 def build_national_teams(unions, years_needed: set) -> dict:
@@ -175,7 +112,7 @@ def mc_metric(fixtures, teams, legacy_fn, runs=RUNS_PER_FIXTURE, label="") -> tu
         legacy = legacy_fn(year, home, away)
         outcomes = Counter()
         for run_i in range(runs):
-            seed = hash((year, home, away, run_i, legacy is not None)) & 0xFFFFFFFF
+            seed = zlib.crc32(repr((year, home, away, run_i)).encode())  # the same matches every time
             result = MatchEngine(home_team, away_team, seed=seed, team_legacy_rating=legacy).run()
             w = result.winner
             if w is None:

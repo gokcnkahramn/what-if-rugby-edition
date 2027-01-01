@@ -36,10 +36,13 @@ data" convention as every other module in this project.
 
 from __future__ import annotations
 
+import logging
 import os
 from typing import Dict, Optional
 
 from .team_logos import CLUB_TROPHY_DIR, NATIONAL_TROPHY_DIR, _ensure_png, _fetch_thumbnail_png
+
+logger = logging.getLogger(__name__)
 
 # Same national/club split `competition_logos.py` uses for its own
 # tournament logos, applied here to trophy photos - see `web/logos`'s own
@@ -128,9 +131,10 @@ def fetch_all_trophy_images() -> Dict[str, bool]:
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     results = fetch_all_trophy_images()
     ok = [c for c, found in results.items() if found]
     fail = [c for c, found in results.items() if not found]
-    print(f"Trophy images cached: {len(ok)}/{len(results)}")
+    logger.info("Trophy images cached: %d/%d", len(ok), len(results))
     if fail:
-        print(f"Failed (not an error - will fall back to logo): {', '.join(fail)}")
+        logger.info("Failed (not an error - will fall back to logo): %s", ', '.join(fail))

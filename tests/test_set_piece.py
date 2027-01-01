@@ -1,10 +1,5 @@
-"""Verification for real set-piece (scrum/lineout) resolution (match-engine-
-depth Phase 5 - see the plan file's "Match engine depth, phase 5" section):
-a drive now rolls an explicit "possession origin" (scrum/lineout/open play)
-instead of treating every drive as a contested set piece, and a scrum/
-lineout drive is resolved via NAMED individual players (a specific hooker's
-throw, a specific jumper, a specific front-row pairing), not a team-wide
-average."""
+"""Scrums and lineouts of the Old Engine: how many there are, and that the
+players who take part in them decide them."""
 
 from rugby_sim.data import ENGLAND_SAMPLE
 from rugby_sim.engine import MatchEngine
@@ -24,28 +19,15 @@ def _team(name, attrs=None):
     return Team(name=name, short_code=name[:3].upper(), lineup=lineup)
 
 
-def test_scrum_and_lineout_counts_land_in_a_plausible_range_per_match():
-    # Statistical, many-seed check (RNG noise on one run proves nothing) -
-    # these should be single digits to low teens per team, not 0 and not
-    # anywhere near the ~32 total drives a match runs (that would mean
-    # every single drive was treated as a set piece, the old bug this
-    # pass fixed).
-    scrums, lineouts, drives = [], [], []
-    for seed in range(30):
-        home, away = _team("Home"), _team("Away")
-        result = MatchEngine(home, away, seed=seed).run()
-        scrums.append(result.stats["Home"].scrums_won + result.stats["Away"].scrums_won)
-        lineouts.append(result.stats["Home"].lineouts_won + result.stats["Away"].lineouts_won)
-        drives.append(result.stats["Home"].possessions + result.stats["Away"].possessions)
-
-    avg_scrums = sum(scrums) / len(scrums)
-    avg_lineouts = sum(lineouts) / len(lineouts)
-    avg_drives = sum(drives) / len(drives)
-    assert 4 <= avg_scrums <= 20
-    assert 4 <= avg_lineouts <= 24
-    # Not every drive is a set piece - the combined total should be a
-    # genuine subset of all drives, not close to all of them.
-    assert (avg_scrums + avg_lineouts) < avg_drives
+def test_as_many_scrums_and_lineouts_as_in_a_real_match():
+    # Both sides together, in the Six Nations: 12 to 14 scrums, 28 lineouts.
+    results = [MatchEngine(_team("Home"), _team("Away"), seed=seed).run() for seed in range(30)]
+    scrums, lineouts = (
+        sum(getattr(stats, name) for result in results for stats in result.stats.values()) / len(results)
+        for name in ("scrums_contested", "lineouts_contested")
+    )
+    assert 10 <= scrums <= 17
+    assert 24 <= lineouts <= 33
 
 
 def test_a_much_stronger_scrum_concedes_far_fewer_scrum_penalties():
@@ -53,11 +35,12 @@ def test_a_much_stronger_scrum_concedes_far_fewer_scrum_penalties():
     # with: the team with the put-in wins their own clean ball the large
     # majority of the time regardless of scrum strength (realistic - most
     # real scrums ARE won by the put-in side), so `scrums_won` barely moves
-    # with `scrum_edge` at all (verified: 801 vs 814 over 150 seeds each -
-    # no real signal). Scrum dominance shows up in `p_scrum_penalty`
-    # instead - a much stronger scrum should concede far FEWER scrum
-    # penalties, which is directly, reliably measurable (verified: 14 vs
-    # 24 conceded over 60 seeds for this exact attribute pair).
+    # with it at all (verified: 801 vs 814 over 150 seeds each - no real
+    # signal). Scrum dominance shows up in the penalties instead
+    # (`scrum_chances` in `engine/rules/set_pieces.py`) - a much stronger
+    # scrum should concede far FEWER scrum penalties, which is directly,
+    # reliably measurable (verified: 14 vs 24 conceded over 60 seeds for
+    # this exact attribute pair).
     strong_attrs = dict(scrummaging=95, strength=90)
     weak_attrs = dict(scrummaging=15, strength=15)
 
@@ -67,7 +50,7 @@ def test_a_much_stronger_scrum_concedes_far_fewer_scrum_penalties():
             home = _team("Home", attrs=home_attrs)
             away = _team("Away")
             result = MatchEngine(home, away, seed=seed).run()
-            total += sum(1 for e in result.events if "at the scrum" in e.text and e.team == "Home")
+            total += sum(e.kind == "penalty" and e.team == "Home" and "at the scrum" in e.text for e in result.events)
         return total
 
     assert scrum_penalties_conceded(strong_attrs) < scrum_penalties_conceded(weak_attrs)
@@ -102,7 +85,7 @@ def test_open_play_origin_drive_never_touches_set_piece_stats():
     result = engine.result
     engine.rng = _ConstFakeRng(0.99)
 
-    engine._resolve_drive(home, away, 1, result)
+    engine._resolve_drive(home, away)
 
     assert result.stats["Home"].scrums_won == 0
     assert result.stats["Home"].lineouts_won == 0
@@ -110,18 +93,12 @@ def test_open_play_origin_drive_never_touches_set_piece_stats():
     assert result.stats["Away"].lineouts_won == 0
 
 
-def test_best_lineout_jumper_and_weakest_scrum_player_are_real_position_holders():
-    home = _team("Home")
-    engine = MatchEngine(home, home, seed=1)
+def test_jumpers_and_front_row_are_who_they_should_be():
+    engine = MatchEngine(_team("Home"), _team("Away"), seed=1)
     engine.start()
-    jumper = engine._best_lineout_jumper(home)
-    assert jumper is not None
-    lineout_group = CATEGORY_POSITION_GROUPS["lineout"]
-    jumper_slot = next(s for s in engine._active[home.name].values() if s.player is jumper)
-    assert jumper_slot.position in lineout_group
-
-    weakest = engine._weakest_scrum_player(home)
-    assert weakest is not None
-    scrum_positions = (Position.LOOSEHEAD_PROP, Position.HOOKER, Position.TIGHTHEAD_PROP)
-    weakest_slot = next(s for s in engine._active[home.name].values() if s.player is weakest)
-    assert weakest_slot.position in scrum_positions
+    playing = {id(slot.player): position for position, slot in engine._active["Home"].items()}
+    assert playing[id(engine._jumper(engine.home))] in CATEGORY_POSITION_GROUPS["lineout"]
+    front_row = engine._front_row(engine.home)
+    assert {playing[id(player)] for player in front_row} == {Position.LOOSEHEAD_PROP, Position.TIGHTHEAD_PROP}
+    best, weakest = (player.attributes.scrummaging for player in front_row)
+    assert best >= weakest

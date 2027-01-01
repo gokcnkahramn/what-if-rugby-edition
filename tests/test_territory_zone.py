@@ -1,15 +1,11 @@
-"""Verification for the engine's field-position model (see
-`MatchEngine.Zone`/`_advance_zone`/`_zone_relative_to`, `MATCH_ENGINE_MODEL.md`
-item 3): a 5-zone (HOME_TRYLINE/HOME_22/MIDFIELD/AWAY_22/AWAY_TRYLINE)
-territory tracker that gates try/penalty-kick probability, plus the
-lateral `Side` dimension (LEFT/MIDDLE/RIGHT) that biases which wing scores
-a try - and the `zone` field every `CommentaryEvent` carries."""
+"""Where the ball is in the Old Engine: five zones, three sides, and what they do to
+tries and penalties."""
 
 from collections import Counter
 
 from rugby_sim.data import ENGLAND_SAMPLE
 from rugby_sim.engine import MatchEngine
-from rugby_sim.engine.match_engine import Side, Zone
+from rugby_sim.engine.rules.zones import Side, Zone
 from rugby_sim.models import Attributes, Lineup, Player, Position, Team
 
 ALL_ZONES = ("home_tryline", "home_22", "midfield", "away_22", "away_tryline")
@@ -80,7 +76,7 @@ def test_try_rate_is_much_higher_near_the_attacking_line_than_pinned_in_own_terr
         home, away = _team("Home"), _team("Away")
         result = MatchEngine(home, away, seed=seed).run()
         for e in result.events:
-            if not e.text.startswith("TRY!"):
+            if not e.kind.startswith("try"):
                 continue
             buckets[_relative_zone(e.zone, e.team == home.name)] += 1
 
@@ -99,40 +95,16 @@ def test_commentary_events_carry_a_zone_and_a_side():
     assert all(e.side in ("left", "middle", "right") for e in result.events)
 
 
-def test_commentary_events_carry_each_sides_real_live_tactical_tendency():
-    """Pitch-visualization follow-up: every event also carries both teams'
-    REAL, live [-1, 1] tactical tendency at that exact moment (not a
-    once-per-match snapshot) - confirms the frontend has what it needs to
-    shape the 2D formation diagram around each team's real identity."""
-    home, away = _team("Home"), _team("Away")
-    result = MatchEngine(home, away, seed=7, tactics={"Home": {"attack_shape": "forward_heavy"}}).run()
-    assert result.events
-    for e in result.events:
-        for field in (
-            "home_attack_shape", "home_defensive_style", "home_kick_tendency",
-            "away_attack_shape", "away_defensive_style", "away_kick_tendency",
-        ):
-            value = getattr(e, field)
-            assert value is not None and -1.0 <= value <= 1.0
-    # Home's manager-chosen "forward_heavy" override is a real, fixed 0.8 -
-    # not just "some non-null number" - confirming this isn't a stale
-    # once-at-kickoff value either, since it holds across every event.
-    assert all(e.home_attack_shape == 0.8 for e in result.events)
-
-
 def test_penalty_kicks_at_posts_are_never_attempted_pinned_in_own_territory():
-    # `_score_penalty_chance` is zone-gated (closes `MATCH_ENGINE_MODEL.md`
-    # item 3's "deep territory heuristics omitted for simplicity" note) -
-    # pinned in their own 22 OR right on their own try line, a side should
-    # always kick for territory instead, regardless of kicker skill.
+    # From there a side always kicks to touch, however good its kicker is.
     at_posts = Counter()
     to_corner = Counter()
     for seed in range(80):
         home, away = _team("Home"), _team("Away")
         result = MatchEngine(home, away, seed=seed).run()
         for e in result.events:
-            is_posts = "kicks the penalty" in e.text or "penalty attempt is off target" in e.text
-            is_corner = "kick to the corner" in e.text
+            is_posts = e.kind in ("penalty_goal", "penalty_missed")
+            is_corner = e.kind in ("to_the_corner", "to_touch")
             if not (is_posts or is_corner):
                 continue
             rel = _relative_zone(e.zone, e.team == home.name)

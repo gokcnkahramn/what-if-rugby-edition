@@ -17,9 +17,12 @@ committed, ordinary static files, not fetched per request.
 
 from __future__ import annotations
 
+import logging
 import os
 
 from .team_logos import _get_bytes, _get_json
+
+logger = logging.getLogger(__name__)
 
 WEB_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "web")
 
@@ -73,5 +76,6 @@ def generate_favicon() -> None:
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     generate_favicon()
-    print("favicon.ico + favicon-180.png written to rugby_sim/web/")
+    logger.info("favicon.ico + favicon-180.png written to rugby_sim/web/")

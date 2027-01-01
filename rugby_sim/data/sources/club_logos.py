@@ -17,6 +17,7 @@ never needs to know "club" and "union" are two different sources.
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Dict, Optional
 
@@ -24,8 +25,11 @@ from .club_registry import CLUB_REGISTRY
 from .team_logos import CLUB_CREST_DIR, _clean_filename, _fetch_thumbnail_png, safe_logo_stem
 from .wikipedia_squad import fetch_wikitext
 
+logger = logging.getLogger(__name__)
+
+# `club_list.py` names no page of the Kavaliers, because a page there is asked for a squad as well.
 CLUB_LOGO_PAGES: Dict[str, str] = {
-    e.code: e.wiki_page_title for e in CLUB_REGISTRY if e.wiki_page_title
+    **{e.code: e.wiki_page_title for e in CLUB_REGISTRY if e.wiki_page_title}, "KAV": "Boland Cavaliers",
 }
 
 _IMAGE_FIELD_RE = re.compile(r"\|\s*image\s*=\s*([^\n|]+)")
@@ -42,6 +46,9 @@ _IMAGE_FIELD_RE = re.compile(r"\|\s*image\s*=\s*([^\n|]+)")
 _FRWIKI_API = "https://fr.wikipedia.org/w/api.php"
 _FRWIKI_LOGO_FALLBACKS: Dict[str, str] = {
     "TLN": "Logo RC Toulon (3 Étoiles) 2020.svg",
+    # Nice was called Stade Niçois in the season it has in the game. Its page shows the crest of
+    # today's Nissa Rugby, this is the one of 2020 to 2025.
+    "NIC": "Logo Stade Niçois Rugby - 2020.svg",
 }
 
 
@@ -85,15 +92,16 @@ def fetch_all_club_logos() -> Dict[str, bool]:
     (`python -m rugby_sim.data.sources.club_logos`), same convention as
     `team_logos.fetch_all_logos`."""
     results = {}
-    for code in CLUB_LOGO_PAGES:
+    for code in {**CLUB_LOGO_PAGES, **_FRWIKI_LOGO_FALLBACKS}:
         results[code] = bool(get_club_logo_path(code))
     return results
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     results = fetch_all_club_logos()
     ok = [c for c, found in results.items() if found]
     fail = [c for c, found in results.items() if not found]
-    print(f"Club logos cached: {len(ok)}/{len(results)}")
+    logger.info("Club logos cached: %d/%d", len(ok), len(results))
     if fail:
-        print(f"No usable image= field found for these (not an error): {', '.join(fail)}")
+        logger.info("No usable image= field found for these (not an error): %s", ', '.join(fail))

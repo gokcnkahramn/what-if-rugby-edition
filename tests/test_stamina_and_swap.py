@@ -1,14 +1,7 @@
 from rugby_sim.data import ENGLAND_SAMPLE, POOLS
 from rugby_sim.engine import MatchEngine
-from rugby_sim.engine.match_engine import MAX_SUBSTITUTIONS
-from rugby_sim.data.sources.auto_draft import auto_draft_lineup, auto_draft_team
+from rugby_sim.data.sources.auto_draft import auto_draft_lineup
 from rugby_sim.models import Attributes, Lineup, Player, Position, Team
-from rugby_sim.tournament import Tournament
-from rugby_sim.tournament.availability import (
-    REST_PENALTY_CONDITION_MAX,
-    REST_PENALTY_CONDITION_MIN,
-    TournamentAvailability,
-)
 
 
 def _team_with_bench(name):
@@ -34,8 +27,7 @@ def test_swap_positions_exchanges_the_two_players_and_logs_an_event():
     assert active[Position.FLY_HALF].player is fullback
     assert active[Position.FULLBACK].player is fly_half
     assert engine.result.stats[home.name].substitutions == 0  # not a substitution
-    swap_events = [e for e in engine.result.events if "Positional swap" in e.text]
-    assert swap_events
+    assert "swap" in [e.kind for e in engine.result.events]
 
 
 def test_swap_positions_rejects_same_position_or_unfilled_slot():
@@ -128,11 +120,11 @@ def test_decay_rate_differs_by_fitness_strength_and_pace():
 
     engine_low = MatchEngine(home_low, away, seed=1)
     engine_low.start()
-    engine_low._decay_stamina(home_low, away, drive_minutes=20)
+    engine_low._decay_stamina(home_low, away, minutes=20)
 
     engine_high = MatchEngine(home_high, away, seed=1)
     engine_high.start()
-    engine_high._decay_stamina(home_high, away, drive_minutes=20)
+    engine_high._decay_stamina(home_high, away, minutes=20)
 
     assert engine_low.condition_for(low) < engine_high.condition_for(high)
 
@@ -160,11 +152,11 @@ def test_decay_rate_differs_by_position_workload():
 
     engine_prop = MatchEngine(home_prop, away, seed=1)
     engine_prop.start()
-    engine_prop._decay_stamina(home_prop, away, drive_minutes=20)
+    engine_prop._decay_stamina(home_prop, away, minutes=20)
 
     engine_nine = MatchEngine(home_nine, away, seed=1)
     engine_nine.start()
-    engine_nine._decay_stamina(home_nine, away, drive_minutes=20)
+    engine_nine._decay_stamina(home_nine, away, minutes=20)
 
     assert engine_prop.condition_for(prop) < engine_nine.condition_for(nine)
 
@@ -194,12 +186,12 @@ def test_decay_rate_is_faster_against_a_stronger_attacking_opponent():
 
     engine_vs_weak = MatchEngine(home, weak_opponent, seed=1)
     engine_vs_weak.start()
-    engine_vs_weak._decay_stamina(home, weak_opponent, drive_minutes=20)
+    engine_vs_weak._decay_stamina(home, weak_opponent, minutes=20)
 
     home2 = _team_with_bench("Home")
     engine_vs_strong = MatchEngine(home2, strong_opponent, seed=1)
     engine_vs_strong.start()
-    engine_vs_strong._decay_stamina(home2, strong_opponent, drive_minutes=20)
+    engine_vs_strong._decay_stamina(home2, strong_opponent, minutes=20)
 
     tracked_weak = engine_vs_weak.active_lineup(home)[Position.NUMBER_8].player
     tracked_strong = engine_vs_strong.active_lineup(home2)[Position.NUMBER_8].player
@@ -231,74 +223,10 @@ def test_auto_draft_without_condition_is_unaffected_friendly_and_draft_mode():
         assert lineup_a.starters[pos].player is lineup_b.starters[pos].player
 
 
-# ------------------ item 3: tournament rest bookkeeping ---------------------
-
-def test_tournament_availability_tracks_rest_between_matches():
-    availability = TournamentAvailability()
-    pool = POOLS["ENG"](season="2026")
-    availability.mark_squad("ENG", {id(p) for p in pool[:23]})
-
-    condition = availability.starting_condition("ENG", pool)
-    for p in pool[:23]:
-        assert REST_PENALTY_CONDITION_MIN <= condition[id(p)] <= REST_PENALTY_CONDITION_MAX
-    # a player never selected into last match's squad isn't penalized
-    assert id(pool[-1]) not in condition or pool[-1] in pool[:23]
-
-
-def test_squads_mode_tournament_runs_with_rest_bookkeeping_wired_through():
-    # End-to-end smoke check: a squads-mode round robin still runs fine with
-    # the new condition bookkeeping threaded through `_resolve_team_for_match`
-    # /`_play` (item 3's tournament integration) - not asserting exact
-    # numbers (randomized match outcomes), just that nothing breaks and the
-    # availability ledger actually recorded a squad.
-    squads = {code: POOLS[code](season="2026") for code in ["ENG", "FRA", "IRE", "SCO"]}
-    tournament = Tournament(squads=squads)
-    report = tournament.run_round_robin(seed=5)
-    assert len(report.results) == 6
-    assert tournament.availability._last_squad  # at least one team's squad was recorded
-
-
-# ------------------- item 4: AI-only squads-mode fixtures still get injuries
-# sidelined for their NEXT match (confirms the existing design actually works
-# end-to-end, not just architecturally) ---------------------------------
-
-def test_ai_only_fixture_injury_sidelines_player_for_that_teams_next_match():
-    squads = {"ENG": POOLS["ENG"](season="2026"), "FRA": POOLS["FRA"](season="2026")}
-    tournament = Tournament(squads=squads)  # no my_team/pause_hook - a fully AI/auto-simmed fixture
-    import rugby_sim.engine.match_engine as me
-    original = me.P_INJURY_PER_DRIVE
-    original_tiers = me.INJURY_SEVERITY_TIERS
-    me.P_INJURY_PER_DRIVE = 1.0  # force at least one injury per drive, deterministically
-    # Also force every injury's rolled severity tier to one with a non-zero
-    # layoff (since severity now varies - see INJURY_SEVERITY_TIERS - a
-    # "knock" rolls 0 matches missed, which would make this test about
-    # sidelining flaky/meaningless; this test is specifically about the
-    # sidelining mechanism, not severity distribution, so it pins severity).
-    me.INJURY_SEVERITY_TIERS = (("muscle strain", 1.0, 1),)
-    try:
-        eng_team = tournament._resolve_team_for_match("ENG")
-        fra_team = tournament._resolve_team_for_match("FRA")
-        result = MatchEngine(eng_team, fra_team, seed=11).run()
-        tournament.availability.record_match(result)
-    finally:
-        me.P_INJURY_PER_DRIVE = original
-        me.INJURY_SEVERITY_TIERS = original_tiers
-
-    injured_eng = [p for team_name, p in result.injured_players if team_name == "ENG"]
-    assert injured_eng, "expected at least one ENG injury with P_INJURY_PER_DRIVE forced to 1.0"
-
-    # The same mechanism `_resolve_team_for_match` uses for every squads-mode
-    # team, human-picked or AI-auto-drafted alike (no special-casing) -
-    # confirms item 4: an AI-only fixture's injury really does sideline that
-    # player from ENG's pool for their next match.
-    available_next = tournament.availability.filter_available("ENG", squads["ENG"])
-    assert injured_eng[0] not in available_next
-
-
 # ------------------- injury severity tiers --------------------------------
 
 def test_injury_severity_tiers_are_a_named_inspectable_table():
-    from rugby_sim.engine.match_engine import INJURY_SEVERITY_TIERS
+    from rugby_sim.engine.rules.injuries import INJURY_SEVERITY_TIERS
 
     names = [tier[0] for tier in INJURY_SEVERITY_TIERS]
     assert len(names) == len(set(names))  # no duplicate tier names
@@ -314,7 +242,7 @@ def test_injury_severity_tiers_are_a_named_inspectable_table():
 
 
 def test_apply_injury_records_a_severity_and_layoff_from_the_table():
-    from rugby_sim.engine.match_engine import INJURY_SEVERITY_TIERS
+    from rugby_sim.engine.rules.injuries import INJURY_SEVERITY_TIERS
 
     home, away = _team_with_bench("Home"), _team_with_bench("Away")
     engine = MatchEngine(home, away, seed=1)
@@ -328,154 +256,6 @@ def test_apply_injury_records_a_severity_and_layoff_from_the_table():
     assert detail["severity"] in {name for name, _, _ in INJURY_SEVERITY_TIERS}
     layoff_by_name = {name: layoff for name, _, layoff in INJURY_SEVERITY_TIERS}
     assert detail["layoff_matches"] == layoff_by_name[detail["severity"]]
-
-
-# ------------------- live "matches until return" bookkeeping ---------------
-
-def test_matches_remaining_is_live_and_decreases_as_further_matches_are_played():
-    availability = TournamentAvailability()
-    pool = POOLS["ENG"](season="2026")
-    victim = pool[0]
-
-    class InjuryResult:
-        injured_players = [("ENG", victim)]
-        injury_details = [{"severity": "serious injury", "layoff_matches": 3}]
-        carded_players = []
-
-    class EmptyResult:
-        injured_players = []
-        injury_details = []
-        carded_players = []
-
-    availability.record_match(InjuryResult())
-    assert availability.matches_remaining("ENG", victim) == 3
-
-    availability.record_match(EmptyResult())
-    assert availability.matches_remaining("ENG", victim) == 2
-    availability.record_match(EmptyResult())
-    assert availability.matches_remaining("ENG", victim) == 1
-    availability.record_match(EmptyResult())
-    assert availability.matches_remaining("ENG", victim) == 0
-    assert not availability.is_sidelined("ENG", victim)
-
-
-# ------------------- end-to-end: injury/suspension availability pipeline ----
-
-def test_squads_mode_sidelining_excludes_then_restores_player_across_rounds():
-    # Full-pipeline verification (task 2): after a non-trivial-severity
-    # injury AND a red card in an early match, each affected player must be
-    # excluded from the auto-draft pool for EXACTLY as many of their team's
-    # subsequent matches as `matches_remaining` says, then reappear once it
-    # expires - driven through the real `TournamentAvailability` ledger, not
-    # a hardcoded guess about round numbers.
-    squads = {"ENG": POOLS["ENG"](season="2026"), "FRA": POOLS["FRA"](season="2026")}
-    tournament = Tournament(squads=squads)
-
-    eng_team = tournament._resolve_team_for_match("ENG")
-    tournament._resolve_team_for_match("FRA")
-    starters = list(eng_team.lineup.starters.values())
-    injured_player = starters[0].player
-    carded_player = starters[1].player
-
-    class FakeResult:
-        injured_players = [("ENG", injured_player)]
-        injury_details = [{"severity": "significant injury", "layoff_matches": 2}]
-        carded_players = [("ENG", carded_player, "red")]
-
-    tournament.availability.record_match(FakeResult())
-
-    # Immediately after: both sidelined, with their own correct remaining
-    # counts (injury: 2 matches, red card: 1 match) - not a shared constant.
-    assert tournament.availability.matches_remaining("ENG", injured_player) == 2
-    assert tournament.availability.matches_remaining("ENG", carded_player) == 1
-    pool_next = tournament.availability.filter_available("ENG", squads["ENG"])
-    assert injured_player not in pool_next
-    assert carded_player not in pool_next
-    eng_next = tournament._resolve_team_for_match("ENG")
-    eng_next_ids = {id(s.player) for s in eng_next.lineup.starters.values()} | {
-        id(p) for p in eng_next.lineup.bench
-    }
-    assert id(injured_player) not in eng_next_ids
-    assert id(carded_player) not in eng_next_ids
-
-    class EmptyResult:
-        injured_players = []
-        injury_details = []
-        carded_players = []
-
-    # One more "match played" tick: the red card (1 match) should now have
-    # expired, but the significant injury (2 matches) has one match left.
-    tournament.availability.record_match(EmptyResult())
-    assert tournament.availability.matches_remaining("ENG", carded_player) == 0
-    assert tournament.availability.matches_remaining("ENG", injured_player) == 1
-    assert carded_player in tournament.availability.filter_available("ENG", squads["ENG"])
-    assert injured_player not in tournament.availability.filter_available("ENG", squads["ENG"])
-
-    # Final tick: the injury layoff has now also fully expired.
-    tournament.availability.record_match(EmptyResult())
-    assert tournament.availability.matches_remaining("ENG", injured_player) == 0
-    pool_restored = tournament.availability.filter_available("ENG", squads["ENG"])
-    assert injured_player in pool_restored
-    assert carded_player in pool_restored
-
-
-def test_teams_mode_also_excludes_a_sidelined_player_via_bench_cover():
-    # The gap this verification found and fixed: `teams=` mode's fixed
-    # lineup previously never consulted `filter_available` at all, so a
-    # suspended/injured player would keep starting every match regardless.
-    # `_resolve_team_for_match` must now swap them for the best-fitting
-    # AVAILABLE bench player at that slot, same as squads mode's exclusion.
-    eng_team = auto_draft_team("ENG", POOLS["ENG"](season="2026"), short_code="ENG")
-    tournament = Tournament(teams={"ENG": eng_team})
-
-    sidelined_slot = next(iter(eng_team.lineup.starters.values()))
-    sidelined_player = sidelined_slot.player
-    sidelined_position = sidelined_slot.position
-    tournament.availability._sidelined[("ENG", id(sidelined_player))] = 1
-
-    resolved = tournament._resolve_team_for_match("ENG")
-    resolved_ids = {id(s.player) for s in resolved.lineup.starters.values()}
-    assert id(sidelined_player) not in resolved_ids
-    # The replacement is actually filling that same slot, not just present
-    # somewhere else in the lineup.
-    assert resolved.lineup.starters[sidelined_position].player is not sidelined_player
-    # The original, fixed `Team` object (and its lineup) must be untouched -
-    # so the NEXT call re-evaluates from scratch rather than permanently
-    # losing the sidelined player from the roster.
-    assert eng_team.lineup.starters[sidelined_position].player is sidelined_player
-
-
-# ------------------- teams=-mode condition carryover ------------------------
-
-def test_teams_mode_tournament_also_tracks_rest_penalty_condition():
-    # Previously only squads= mode threaded condition bookkeeping through
-    # `_resolve_team_for_match`; a fixed lineup reused every match should
-    # ALSO show its players getting less rested as fixtures pile up.
-    from rugby_sim.data.sources.auto_draft import auto_draft_team
-
-    eng_team = auto_draft_team("ENG", POOLS["ENG"](season="2026"), short_code="ENG")
-    fra_team = auto_draft_team("FRA", POOLS["FRA"](season="2026"), short_code="FRA")
-    tournament = Tournament(teams={"ENG": eng_team, "FRA": fra_team})
-
-    # First match: nobody's been selected into a squad yet, so no penalty -
-    # `_pending_condition` is populated fresh by this very call, so check it
-    # BEFORE calling `_resolve_team_for_match`, which immediately marks this
-    # squad as selected for the sake of the match AFTER this one.
-    assert not tournament.availability._last_squad.get("ENG")
-    resolved = tournament._resolve_team_for_match("ENG")
-    assert resolved is eng_team
-    assert tournament._pending_condition["ENG"] == {}  # nobody was in a PREVIOUS squad yet
-    assert tournament.availability._last_squad.get("ENG")  # now recorded as selected
-
-    # Resolve it again (simulating this same fixed lineup playing its next
-    # match): the same starters, having been in the last match's squad,
-    # should now carry the short-rest penalty - the exact mechanism squads
-    # mode already had, now applying to a fixed lineup too.
-    tournament._resolve_team_for_match("ENG")
-    second_condition = tournament._pending_condition["ENG"]
-    assert second_condition  # non-empty: someone now starts below 100
-    starter_ids = {id(slot.player) for slot in eng_team.lineup.starters.values()}
-    assert any(pid in second_condition for pid in starter_ids)
 
 
 # ---------------- worked examples: re-tuned decay/recovery magnitude -------
@@ -509,7 +289,7 @@ def test_full_match_condition_drop_lands_well_above_the_old_60_floor():
     # Typical single full match for an unremarkable player/position/matchup:
     # should sit meaningfully above a "stuck around 60" outcome, even though
     # the overall decay magnitude is now higher than the previous (0.22)
-    # tuning - see STAMINA_DECAY_PER_MINUTE's comment in match_engine.py for
+    # tuning - see STAMINA_DECAY_PER_MINUTE's comment in `old/stamina.py` for
     # why: that lower magnitude made the genuine worst case unable to reach
     # STAMINA_FLOOR at all, which this retune fixes.
     assert 15.0 < avg_drop < 50.0
@@ -542,7 +322,7 @@ def test_worst_case_condition_drop_reaches_near_the_floor():
         weak_p = dataclasses.replace(p, attributes=dataclasses.replace(
             p.attributes, tackling=max(1, p.attributes.tackling - 30)))
         home_lineup.set_starter(pos, weak_p)
-    home_lineup.bench = list(home_auto.bench)
+    # No bench: he has to last all 80 minutes.
     bad_prop = Player(
         name="WorstCaseProp", nation="X", natural_position=Position.TIGHTHEAD_PROP,
         attributes=Attributes(fitness=5, strength=90, pace=25, scrummaging=90,
@@ -574,24 +354,3 @@ def test_worst_case_condition_drop_reaches_near_the_floor():
     # Convincingly close to the 20-point drop / STAMINA_FLOOR, not just
     # "somewhat worse than average" - this is the user's explicit ask.
     assert max(worst_drops) >= 65.0
-
-
-def test_rest_penalty_condition_lands_in_the_85_to_95_recovery_band():
-    from rugby_sim.tournament.availability import (
-        REST_PENALTY_CONDITION_MAX,
-        REST_PENALTY_CONDITION_MIN,
-    )
-
-    assert REST_PENALTY_CONDITION_MIN == 85.0
-    assert REST_PENALTY_CONDITION_MAX == 95.0
-
-    availability = TournamentAvailability()
-    pool = ENGLAND_SAMPLE
-    availability.mark_squad("ENG", {id(p) for p in pool})
-    starting = availability.starting_condition("ENG", pool)
-    assert starting  # someone from last match's squad is in it
-    assert all(85.0 <= cond <= 95.0 for cond in starting.values())
-    # Varies across the band rather than pinning everyone to one number -
-    # the user's explicit ask ("85 ile 95 arasına gelsin", i.e. spread, not
-    # a single fixed value).
-    assert len(set(starting.values())) > 1

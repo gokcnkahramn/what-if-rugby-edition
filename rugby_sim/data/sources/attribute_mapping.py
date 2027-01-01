@@ -1,281 +1,198 @@
-"""Converts aggregated rugbydata box-score stats into our 1-100 `Attributes`.
+"""Turns what a player did in his matches into `Attributes`.
 
-This is a documented *approximation*, not a scouted rating: the dataset has
-no raw pace/strength numbers, so attributes like `pace` or `strength` are
-inferred from proxies (line breaks, defenders beaten, carries per minute).
-Where a formula is a stretch, it's called out below. If this mapping is
-ever found to produce clearly wrong results for a union, prefer the
-Wikipedia/manual fallback path for that union instead of tuning around it.
+The dataset counts tackles, carries, kicks and so on; nobody measured pace or
+strength. So each ability rests on the statistics that show most of it
+(`_ABILITY_SHOWS_IN`): a player is ranked in them among everybody who plays
+his position (`peer_groups.py`), and his rank is his place in that position's
+range on the common scale (`ability_scale.py`). Few matches prove little, so
+they leave him close to an unproven player.
 
-Scaling: when enough same-position peers are supplied (`peer_proxies`,
->= `MIN_PEER_SAMPLE` players), a value is converted to 1-100 by its
-**percentile rank among those peers** - "better than N% of locks in this
-pool" - rather than a fixed, arbitrarily-chosen breakpoint. With too few
-peers (a thin pool, or no peer data passed at all - the original,
-still-supported calling convention), it falls back to the original fixed
-breakpoints, since percentiles from a handful of players are noisy.
-
-Input: a pandas Series/dict of *summed or averaged* per-cap stats for one
-player's international appearances (see `pool_builder.build_union_pool`).
-
-See ATTRIBUTE_MAPPING.md (same directory) for the full per-attribute
-reference: which real stat(s) feed every `Attributes` field, the exact
-formula, and whether it's well-supported, a single-proxy stand-in, or a
-hardcoded archetype value with no real statistical backing at all.
+Only columns that are filled in for every match are used. The dataset mixes
+two providers, and the second one's columns (`kicks_from_hand`, `rucks_won`,
+...) are empty for nearly all club matches: ranked in those, everybody is equal.
+The full reference is ATTRIBUTE_MAPPING.md in this directory.
 """
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from dataclasses import fields
-from typing import Dict, List, Mapping, Optional
+from typing import Dict, Iterable, List, Mapping, Tuple
 
 from ...models.attributes import Attributes
+from ...models.position import Position
+from .ability_scale import UNPROVEN, attributes_at, rating
 
+# Fewer players than this are no group to be ranked in.
 MIN_PEER_SAMPLE = 5
+# So many matches count as much as what is assumed about an unproven player.
+_MATCHES_TO_PROVE = 3
 
-# Rough, real-world-informed competitiveness multiplier per union, applied
-# as a final pass to EVERY player regardless of data source (real
-# rugbydata stats, Wikipedia-cross-referenced stats, or archetype
-# fallback) - see `scale_to_union_strength`. Without this, percentile
-# ranking (which is only *relative*, with no absolute calibration) or a
-# flat archetype baseline could both end up rating a minnow's player
-# similarly to a rugby superpower's, erasing a real and often very large
-# gap in quality. 1.0 = unchanged; lower pulls every attribute toward 50
-# (replacement level) in proportion to how far below Tier 1 that union
-# generally sits. Not a ranking claim, just enough separation that a
-# "what if" match doesn't make upsets routine instead of occasional.
+# How strong a union is in general, 1.0 being a Tier 1 nation. Players are
+# ranked among all internationals, but most of a small union's matches are
+# against other small unions, which flatters them. Not a ranking claim, just
+# enough of a gap that upsets stay rare.
 UNION_STRENGTH: Dict[str, float] = {
     "ENG": 1.0, "FRA": 1.0, "IRE": 1.0, "SCO": 1.0, "WAL": 1.0, "ITA": 0.9,
     "NZL": 1.0, "AUS": 1.0, "RSA": 1.0, "ARG": 0.95, "JPN": 0.8, "FIJ": 0.8,
     "GEO": 0.7, "ROU": 0.4, "ESP": 0.3, "POR": 0.4, "SAM": 0.75, "TGA": 0.65,
     "USA": 0.4, "CAN": 0.35, "URU": 0.3, "CHI": 0.2, "NAM": 0.25,
     "HKG": 0.12, "ZIM": 0.15, "BAR": 1.0,
-    # Rugby Europe Championship's second (lower) pool tier, real-world Rugby
-    # Europe Trophy/Pool B level - below ROU/ESP/POR (who've recently sat in
-    # the Championship's top pool) but clearly organised, regularly-fielded
-    # unions, not a bottom-of-the-world minnow like HKG/ZIM.
+    # The second tier of the Rugby Europe Championship.
     "SUI": 0.3, "GER": 0.3, "POL": 0.25,
     "NED": 0.3, "BEL": 0.3, "RUS": 0.3,
 }
 DEFAULT_UNION_STRENGTH = 0.4
 
-# Never compressed toward 50 - versatility is a player trait (how well
-# THEY personally adapt out of position), not a reflection of their
-# union's overall competitiveness.
-_UNION_STRENGTH_EXEMPT_ATTRS = {"versatility"}
+# The same for a league, whose players are ranked among each other as well. The
+# Premiership, the Top 14 and the URC have the same mean Elo, and whoever changes between
+# them or comes from Super Rugby is rated alike before and after. Below them, the champion
+# of Pro D2 finishes last in the Top 14 (2024, 2025, 2026). The Currie Cup is played by the
+# reserves of the URC clubs, and the best clubs of Japan lose clearly to Super Rugby ones.
+LEAGUE_STRENGTH: Dict[str, float] = {"pro_d2": 0.8, "currie_cup": 0.8, "georgia_rugby": 0.8, "japan_league_one": 0.85}
+
+# What a player of the weakest imaginable union keeps of his abilities.
+_LEAST_SHARE_KEPT = 0.70
+
+Evidence = Dict[str, float]  # statistic -> value per match, NaN when unknown
+_UNKNOWN = float("nan")
 
 
 def scale_to_union_strength(attrs: Attributes, strength: float) -> Attributes:
+    """Lowers every ability of a weaker union's player by the same share.
+    Versatility says how he adapts, not how good he is, and stays."""
     if strength >= 1.0:
         return attrs
-    data = {}
-    for f in fields(attrs):
-        value = getattr(attrs, f.name)
-        if f.name in _UNION_STRENGTH_EXEMPT_ATTRS:
-            data[f.name] = value
-        else:
-            data[f.name] = 50 + (value - 50) * strength
-    return Attributes(**data).clamp()
+    kept = _LEAST_SHARE_KEPT + (1 - _LEAST_SHARE_KEPT) * strength
+    return Attributes(**{
+        f.name: getattr(attrs, f.name) * (1 if f.name == "versatility" else kept) for f in fields(attrs)
+    }).clamp()
 
 
-def _get(stats: Mapping, key: str, default: float = 0.0) -> float:
-    v = stats.get(key)
-    if v is None or v != v:  # NaN check without importing numpy/pandas here
-        return default
-    return float(v)
+def evidence_of(stats: Mapping, matches: float) -> Evidence:
+    """What the totals over `matches` matches say about a player. Always the
+    higher the better."""
+    def total(column: str) -> float:
+        value = stats.get(column)
+        return 0.0 if value is None or value != value else float(value)
 
+    def share_of(part: float, whole: float) -> float:
+        return part / whole if whole else _UNKNOWN
 
-def _scale(value: float, lo: float, hi: float, out_lo: float = 30, out_hi: float = 95) -> float:
-    if hi == lo:
-        return (out_lo + out_hi) / 2
-    pct = (value - lo) / (hi - lo)
-    pct = max(0.0, min(1.0, pct))
-    return out_lo + pct * (out_hi - out_lo)
+    def per_match(value: float) -> float:
+        return value / max(1, matches)
 
-
-def _percentile_scale(value: float, peers: List[float], out_lo: float = 30, out_hi: float = 95) -> float:
-    """What fraction of `peers` this value is >= - mapped onto [out_lo, out_hi]."""
-    n = len(peers)
-    rank = sum(1 for v in peers if v <= value)
-    pct = rank / n
-    return out_lo + pct * (out_hi - out_lo)
-
-
-def _compute_proxies(stats: Mapping, caps: int) -> Dict[str, float]:
-    """Pure per-player proxy values (no scaling yet) - the same values are
-    computed for every peer when building `peer_proxies`, so percentile
-    ranking compares like with like."""
-    caps = max(1, caps)
-
-    tackles_made = _get(stats, "tackles_made")
-    tackles_missed = _get(stats, "tackles_missed")
-    tackle_attempts = tackles_made + tackles_missed
-    tackle_success = tackles_made / tackle_attempts if tackle_attempts else 0.85
-    dominant_tackles = _get(stats, "dominant_tackles") / caps
-
-    carries = _get(stats, "carries") / caps
-    metres = _get(stats, "metres_carried") / caps
-    line_breaks = _get(stats, "line_breaks") / caps
-    clean_breaks = _get(stats, "clean_breaks") / caps
-    defenders_beaten = _get(stats, "defenders_beaten") / caps
-    offloads = _get(stats, "offloads") / caps
-
-    passes = _get(stats, "passes") / caps
-    turnovers_lost = _get(stats, "turnovers_lost") / caps
-
-    kicks_from_hand = _get(stats, "kicks_from_hand") / caps
-
-    lineouts_won = _get(stats, "lineouts_won") / caps
-    total_lineouts = _get(stats, "total_lineouts") / caps
-    raw_lineouts_won = _get(stats, "lineouts_won")
-    raw_total_lineouts = _get(stats, "total_lineouts")
-    # Hit rate, not attempt volume: a team that contests a lot of lineouts
-    # isn't necessarily throwing accurately. Default (0.75) applies when a
-    # player has no recorded lineout attempts at all, mirroring the
-    # tackle_success fallback above rather than crediting/penalising them
-    # for data they don't have.
-    lineout_throw_rate = (
-        raw_lineouts_won / raw_total_lineouts if raw_total_lineouts else 0.75
-    )
-
-    rucks_won = _get(stats, "rucks_won") / caps
-    turnovers_won = _get(stats, "turnovers_won") / caps
-
-    penalties_conceded = _get(stats, "penalties_conceded") / caps
-    cards = (_get(stats, "yellow_cards") + _get(stats, "red_cards") * 2) / caps
-
+    tackles, touches = total("tackles_made"), total("carries") + total("passes")
     return {
-        "tackle_success": tackle_success,
-        "dominant_tackles": dominant_tackles,
-        "pace": line_breaks + clean_breaks,
-        "footwork": defenders_beaten,
-        "strength": metres / max(carries, 1.0),
-        "offload": offloads,
-        "handling": passes - turnovers_lost * 3,
-        "kicking_game": kicks_from_hand,
-        "lineout_jumping": lineouts_won,
-        "lineout_throwing": lineout_throw_rate,
-        # Weak, honestly-flagged proxy: the dataset has no dedicated
-        # scrum-contest stat (no scrums_won/scrums_lost column), so
-        # `rucks_won` - general breakdown involvement - is the closest
-        # available signal. It's deliberately NOT used for anything else
-        # (tackle_technique below uses the more specific `turnovers_won`
-        # instead), and `position.py` leans on `strength` more than
-        # `scrummaging` for the front row/locks specifically to avoid
-        # over-trusting this proxy for the positions that matter most.
-        "scrummaging": rucks_won,
-        # Breakdown-steal skill: a more specific signal than `rucks_won`
-        # for "wins the ball back", used for `tackle_technique` (the
-        # defensive-breakdown-craft attribute, most relevant for opensides
-        # and back row) rather than folding it into the scrum proxy above.
-        "turnover_threat": turnovers_won,
-        "discipline_raw": 2.0 - penalties_conceded - cards * 20,
+        "matches": matches,  # a coach picks his best players most often
+        "tackle success": share_of(tackles, tackles + total("tackles_missed")),
+        "dominant tackles": per_match(total("dominant_tackles")),
+        "turnovers won": per_match(total("turnovers_won")),
+        "work": per_match(tackles + total("carries")),
+        "carries": per_match(total("carries")),
+        "metres": per_match(total("metres_carried")),
+        "line breaks": per_match(total("line_breaks")),
+        "defenders beaten": per_match(total("defenders_beaten")),
+        "offloads": per_match(total("offloads")),
+        "passes": per_match(total("passes")),
+        "ball kept": share_of(-total("turnovers_lost"), touches),
+        "kicks": per_match(total("kicks")),
+        "lineouts won": per_match(total("lineouts_won")),
+        "throws won": share_of(total("throws_won"), total("total_lineouts")),
+        "clean record": -per_match(total("penalties_conceded") + 5 * total("yellow_cards") + 15 * total("red_cards")),
+        "weight": total("weight_kg") or _UNKNOWN,
     }
 
 
-def map_stats_to_attributes(
-    stats: Mapping, caps: int, peer_proxies: Optional[Dict[str, List[float]]] = None
-) -> Attributes:
-    proxies = _compute_proxies(stats, caps)
+_ABILITY_SHOWS_IN: Dict[str, Tuple[str, ...]] = {
+    "pace": ("line breaks",),
+    "acceleration": ("line breaks",),
+    "strength": ("weight", "dominant tackles", "carries"),
+    "fitness": ("work",),
+    "agility": ("line breaks", "defenders beaten"),
+    "tackling": ("tackle success",),
+    "tackle_technique": ("dominant tackles", "turnovers won"),
+    "aerial": ("metres",),  # of a back: mostly kicks that he caught and brought back
+    # Scrums aren't counted at all. A heavy front row that gives few penalties
+    # away and keeps being picked is the nearest there is.
+    "scrummaging": ("weight", "clean record", "matches"),
+    "lineout_jumping": ("lineouts won",),
+    "lineout_throwing": ("throws won",),
+    "handling": ("ball kept",),
+    "passing": ("passes", "ball kept"),
+    "offload": ("offloads",),
+    "footwork": ("defenders beaten",),
+    "kicking_game": ("kicks",),
+    "game_intelligence": ("matches", "tackle success", "ball kept"),
+    "positioning": ("matches", "tackle success"),
+    "leadership": ("matches",),
+    "discipline": ("clean record",),
+    "composure": ("ball kept", "clean record"),
+}
+_LINEOUT_JUMPERS = {
+    Position.LOCK_1, Position.LOCK_2, Position.BLINDSIDE_FLANKER, Position.OPENSIDE_FLANKER, Position.NUMBER_8}
 
-    def scaled(name: str, lo: float, hi: float, out_lo: float = 30, out_hi: float = 95) -> float:
-        value = proxies[name]
-        peers = peer_proxies.get(name) if peer_proxies else None
-        if peers and len(peers) >= MIN_PEER_SAMPLE:
-            return _percentile_scale(value, peers, out_lo, out_hi)
-        return _scale(value, lo, hi, out_lo, out_hi)
-
-    tackling = scaled("tackle_success", 0.70, 0.95)
-    # tackle_technique blends two specific, distinct real signals rather
-    # than one catch-all: dominant tackles (physically winning the
-    # collision) and breakdown turnovers won (winning the ball back after
-    # it) - both more specific than a generic "defensive involvement"
-    # number, and each feeds a different real skill a player can have one
-    # of without the other (a dominant hitter isn't necessarily a jackal).
-    dominant_tackle_score = scaled("dominant_tackles", 0.0, 3.0)
-    turnover_threat_score = scaled("turnover_threat", 0.0, 1.2)
-    tackle_technique = round((dominant_tackle_score + turnover_threat_score) / 2)
-    pace = scaled("pace", 0.0, 1.5)
-    footwork = scaled("footwork", 0.0, 2.5)
-    strength = scaled("strength", 2.0, 7.0)
-    offload = scaled("offload", 0.0, 2.0)
-    handling = scaled("handling", 2.0, 25.0)
-    kicking_game = scaled("kicking_game", 0.0, 6.0)
-    lineout_jumping = scaled("lineout_jumping", 0.0, 3.0)
-    # Hit rate (lineouts_won / total_lineouts), not attempt volume - see the
-    # `lineout_throw_rate` comment in `_compute_proxies`. 0.5-0.95 covers the
-    # realistic range of international lineout success rates.
-    lineout_throwing = scaled("lineout_throwing", 0.5, 0.95)
-    scrummaging = scaled("scrummaging", 0.0, 8.0)
-    discipline = scaled("discipline_raw", 0.0, 2.0)
-    discipline = max(5.0, discipline)
-
-    kick_success = _get(stats, "kick_percent_success", default=float("nan"))
-    penalty_goals = _get(stats, "penalty_goals")
-    conversion_goals = _get(stats, "conversion_goals")
-    is_kicker = (penalty_goals + conversion_goals) > 0
-    if is_kicker and kick_success == kick_success:  # not NaN
-        goal_kicking = _scale(kick_success, 0.55, 0.95, out_lo=55, out_hi=96)
-    elif is_kicker:
-        goal_kicking = 70.0
-    else:
-        goal_kicking = 35.0
-
-    return Attributes(
-        pace=round(pace),
-        # Intentional proxy-sharing: the dataset has no separate
-        # acceleration/sprint stat, so `acceleration` deliberately mirrors
-        # `pace`.
-        acceleration=round(pace),
-        strength=round(strength),
-        fitness=60,
-        agility=round((pace + footwork) / 2),
-        tackling=round(tackling),
-        tackle_technique=round(tackle_technique),
-        # Weak, honestly-flagged proxy (same convention as `scrummaging`
-        # below): the dataset has no restart/high-ball contest stat, so
-        # `aerial` is blended from the closest available real-data signals
-        # - lineout jumping (aerial-contest timing/athleticism, even though
-        # it's a different skill from catching a kick), strength (winning
-        # the physical contest in the air) and pace (covering ground to
-        # contest a restart) - rather than a silent exact copy of any one
-        # of them.
-        aerial=round((lineout_jumping + strength + pace) / 3),
-        scrummaging=round(scrummaging),
-        lineout_jumping=round(lineout_jumping),
-        lineout_throwing=round(lineout_throwing),
-        handling=round(handling),
-        # Intentional proxy-sharing: no real stat in this dataset
-        # distinguishes passing accuracy/vision from general handling, so
-        # `passing` deliberately mirrors `handling` rather than inventing a
-        # separate, unsupported computation.
-        passing=round(handling),
-        offload=round(offload),
-        footwork=round(footwork),
-        kicking_game=round(kicking_game),
-        goal_kicking=round(goal_kicking),
-        # Intentional proxy-sharing: no real stat distinguishes kicking
-        # range from overall goal-kicking success, so `place_kicking_range`
-        # deliberately mirrors `goal_kicking`.
-        place_kicking_range=round(goal_kicking),
-        game_intelligence=round((tackling + handling) / 2),
-        # Intentional proxy-sharing: no real stat distinguishes positional
-        # sense from the tackling/handling blend used for
-        # `game_intelligence`, so `positioning` deliberately mirrors it.
-        positioning=round((tackling + handling) / 2),
-        leadership=50,
-        discipline=round(discipline),
-        composure=round((discipline + goal_kicking) / 2),
-        versatility=40,
-    ).clamp()
+# A goal kicker is rated by his kicks, whatever his position: goals per match
+# and success rate of a poor and of an excellent one.
+_KICKER_GOALS = (0.5, 3.0)
+_KICKER_SUCCESS = (0.65, 0.90)
+_KICKER_RATINGS = (58, 95)
 
 
-def build_peer_proxies(stats_caps_pairs: List[tuple]) -> Dict[str, List[float]]:
-    """Given [(stats, caps), ...] for every player at one position in a
-    pool, returns {proxy_name: [value_per_player, ...]} for percentile
-    scaling. Called once per position by `pool_builder`, not per player."""
-    peer_proxies: Dict[str, List[float]] = {}
-    for stats, caps in stats_caps_pairs:
-        for name, value in _compute_proxies(stats, caps).items():
-            peer_proxies.setdefault(name, []).append(value)
-    return peer_proxies
+def map_stats_to_attributes(stats: Mapping, matches: float, position: Position,
+                            peers: Mapping[str, List[float]], proven_in: float = 0, head_start: float = 0) -> Attributes:
+    """`stats` are totals over `matches` matches, `peers` the evidence of
+    everybody at `position` (`peer_evidence`). `proven_in` is the number of
+    matches the numbers really rest on, if that isn't `matches`. `head_start`
+    is what even the weakest of the peers is above a league's weakest."""
+    evidence = evidence_of(stats, matches)
+    proof = proven_in or matches
+
+    def share(*statistics: str) -> float:
+        ranks = [_rank(evidence[s], peers.get(s, ())) for s in statistics]
+        rank = (sum(ranks) / len(ranks) * proof + UNPROVEN * _MATCHES_TO_PROVE) / (proof + _MATCHES_TO_PROVE)
+        return head_start + (1 - head_start) * rank
+
+    # Nobody let him kick at goal, and the more matches the clearer that is.
+    abilities = attributes_at(position, UNPROVEN * _MATCHES_TO_PROVE / (proof + _MATCHES_TO_PROVE)).as_dict()
+    abilities["versatility"] = attributes_at(position, 0.5).versatility
+    for ability, statistics in _ABILITY_SHOWS_IN.items():
+        if ability == "aerial" and position in _LINEOUT_JUMPERS:
+            statistics = ("lineouts won",)
+        abilities[ability] = rating(ability, position, share(*statistics))
+    kicker = _goal_kicking(stats, matches)
+    if kicker:
+        abilities["goal_kicking"] = abilities["place_kicking_range"] = kicker
+        abilities["composure"] = (abilities["composure"] + kicker) / 2
+    return Attributes(**{ability: round(value) for ability, value in abilities.items()}).clamp()
+
+
+def _goal_kicking(stats: Mapping, matches: float) -> float:
+    """0 for somebody who isn't a goal kicker."""
+    goals = sum(stats.get(column) or 0 for column in ("conversion_goals", "penalty_goals")) / max(1, matches)
+    if not goals >= _KICKER_GOALS[0]:
+        return 0
+    success = stats.get("kick_percent_success")
+    known = success is not None and success == success and success > 0
+    share = (_place(goals, *_KICKER_GOALS) + 2 * (_place(success, *_KICKER_SUCCESS) if known else 0.5)) / 3
+    return _KICKER_RATINGS[0] + share * (_KICKER_RATINGS[1] - _KICKER_RATINGS[0])
+
+
+def _place(value: float, low: float, high: float) -> float:
+    return min(1.0, max(0.0, (value - low) / (high - low)))
+
+
+def _rank(value: float, peers: List[float]) -> float:
+    """The share of `peers` (in ascending order) who are worse. Equal ones
+    count half: where nobody has anything to show, everybody is average."""
+    if value != value or len(peers) < MIN_PEER_SAMPLE:
+        return 0.5
+    return (bisect_left(peers, value) + bisect_right(peers, value)) / 2 / len(peers)
+
+
+def peer_evidence(players: Iterable[Tuple[Mapping, float]]) -> Dict[str, List[float]]:
+    """{statistic: the values of all `players`, ascending} for `_rank`."""
+    everybody = [evidence_of(stats, matches) for stats, matches in players]
+    return {
+        statistic: sorted(e[statistic] for e in everybody if e[statistic] == e[statistic]) for statistic in everybody[0]
+    } if everybody else {}

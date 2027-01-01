@@ -1,40 +1,20 @@
+from collections import Counter
+
 from rugby_sim.data import LEGENDS, POOLS
 from rugby_sim.data.national_teams.barbarians import get_pool as barbarians_pool
 from rugby_sim.data.national_teams.wales import get_pool as wales_pool
-from rugby_sim.data.sources.attribute_mapping import map_stats_to_attributes
-from rugby_sim.data.sources.position_mapping import map_raw_position
+from rugby_sim.data.sources.attribute_mapping import map_stats_to_attributes, peer_evidence, scale_to_union_strength
+from rugby_sim.data.sources.position_mapping import positions_played
+from rugby_sim.models.attributes import Attributes
 from rugby_sim.models.position import Position
 
 TIER2_CODES = ["GEO", "ROU", "ESP", "POR", "SAM", "TGA", "USA", "CAN", "URU", "CHI", "NAM"]
 
 
-def assert_duplicates_are_only_real_twin_position_pairs(pool, label=""):
-    """A Wikipedia/historical-sourced pool deliberately contains a second
-    `Player` entry (same name) for anyone mapped to one of
-    `wikipedia_squad.TWIN_POSITION`'s 5 "primary" positions (loosehead
-    prop/lock/left wing/inside centre/blindside flanker) - these real
-    players are genuine candidates for the "twin" slot too (tighthead
-    prop/lock/right wing/outside centre/openside flanker), since the real
-    data source this pool came from can't distinguish which of the two a
-    given real person actually played (see `with_twin_position_duplicates`'s
-    own module-level comment for the full rationale). This is a real,
-    intentional exception to "no duplicate names" - this helper confirms
-    every duplicate name in `pool` is EXACTLY this kind (never more than 2
-    occurrences, and always a genuine twin-position pair), not some other,
-    unintended duplication slipping through."""
-    from rugby_sim.data.sources.wikipedia_squad import TWIN_POSITION
-
-    seen = {}
-    for p in pool:
-        seen.setdefault(p.name, []).append(p.natural_position)
-    for name, positions in seen.items():
-        if len(positions) == 1:
-            continue
-        assert len(positions) == 2, f"{label}{name} appears {len(positions)} times: {positions}"
-        a, b = positions
-        assert TWIN_POSITION.get(a) == b or TWIN_POSITION.get(b) == a, (
-            f"{label}{name} duplicated at non-twin positions {positions}"
-        )
+def assert_nobody_is_listed_twice(pool, label=""):
+    names = Counter(p.key for p in pool)
+    twice = [p.name for p in pool if names[p.key] > 1]
+    assert not twice, f"{label}{twice}"
 
 
 def test_build_union_pool_never_mislabels_a_fallback_season_as_the_requested_one():
@@ -57,16 +37,12 @@ def test_build_union_pool_never_mislabels_a_fallback_season_as_the_requested_one
 
 def test_tier2_pools_are_all_populated():
     # Each Tier 2 union (2027 Rugby World Cup picture) must resolve a usable,
-    # full-size 2026 pool via the rugbydata+Wikipedia merge. A name CAN now
-    # legitimately appear twice (a real twin-position duplicate - see
-    # `assert_duplicates_are_only_real_twin_position_pairs`), but never for
-    # any other reason (regression: Portugal's Wikipedia squad listing
-    # genuinely repeats a few utility players once per position group they
-    # cover - parse_current_squad must dedupe that, not pool_builder).
+    # full-size 2026 pool via the rugbydata+Wikipedia merge. Portugal's
+    # Wikipedia squad lists a few utility players once per position group.
     for code in TIER2_CODES:
         pool = POOLS[code]()
         assert len(pool) >= 20, f"{code} returned a suspiciously small pool ({len(pool)})"
-        assert_duplicates_are_only_real_twin_position_pairs(pool, label=f"{code}: ")
+        assert_nobody_is_listed_twice(pool, label=f"{code}: ")
         assert all(p.era == "'26" for p in pool), f"{code} pool isn't all tagged 2026"
 
 
@@ -82,7 +58,7 @@ def test_wikipedia_squad_parse_dedupes_repeated_entries():
 ==Coaches==
 """
     entries = parse_current_squad(wikitext)
-    names = [f"{e['first']} {e['last']}" for e in entries]
+    names = [e["name"] for e in entries]
     assert names == ["Alex Example", "Sam Other"]
 
 
@@ -93,8 +69,7 @@ def test_union_pool_has_no_duplicate_player_names():
     # these to a single entry (keeping the one with more caps) so a drafted
     # lineup can never end up with "the same player" in two slots.
     pool = wales_pool(season="2026")
-    names = [p.name for p in pool]
-    assert len(names) == len(set(names))
+    assert_nobody_is_listed_twice(pool, label="Wales: ")
 
 
 def test_legends_are_plentiful_and_not_in_any_nation_pool():
@@ -146,38 +121,69 @@ def test_barbarians_pool_covers_every_position():
     assert len(names) == len(set(names))
 
 
-def test_position_mapping_known_values():
-    assert map_raw_position("number_eight") == Position.NUMBER_8
-    assert map_raw_position("openside_flanker") == Position.OPENSIDE_FLANKER
-    assert map_raw_position("back_sub") is None
-    assert map_raw_position(None) is None
+def test_positions_come_from_the_labels_of_the_matches():
+    assert positions_played(["number_eight", "back_sub"]) == (Position.NUMBER_8,)
+    assert positions_played(["back_sub", None, ""]) == ()
+    # A label for a pair means whichever side his other matches show ...
+    assert positions_played(["prop"] * 10 + ["tighthead_prop"] * 20 + ["loosehead_prop"]) == (Position.TIGHTHEAD_PROP,)
+    # ... and both if none of them does.
+    assert positions_played(["lock"] * 3) == (Position.LOCK_1, Position.LOCK_2)
+    # Now and then is not enough to be at home somewhere.
+    assert positions_played(["fly_half"] * 20 + ["fullback"] * 6 + ["inside_centre"]) == (Position.FLY_HALF, Position.FULLBACK)
 
 
-def test_attribute_mapping_percentile_scaling_uses_peer_context():
-    from rugby_sim.data.sources.attribute_mapping import build_peer_proxies, map_stats_to_attributes
+def test_a_label_from_the_wrong_half_of_the_team_is_ignored():
+    """Tomos Williams, a scrum-half, is a number eight in a whole season of
+    one provider."""
+    labels = ["scrum_half"] * 39 + ["number_eight"] * 28 + ["back_row"] * 12
+    assert positions_played(labels) == (Position.SCRUM_HALF,)
+    assert positions_played(["lock"] * 25 + ["fullback"] * 7) == (Position.LOCK_1, Position.LOCK_2)
 
-    weak_stats = {"tackles_made": 20, "tackles_missed": 10}
-    strong_stats = {"tackles_made": 50, "tackles_missed": 2}
-    mid_stats = {"tackles_made": 35, "tackles_missed": 6}
 
-    peers = build_peer_proxies([(weak_stats, 5), (strong_stats, 5), (mid_stats, 5)])
+def _tackler(made: int, missed: int) -> dict:
+    return {"tackles_made": made, "tackles_missed": missed}
 
-    without_peers = map_stats_to_attributes(mid_stats, caps=5).tackling
-    with_peers = map_stats_to_attributes(mid_stats, caps=5, peer_proxies=peers).tackling
 
-    # With fewer than MIN_PEER_SAMPLE peers it must fall back to the fixed
-    # breakpoints (same result as calling with no peer_proxies at all).
-    tiny_peer_set = build_peer_proxies([(mid_stats, 5)])
-    assert map_stats_to_attributes(mid_stats, caps=5, peer_proxies=tiny_peer_set).tackling == without_peers
+def _tackling(stats: dict, peers: dict, matches: int = 10) -> int:
+    return map_stats_to_attributes(stats, matches, Position.OPENSIDE_FLANKER, peers).tackling
 
-    # The weakest tackler in a 3-player pool should rank at/near the bottom
-    # once there ARE enough peers to percentile-rank against (pad to 5).
-    padded_peers = build_peer_proxies([
-        (weak_stats, 5), (strong_stats, 5), (mid_stats, 5), (mid_stats, 5), (strong_stats, 5),
-    ])
-    weakest_rating = map_stats_to_attributes(weak_stats, caps=5, peer_proxies=padded_peers).tackling
-    strongest_rating = map_stats_to_attributes(strong_stats, caps=5, peer_proxies=padded_peers).tackling
-    assert weakest_rating < strongest_rating
+
+def test_a_player_is_ranked_among_those_of_his_position():
+    peers = peer_evidence([(_tackler(100, missed), 10) for missed in range(5, 45, 2)])
+    ratings = [_tackling(_tackler(100, missed), peers) for missed in (5, 25, 43)]
+    assert ratings[0] > ratings[1] + 5 > ratings[2] + 10
+    # Three peers are no group to be ranked in: he counts as an average one.
+    few = peer_evidence([(_tackler(100, missed), 10) for missed in (5, 25, 43)])
+    assert _tackling(_tackler(100, 5), few) == _tackling(_tackler(100, 43), few)
+
+
+def test_few_matches_prove_little():
+    peers = peer_evidence([(_tackler(10, missed), 1) for missed in range(20)])
+    assert _tackling(_tackler(10, 0), peers, matches=1) < _tackling(_tackler(100, 0), peers, matches=10)
+
+
+def test_where_nobody_has_anything_to_show_everybody_is_average():
+    """Statistics that a provider doesn't count used to make every player of a
+    position the best in the world at them."""
+    nobody_kicks = peer_evidence([({"kicks": 0}, 10)] * 30)
+    prop = map_stats_to_attributes({"kicks": 0}, 10, Position.TIGHTHEAD_PROP, nobody_kicks)
+    assert prop.kicking_game < 40
+
+
+def test_one_scale_for_all_positions():
+    """The best kicking prop is still no fly-half, whatever rank he has among
+    the props."""
+    kicks = peer_evidence([({"kicks": n}, 10) for n in range(30)])
+    best_prop = map_stats_to_attributes({"kicks": 30}, 10, Position.LOOSEHEAD_PROP, kicks)
+    worst_fly_half = map_stats_to_attributes({"kicks": 0}, 10, Position.FLY_HALF, kicks)
+    assert best_prop.kicking_game < worst_fly_half.kicking_game
+
+
+def test_a_weaker_union_never_gains_an_ability():
+    prop = Attributes(kicking_game=12, scrummaging=80)
+    scaled = scale_to_union_strength(prop, 0.4)
+    assert scaled.kicking_game < 12 and scaled.scrummaging < 80
+    assert scaled.versatility == prop.versatility
 
 
 def test_attribute_mapping_stays_in_range():
@@ -191,6 +197,7 @@ def test_attribute_mapping_stays_in_range():
         "turnovers_won": 3, "penalties_conceded": 1, "yellow_cards": 0,
         "red_cards": 0,
     }
-    attrs = map_stats_to_attributes(stats, caps=5)
+    attrs = map_stats_to_attributes(stats, 5, Position.FLY_HALF, {})
+    assert attrs.goal_kicking > 60  # he kicks at goal
     for value in attrs.as_dict().values():
         assert 1 <= value <= 100

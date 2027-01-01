@@ -1,43 +1,47 @@
-# PyInstaller spec for "What If Rugby Edition".
+# The game as a folder with a RugbyEdition.exe in it, for computers without Python:
 #
-# Build with:  pyinstaller rugby_sim.spec
-# Output:      dist/RugbyEdition/RugbyEdition.exe  (onedir build - see the
-#              module docstring notes in DISTRIBUTION.md for why onedir
-#              rather than onefile was chosen)
+#     pyinstaller rugby_sim.spec        ->  dist/RugbyEdition/
 #
-# Bundles rugby_sim/web (the entire frontend - HTML/JS/CSS/logos/sfx) and
-# rugby_sim/data (the committed CSV/MD reference data under data/sport_eden_elo
-# and data/sources - NOT data/cache, which is a runtime-populated, gitignored
-# fetch cache the app already knows how to rebuild on first run) as data
-# files, since webapp_state.py's `_web_dir()` and the data-loading modules
-# resolve paths relative to `os.path.dirname(__file__)` - PyInstaller's
-# default module-extraction layout preserves that same relative structure,
-# so no path-resolution code changes were needed in the app itself.
-import os
+# Start the game once before that and let it work out every squad (the first start after a
+# change of the code in rugby_sim/data takes a few minutes for it). They are packed as well.
+import sys
+from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_submodules
 
+sys.path.insert(0, SPECPATH)
+from rugby_sim.data.sources.kept_on_disk import _FOLDER as SQUADS
+
 block_cipher = None
 
-datas = [
-    ("rugby_sim/web", "rugby_sim/web"),
-    ("rugby_sim/data/sport_eden_elo", "rugby_sim/data/sport_eden_elo"),
-    ("rugby_sim/data/sources/ATTRIBUTE_MAPPING.md", "rugby_sim/data/sources"),
-]
+# Files that modules read from the folder they are in. The layout stays the same.
+datas = [(path, path if Path(path).is_dir() else str(Path(path).parent)) for path in (
+    "rugby_sim/web",
+    "rugby_sim/data/sport_eden_elo",
+    "rugby_sim/data/birth_dates",
+    "rugby_sim/data/classics/six_nations_lineups.csv",
+    "rugby_sim/data/sources/ATTRIBUTE_MAPPING.md",
+)]
 
-# `rugby_sim/data/national_teams/__init__.py` builds `POOLS` via
-# `pkgutil.iter_modules(__path__)` - real auto-discovery, not a hand-written
-# import list, so none of these per-union files (`england.py`, `france.py`,
-# ...) are ever statically `import`ed anywhere in the source. PyInstaller's
-# own import analysis only bundles what it can see via static imports, so
-# without this the whole package came up EMPTY in a frozen build (confirmed:
-# `/api/unions` returned `[]`) - every national pool silently missing, not
-# an error, just empty, so this is easy to miss without actually running the
-# built EXE. `collect_submodules` force-includes every submodule AND makes
-# `pkgutil.iter_modules` able to enumerate them from inside the frozen
-# bundle (PyInstaller's own frozen importer supports this specifically for
-# explicitly-collected packages).
+# What a new computer would have to download and work out for hours (rugby_sim/shipped_data.py).
+# By name, because saved games are in the same folder, and so are 250 MB of player pages that
+# only matter for working out a squad.
+CACHE = Path("rugby_sim/data/cache")
+for name in ("competition", "dates", "dates_by_season", "rugby08_dataset", "rugby_data_repo", "team", "weather", "wikipedia"):
+    if any((CACHE / name).glob("*")):
+        datas.append((str(CACHE / name), f"shipped_cache/{name}"))
+if (CACHE / "_file_tree.json").exists():
+    datas.append((str(CACHE / "_file_tree.json"), "shipped_cache"))
+if SQUADS.is_dir():
+    datas.append((str(SQUADS), f"shipped_cache/prepared/{SQUADS.name}"))
+else:
+    print("NOTE: no finished squads to pack. Start the game once before you build it.")
+
+# `national_teams/__init__.py` looks for its modules by itself, so PyInstaller can't see them.
 hiddenimports = collect_submodules("rugby_sim.data.national_teams")
+
+# Pandas can do more where these are installed. The game needs nothing of it, and they are large.
+not_needed = ["IPython", "black", "cryptography", "fsspec", "matplotlib", "psutil", "pytest", "scipy", "setuptools", "tkinter", "zmq"]
 
 a = Analysis(
     ["rugby_sim_launcher.py"],
@@ -48,7 +52,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=not_needed,
     noarchive=False,
     cipher=block_cipher,
 )

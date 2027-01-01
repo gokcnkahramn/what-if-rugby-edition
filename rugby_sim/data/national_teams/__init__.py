@@ -11,10 +11,8 @@ to their latest available season automatically (see
 scraped their most recent fixtures yet.
 
 `POOLS[code]` is a zero-arg callable, not a pre-built list - calling it
-triggers (and disk-caches) the data pull the first time. Building an actual
-starting XV from a pool is still a manual step (see `rugby_sim/cli.py`):
-drafting the lineup is the point of the project, not something this
-registry should do for you.
+triggers (and disk-caches) the data pull the first time. Who of them plays is
+decided elsewhere (`data/sources/auto_draft.py`, or the user).
 
 `POOLS` itself is built by auto-discovery, not a hand-maintained dict: every
 submodule in this package that exposes BOTH a module-level `CODE: str`
