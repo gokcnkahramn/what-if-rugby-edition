@@ -165,10 +165,10 @@
   "1": {
    "score": [
     7,
-    0
+    3
    ],
-   "events": 20,
-   "digest": "dc0a91df0c1e6fd9"
+   "events": 18,
+   "digest": "d5c3a437b036a70c"
   },
   "2": {
    "score": [
@@ -184,17 +184,17 @@
     7
    ],
    "events": 23,
-   "digest": "2310770bb65dd233"
+   "digest": "117fe0d3c9d79c43"
   }
  },
  "spatial_full": {
   "4": {
    "score": [
-    20,
-    8
+    10,
+    16
    ],
-   "events": 167,
-   "digest": "0f9b621abce032e7"
+   "events": 170,
+   "digest": "139f1e7b2e8881cc"
   }
  }
 }

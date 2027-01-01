@@ -52,6 +52,9 @@ are what makes the ball be in play for some 39 of the 80 minutes, as in a real m
 For somebody who watches live, stoppages pass six times as fast
 (`DEAD_BALL_FASTER` in `rugby_sim/match_sessions/spatial_game.py`).
 
+After a try the nearest team-mates run to the scorer first and celebrate with him for
+some seconds of that time (`celebration.py`).
+
 A half ends as soon as the ball is dead after its time is up, but not before a
 penalty or a conversion has been played (`periods.py`). A match that needs a winner
 goes on with extra time, sudden death and a kicking competition

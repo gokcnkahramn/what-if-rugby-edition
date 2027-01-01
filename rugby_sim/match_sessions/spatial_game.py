@@ -86,12 +86,15 @@ class SpatialGame(Game):
             self._sheets = None
             if self.pending_penalty or self.finished:
                 return 0.0
-        if moments_only and self._sim.state.time >= self._seen_until:
+        if moments_only and self._sim.state.time >= self._seen_until and not self._somebody_celebrates():
             return self._look_for_a_moment()
         takes = SIM_DT / (DEAD_BALL_FASTER if self._sim.phase.ball_is_dead else 1)
         if self._step():
             self._seen_until = self._sim.state.time + SECONDS_AFTER
         return takes
+
+    def _somebody_celebrates(self) -> bool:
+        return any(agent.celebrating for agent in self._sim.state.agents)
 
     def _standing(self) -> tuple:
         state = self._sim.state

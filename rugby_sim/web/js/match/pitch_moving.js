@@ -3,7 +3,7 @@
 import { numberOf } from "../core/rugby.js";
 import { PitchView } from "./pitch_view.js";
 
-const CARRIES_WITHIN_M = 2.5, A_JUMP_M = 12, NEWS_FOR_S = 7;
+const CARRIES_WITHIN_M = 2.5, A_JUMP_M = 12, NEWS_FOR_S = 7, UNDER_THE_SENTENCE_M = 50;
 
 export class MovingPitch extends PitchView {
   show(state, events) {
@@ -33,6 +33,7 @@ export class MovingPitch extends PitchView {
       if (away < least) [nearest, least] = [player, away];
     }
     this.put(this.ball, [ball.x, ball.y]);
+    this.root.classList.toggle("says-above", players.some(({ celebrating, y }) => celebrating && y > UNDER_THE_SENTENCE_M));
     const man = nearest && this.match.state[nearest.side].lineup.find(({ id }) => id === nearest.id);
     const carrier = man && this.find(man.name);
     this.point(carrier?.who, carrier?.name);

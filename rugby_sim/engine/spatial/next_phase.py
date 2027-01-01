@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Optional
 
 from . import scoring
 from .attack import Play
+from .celebration import Celebration
 from .kicks import KickInFlight, RestartKick
 from .lineout import Lineout
 from .maul import Maul
@@ -86,10 +87,12 @@ class NextPhase:
         self._after(DROP_OUT_S, RestartKick(side, 22 if from_the_22 else 0, _DROP_OUT, _DROP_OUT_HANG_S),
                     f"Drop-out by {self._name(side)}")
 
-    def conversion(self, side: str, try_point: Point) -> None:
+    def conversion(self, scorer: PlayerAgent) -> None:
         """It belongs to the try, so the half doesn't end before it."""
-        self._after(CONVERSION_S, scoring.GoalKick(side, scoring.conversion_mark(side, try_point), "conversion"),
-                    f"Try for {self._name(side)}! The conversion comes next", still_to_play=True)
+        side = scorer.team_side
+        kick = scoring.GoalKick(side, scoring.conversion_mark(side, scorer.point), "conversion")
+        self._sim.begin(Celebration(scorer, self._about(CONVERSION_S), kick,
+                                    f"Try for {self._name(side)}! The conversion comes next"))
 
     def shot_at_goal(self, side: str, mark: Point) -> None:
         self._after(SHOT_AT_GOAL_S, scoring.GoalKick(side, mark, "penalty"),
@@ -100,8 +103,10 @@ class NextPhase:
                     still_to_play=True)
 
     def _after(self, seconds: float, phase: Phase, title: str, still_to_play: bool = False) -> None:
-        seconds *= self._sim.rng.uniform(1 - _MORE_OR_LESS, 1 + _MORE_OR_LESS)
-        self._sim.begin(Stoppage(seconds, phase, title, still_to_play))
+        self._sim.begin(Stoppage(self._about(seconds), phase, title, still_to_play))
+
+    def _about(self, seconds: float) -> float:
+        return seconds * self._sim.rng.uniform(1 - _MORE_OR_LESS, 1 + _MORE_OR_LESS)
 
     def _name(self, side: str) -> str:
         return self._sim.state.name(side)

@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/tests-1436%20passed-brightgreen.svg)](tests/)
+[![Tests](https://img.shields.io/badge/tests-1438%20passed-brightgreen.svg)](tests/)
 
 **What if you played Antoine Dupont at fullback?** A rugby manager in your
 browser, with real players, real squads and real competitions. Put anybody

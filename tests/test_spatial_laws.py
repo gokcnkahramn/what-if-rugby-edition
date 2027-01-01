@@ -6,7 +6,7 @@ from rugby_sim.engine.spatial import mistakes, penalties, scoring
 from rugby_sim.engine.spatial.kicks import RestartKick
 from rugby_sim.engine.spatial.lineout import Lineout
 from rugby_sim.engine.spatial.penalties import Advantage, Decision
-from rugby_sim.engine.spatial.pitch import OTHER, own_metres, x_at
+from rugby_sim.engine.spatial.pitch import OTHER, distance, own_metres, x_at
 from rugby_sim.engine.spatial.scrum import Scrum
 from rugby_sim.models.position import Position
 from tests.spatial_moments import agent, carries_it, comes_next, kicked_off, play_until, told
@@ -42,6 +42,22 @@ def test_after_a_try_comes_the_conversion_in_line_with_it_and_then_the_other_sid
     kick_off = comes_next(sim)
     assert isinstance(kick_off, RestartKick) and kick_off.by == OTHER[side]
     assert own_metres(kick_off.by, kick_off.start[0]) == 50
+
+
+@pytest.mark.parametrize("side", SIDES)
+def test_team_mates_run_to_the_one_who_scored_and_are_back_for_the_conversion(sim, side):
+    scorer = carries_it(sim, side, Position.LEFT_WING, 99.5, y=6.0)
+    for number, mate in enumerate(a for a in sim.state.playing(side) if a is not scorer):
+        mate.stands_at((x_at(side, 80.0), 4.0 + 2 * number))
+    play_until(sim, lambda: sim.state.score[side] == 5, 5)
+    conversion = comes_next(sim)
+    play_until(sim, lambda: sum(a.celebrating for a in sim.state.agents) >= 4, 15)
+    happy = [a for a in sim.state.agents if a.celebrating]
+    assert scorer in happy and {a.team_side for a in happy} == {side}
+    assert all(distance(a.point, scorer.point) < 6 for a in happy)
+    play_until(sim, lambda: sim.phase is conversion, 100)
+    assert not any(a.celebrating for a in sim.state.agents)
+    assert all(distance(a.point, point) < 3 for a, point in conversion.places(sim).items())
 
 
 def test_after_a_penalty_goal_the_other_side_kicks_off_from_halfway(sim, monkeypatch):

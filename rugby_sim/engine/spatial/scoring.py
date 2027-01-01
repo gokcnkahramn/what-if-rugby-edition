@@ -40,7 +40,6 @@ IN_FRONT, PER_METRE, PER_DEGREE = 0.93, 0.007, 0.0034
 GOOD_KICKER, SKILL_COUNTS = 70, 1 / 170
 # How far somebody can kick from the ground with a range of 0 and of 100.
 SHORTEST_M, LONGEST_M = 34, 56
-CELEBRATES_WITHIN_M = 9
 
 # The kinds of try in `phrases.py` for what led to it, if anything special did.
 _TOLD_AS = {"break": "try_long", "grubber": "try_grubber", "chip": "try_chip", "cross_field": "try_cross_field",
@@ -60,9 +59,7 @@ def score_try(sim: SpatialSimulation, scorer: PlayerAgent, told_as: Optional[str
     kind = "try_advantage" if under_advantage else _TOLD_AS.get(told_as or "", _by_position(scorer))
     sim.advantage = None
     sim.story.tell(kind, side, scorer, wing=wing, kicker=kicker.player.name if kicker else "")
-    for agent in state.playing(side):
-        agent.celebrating = distance(agent.point, scorer.point) < CELEBRATES_WITHIN_M
-    sim.next.conversion(side, scorer.point)
+    sim.next.conversion(scorer)
 
 
 def _by_position(scorer: PlayerAgent) -> str:

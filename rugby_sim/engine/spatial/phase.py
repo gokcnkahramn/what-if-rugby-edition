@@ -79,8 +79,6 @@ class Stoppage(Phase):
         if self.left <= self._ball_is_there_at:
             sim.state.ball.lies_at(self.then.mark)
         if self.left <= 0:
-            for agent in sim.state.agents:
-                agent.celebrating = False
             sim.begin(self.then)
 
     def _send_everybody(self, sim: SpatialSimulation) -> None:
